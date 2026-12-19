@@ -1,0 +1,67 @@
+# Business rules
+
+## Settings
+| Key | Default |
+|---|---|
+| trust_max | 3 |
+| half_life_days | 180 |
+| min_ratings | 3 |
+| min_confirmations | 3 |
+| ban_base_days | 1 |
+| max_timed_bans | 5 |
+| min_karma_to_apply | 100 |
+
+## Trust
+`1 + 0.5*min(ageDays/365,1) + (0.5 if verified) + min(log10(1+max(karma,0))/3, 1) + 0.25*min(contributions/20,1) - min(0.25*removed,1)`, limited to 0.25 .. trust_max.
+Karma = post_karma + comment_karma. Contributions = visible content. Removed = content removed by admins.
+
+## Neighbourhood score
+- Weight = trust × 0.5^(age in days / half_life_days) × familiarity factor (1 → 0.8, 2 → 1.0, 3 → 1.2).
+- Each score is the weighted mean. Theft safety uses `6 - theft_risk`.
+- Fewer than min_ratings ratings: all scores are null. Confidence = total weight / (total weight + 10).
+- Ratings by users with an active ban do not count.
+- Stored scores refresh when a rating, ban or setting changes. Age decay applies at that moment.
+
+## Safety summary
+- Group visible notes by their exact set of chosen options.
+- Supporters: distinct users who wrote or upvoted a note in the group. Opposers: distinct users who downvoted one and support none.
+- Users with an active ban are ignored.
+- Weight = sum of supporters' trust_score minus sum of opposers'.
+- Confirmed when supporters - opposers >= min_confirmations and weight > 0.
+- Order: confirmed first, then weight, highest first.
+
+## Sorting
+- new: created_at, newest first
+- top: score, then created_at
+- hot: `sign(score)*log10(max(|score|,1)) + unix_seconds/45000`
+- Ties: higher id first. Thread replies: score, then oldest first.
+
+## Bans
+- Platform-wide. A banned user can log in and read, but cannot write, vote, rate or report.
+- The nth ban that was not lifted lasts `ban_base_days * 2^(n-1)` days. When n > max_timed_bans it is permanent.
+- Active: lifted_at is null, and ends_at is null or in the future.
+
+## Cities
+A locked city is listed but its neighbourhoods cannot be opened, rated or written in.
+
+## Permissions
+| Key | Can be limited to a city |
+|---|---|
+| neighborhoods.manage | yes |
+| content.moderate | yes |
+| reports.review | yes |
+| stats.view | yes |
+| cities.manage | no |
+| users.view | no |
+| users.ban | no |
+| safety.manage | no |
+| settings.manage | no |
+| admins.manage | no |
+
+- The owner has every permission. There is exactly one owner, created by the seed.
+- An admin needs an active grant. A grant with no city covers every city. A banned or removed admin has none.
+- To grant or revoke, an admin needs admins.manage and must hold that permission with the same or wider scope.
+- Nobody can change their own grants or the owner's.
+
+## Admin applications
+A user may apply when not banned, not already an admin, with karma >= min_karma_to_apply and no pending application. Only the owner decides. Approval creates an admin with no permissions.
