@@ -1,13 +1,23 @@
 name: SafeStep CI
 
 on:
-  pull_request:
   push:
-    branches: [ "main" ]
+    branches:
+      - develop
+      - main
+      - 'feat/**'
+
+  pull_request:
+    branches:
+      - develop
+      - main
+      - 'feat/**'
 
 jobs:
   build-and-test:
+    name: Build and Test
     runs-on: ubuntu-latest
+
     services:
       postgres:
         image: postgres:16
@@ -15,12 +25,14 @@ jobs:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: safestep
-        ports: ["5432:5432"]
+        ports:
+          - 5432:5432
         options: >-
           --health-cmd="pg_isready -U postgres -d safestep"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=5
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -29,6 +41,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
 
       - name: Ensure test database exists
         env:
@@ -38,9 +51,8 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d safestep_test -c "SELECT 1" > /dev/null
         shell: bash
 
-      - name: Run make check
+      - name: Run checks and tests
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/safestep_test?sslmode=disable
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/safestep?sslmode=disable
-        run: |
-          make check
+        run: make check
