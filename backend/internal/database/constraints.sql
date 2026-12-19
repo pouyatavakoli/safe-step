@@ -1,0 +1,2 @@
+-- SafeStep database constraints
+-- Intentionally contains only comments; safe to run repeatedly.
