@@ -1,0 +1,47 @@
+# Load .env if it exists
+-include .env
+export DATABASE_URL TEST_DATABASE_URL ADMIN_EMAIL ADMIN_PASSWORD
+
+.PHONY: db-up db-down db-reset psql migrate seed test check
+
+db-up:
+	@docker compose up -d db
+
+db-down:
+	@docker compose down
+
+db-reset:
+	@docker compose down -v
+	@docker compose up -d db
+	@echo "Waiting for PostgreSQL..."
+	@for i in $$(seq 1 30); do \
+		if docker compose exec -T db pg_isready -U postgres -d safestep > /dev/null 2>&1; then \
+			echo "PostgreSQL is ready."; \
+			exit 0; \
+		fi; \
+		sleep 1; \
+	done; \
+	echo "PostgreSQL did not become ready."; \
+	exit 1
+
+psql:
+	@PGPASSWORD=postgres psql -U postgres -d safestep -h 127.0.0.1 -p 5432
+
+migrate:
+	@cd backend && go run ./cmd/migrate/
+
+seed:
+	@cd backend && go run ./cmd/seed/
+
+test:
+	@cd backend && go test -p 1 ./...
+
+check:
+	@cd backend && files="$$(gofmt -l .)"; \
+	if [ -n "$$files" ]; then \
+		echo "Unformatted Go files:"; \
+		echo "$$files"; \
+		exit 1; \
+	fi
+	@cd backend && go vet ./...
+	@cd backend && go test -p 1 ./...
