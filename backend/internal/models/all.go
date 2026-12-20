@@ -6,6 +6,15 @@ func All() []any {
 	return append(append(accountModels(), contentModels()...), adminModels()...)
 }
 
-func accountModels() []any { return []any{} }
+func accountModels() []any {
+	return []any{
+		&User{},
+		&City{},
+		&UserCity{},
+		&UserToken{},
+		&Neighborhood{},
+		&NeighborhoodScore{},
+	}
+}
 func contentModels() []any { return []any{} }
 func adminModels() []any   { return []any{} }
