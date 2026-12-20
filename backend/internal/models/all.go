@@ -16,5 +16,14 @@ func accountModels() []any {
 		&NeighborhoodScore{},
 	}
 }
-func contentModels() []any { return []any{} }
-func adminModels() []any   { return []any{} }
+func contentModels() []any {
+	return []any{
+		&Rating{},
+		&Content{},
+		&ContentVote{},
+		&SafetyDimension{},
+		&SafetyOption{},
+		&SafetyNoteValue{},
+	}
+}
+func adminModels() []any { return []any{} }
