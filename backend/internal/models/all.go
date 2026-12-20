@@ -26,4 +26,15 @@ func contentModels() []any {
 		&SafetyNoteValue{},
 	}
 }
-func adminModels() []any { return []any{} }
+func adminModels() []any {
+	return []any{
+		&Admin{},
+		&Permission{},
+		&AdminGrant{},
+		&AdminApplication{},
+		&Ban{},
+		&Report{},
+		&ModerationAction{},
+		&ScoringSetting{},
+	}
+}
