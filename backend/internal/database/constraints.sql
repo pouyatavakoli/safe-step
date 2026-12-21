@@ -49,8 +49,8 @@ END $$;
 -- Partial unique indexes for administration and moderation models.
 -- These are idempotent (IF NOT EXISTS) and safe to run repeatedly.
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_admins_single_owner
-    ON admins (is_owner) WHERE is_owner;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_single_owner
+    ON users (is_owner) WHERE is_owner;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_grants_active_unique
     ON admin_grants (admin_id, permission_id, (coalesce(city_id, 0)))

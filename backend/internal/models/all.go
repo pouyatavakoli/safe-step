@@ -28,7 +28,6 @@ func contentModels() []any {
 }
 func adminModels() []any {
 	return []any{
-		&Admin{},
 		&Permission{},
 		&AdminGrant{},
 		&AdminApplication{},

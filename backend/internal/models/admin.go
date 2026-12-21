@@ -2,19 +2,6 @@ package models
 
 import "time"
 
-// Admin is a system administrator. PK is user_id; exactly one row may have is_owner=true.
-type Admin struct {
-	UserID        uint      `gorm:"primaryKey;autoIncrement:false"`
-	IsOwner       bool      `gorm:"not null"`
-	AppointedByID *uint     `gorm:"index"`
-	AppointedAt   time.Time `gorm:"not null"`
-	RemovedAt     *time.Time
-
-	// Associations
-	User        User  `gorm:"foreignKey:UserID;constraint:OnDelete:RESTRICT" json:"-"`
-	AppointedBy *User `gorm:"foreignKey:AppointedByID;constraint:OnDelete:RESTRICT" json:"-"`
-}
-
 // Permission is a named permission granted to admins.
 type Permission struct {
 	ID        uint      `gorm:"primaryKey"`
@@ -35,7 +22,7 @@ type AdminGrant struct {
 	RevokedAt    *time.Time
 
 	// Associations
-	Admin      Admin      `gorm:"foreignKey:AdminID;constraint:OnDelete:RESTRICT" json:"-"`
+	Admin      User       `gorm:"foreignKey:AdminID;constraint:OnDelete:RESTRICT" json:"-"`
 	Permission Permission `gorm:"foreignKey:PermissionID;constraint:OnDelete:RESTRICT" json:"-"`
 	City       *City      `gorm:"foreignKey:CityID;constraint:OnDelete:RESTRICT" json:"-"`
 	GrantedBy  *User      `gorm:"foreignKey:GrantedByID;constraint:OnDelete:RESTRICT" json:"-"`

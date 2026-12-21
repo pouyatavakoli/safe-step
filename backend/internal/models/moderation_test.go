@@ -39,12 +39,12 @@ func TestSchema_TableCount(t *testing.T) {
 		t.Fatalf("list public tables: %v", err)
 	}
 	expected := []string{
-		"admin_applications", "admin_grants", "admins", "bans", "cities", "content_votes", "contents",
+		"admin_applications", "admin_grants", "bans", "cities", "content_votes", "contents",
 		"moderation_actions", "neighborhood_scores", "neighborhoods", "permissions", "ratings", "reports",
 		"safety_dimensions", "safety_note_values", "safety_options", "scoring_settings", "user_cities", "user_tokens", "users",
 	}
-	if len(tables) != 20 {
-		t.Fatalf("expected exactly 20 public tables, got %d: %v", len(tables), tables)
+	if len(tables) != 19 {
+		t.Fatalf("expected exactly 19 public tables, got %d: %v", len(tables), tables)
 	}
 	if len(tables) != len(expected) {
 		t.Fatalf("expected table set %v, got %v", expected, tables)
