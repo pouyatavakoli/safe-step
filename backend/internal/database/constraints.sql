@@ -45,3 +45,19 @@ BEGIN
             REFERENCES safety_options(id, dimension_id)';
     END IF;
 END $$;
+
+-- Partial unique indexes for administration and moderation models.
+-- These are idempotent (IF NOT EXISTS) and safe to run repeatedly.
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_single_owner
+    ON users (is_owner) WHERE is_owner;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_grants_active_unique
+    ON admin_grants (admin_id, permission_id, (coalesce(city_id, 0)))
+    WHERE revoked_at IS NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_applications_pending_unique
+    ON admin_applications (user_id) WHERE status = 'pending';
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_reports_open_unique
+    ON reports (reporter_id, content_id) WHERE status = 'open';

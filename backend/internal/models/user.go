@@ -4,18 +4,26 @@ import "time"
 
 // User is an account registered on SafeStep.
 type User struct {
-	ID           uint      `gorm:"primaryKey"`
-	Email        string    `gorm:"size:254;not null;unique"`
-	PasswordHash string    `gorm:"type:text;not null" json:"-"`
-	DisplayName  string    `gorm:"size:60;not null"`
-	Bio          string    `gorm:"size:500;not null"`
-	AvatarURL    string    `gorm:"size:500;not null"`
-	IsVerified   bool      `gorm:"not null"`
-	PostKarma    int       `gorm:"type:integer;not null"`
-	CommentKarma int       `gorm:"type:integer;not null"`
-	TrustScore   float64   `gorm:"type:double precision;not null;default:1"`
-	CreatedAt    time.Time `gorm:"not null"`
-	UpdatedAt    time.Time `gorm:"not null"`
+	ID            uint   `gorm:"primaryKey"`
+	Email         string `gorm:"size:254;not null;unique"`
+	PasswordHash  string `gorm:"type:text;not null" json:"-"`
+	DisplayName   string `gorm:"size:60;not null"`
+	Bio           string `gorm:"size:500;not null"`
+	AvatarURL     string `gorm:"size:500;not null"`
+	IsVerified    bool   `gorm:"not null"`
+	IsAdmin       bool   `gorm:"not null;default:false"`
+	IsOwner       *bool
+	AppointedByID *uint `gorm:"index"`
+	AppointedAt   *time.Time
+	RemovedAt     *time.Time
+	PostKarma     int       `gorm:"type:integer;not null"`
+	CommentKarma  int       `gorm:"type:integer;not null"`
+	TrustScore    float64   `gorm:"type:double precision;not null;default:1"`
+	CreatedAt     time.Time `gorm:"not null"`
+	UpdatedAt     time.Time `gorm:"not null"`
+
+	// Associations
+	AppointedBy *User `gorm:"foreignKey:AppointedByID;constraint:OnDelete:RESTRICT" json:"-"`
 }
 
 // UserCity links a user to a city with a relationship classification.
