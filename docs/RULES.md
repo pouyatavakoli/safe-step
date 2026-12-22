@@ -38,6 +38,7 @@ Karma = post_karma + comment_karma. Contributions = visible content. Removed = c
 
 ## Bans
 - Platform-wide. A banned user can log in and read, but cannot write, vote, rate or report.
+- A banned user can still request and use a password reset. The ban stays active.
 - The nth ban that was not lifted lasts `ban_base_days * 2^(n-1)` days. When n > max_timed_bans it is permanent.
 - Active: lifted_at is null, and ends_at is null or in the future.
 
