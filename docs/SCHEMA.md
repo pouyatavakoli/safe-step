@@ -4,7 +4,7 @@ All `id` columns are auto-increment primary keys. `*_id` columns are foreign key
 
 | Table | Columns and rules |
 |---|---|
-| users | id; email(254) unique; password_hash; display_name(60); bio(500); avatar_url(500); is_verified bool; post_karma int; comment_karma int; trust_score float default 1; created_at; updated_at |
+| users | id; email(254) unique; password_hash; display_name(60); bio(500); avatar_url(500); is_verified bool; is_admin bool default false; is_owner bool null; appointed_by_id null (users.id); appointed_at null; removed_at null; post_karma int; comment_karma int; trust_score float default 1; created_at; updated_at; constraints.sql: at most one row with is_owner true |
 | cities | id; name(100) unique; slug(100) unique; status check `open`,`locked` default `locked`; center_lat float null; center_lng float null; created_at |
 | user_cities | PK(user_id cascade, city_id cascade); relationship check `resident`,`frequent_visitor`,`tourist` |
 | user_tokens | id; user_id cascade; token_hash(64) unique; purpose check `password_reset`,`email_verify`; expires_at; used_at null; created_at |
@@ -16,13 +16,14 @@ All `id` columns are auto-increment primary keys. `*_id` columns are foreign key
 | safety_dimensions | id; key(40) unique; label(60); is_required bool; is_active bool; sort_order int |
 | safety_options | id; dimension_id; key(40); label(60); is_active bool; sort_order int; unique(dimension_id,key); unique(id,dimension_id) |
 | safety_note_values | PK(content_id cascade, dimension_id); option_id; constraints.sql: (option_id,dimension_id) references safety_options(id,dimension_id) |
-| admins | PK user_id; is_owner bool; appointed_by_id null; appointed_at; removed_at null; constraints.sql: one row with is_owner |
 | permissions | id; key(40) unique; description(200) |
-| admin_grants | id; admin_id (admins.user_id); permission_id; city_id null; granted_by_id; granted_at; revoked_at null; constraints.sql: unique active (admin_id, permission_id, coalesce(city_id,0)) |
+| admin_grants | id; admin_id (users.id); permission_id; city_id null; granted_by_id; granted_at; revoked_at null; constraints.sql: unique active (admin_id, permission_id, coalesce(city_id,0)) |
 | admin_applications | id; user_id; message(1000); karma_at_apply int; status check `pending`,`approved`,`rejected` default `pending`; decided_by_id null; decided_at null; created_at; constraints.sql: one pending per user |
 | bans | id; user_id; issued_by_id; reason(300); starts_at; ends_at null (permanent); lifted_at null |
 | reports | id; reporter_id; content_id cascade; reason(100); details(500); status check `open`,`upheld`,`dismissed` default `open`; resolved_by_id null; resolved_at null; created_at; constraints.sql: one open per (reporter_id, content_id) |
 | moderation_actions | id; actor_id; action(30); content_id null; target_user_id null; reason(300); created_at |
 | scoring_settings | PK key(50); value float; description(200); updated_at |
 
-The EER diagram shows concepts. Where it and this file differ (for example POST, PHOTO and the other subtypes share `contents`), build from this file.
+There is no `admins` table: admin data is stored on `users`. An active admin has is_admin true and removed_at null.
+
+The EER diagram shows concepts. Where it and this file differ (for example POST, PHOTO and the other subtypes share `contents`, and ADMIN is stored on `users`), build from this file.
