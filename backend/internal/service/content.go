@@ -1,7 +1,6 @@
 package service
 
 import (
-	"math"
 	"net/url"
 	"sort"
 	"strings"
@@ -10,6 +9,7 @@ import (
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/repository"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const (
@@ -170,7 +170,7 @@ func (s *Service) Edit(actorID, contentID uint, title, body, url string) error {
 			return err
 		}
 		var content models.Content
-		if err := tx.First(&content, contentID).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&content, contentID).Error; err != nil {
 			return mapDBError(err)
 		}
 		if content.AuthorID != actorID {
@@ -181,6 +181,16 @@ func (s *Service) Edit(actorID, contentID uint, title, body, url string) error {
 		}
 		if content.Status != models.ContentStatusVisible {
 			return ErrNotAllowed
+		}
+		if content.Kind == models.ContentKindPhoto {
+			var neighborhood models.Neighborhood
+			if err := tx.First(&neighborhood, content.NeighborhoodID).Error; err != nil {
+				return mapDBError(err)
+			}
+			cityID := neighborhood.CityID
+			if err := s.can(tx, actorID, PermNeighborhoodsManage, &cityID); err != nil {
+				return err
+			}
 		}
 		newTitle, newBody, newURL, err := validateContentFields(content.Kind, title, body, url)
 		if err != nil {
@@ -209,7 +219,7 @@ func (s *Service) Delete(actorID, contentID uint) error {
 			return err
 		}
 		var content models.Content
-		if err := tx.First(&content, contentID).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&content, contentID).Error; err != nil {
 			return mapDBError(err)
 		}
 		if content.AuthorID != actorID {
@@ -238,10 +248,14 @@ func (s *Service) Delete(actorID, contentID uint) error {
 }
 
 // ListContent returns visible content for a neighborhood, sorted and paginated.
+// Locked-city neighborhoods are not readable.
 func (s *Service) ListContent(neighborhoodID uint, kind, sortBy string, limit, offset int) ([]models.Content, error) {
 	var neighborhood models.Neighborhood
 	if err := s.DB.First(&neighborhood, neighborhoodID).Error; err != nil {
 		return nil, mapDBError(err)
+	}
+	if err := s.ensureOpenCity(s.DB, neighborhood.ID); err != nil {
+		return nil, err
 	}
 	if sortBy == "" {
 		sortBy = "new"
@@ -260,19 +274,9 @@ func (s *Service) ListContent(neighborhoodID uint, kind, sortBy string, limit, o
 			return nil, ErrInvalid
 		}
 	}
-	contents, err := repository.ListVisibleContent(s.DB, neighborhoodID, kind)
+	contents, err := repository.ListVisibleContent(s.DB, neighborhoodID, kind, sortBy, limit, offset)
 	if err != nil {
 		return nil, mapDBError(err)
-	}
-	sortContents(contents, sortBy)
-	if offset > 0 {
-		if offset >= len(contents) {
-			return []models.Content{}, nil
-		}
-		contents = contents[offset:]
-	}
-	if limit > 0 && len(contents) > limit {
-		contents = contents[:limit]
 	}
 	return contents, nil
 }
@@ -313,6 +317,9 @@ func (s *Service) Thread(contentID uint) ([]models.Content, error) {
 	var root models.Content
 	if err := s.DB.First(&root, rootID).Error; err != nil {
 		return nil, mapDBError(err)
+	}
+	if err := s.ensureOpenCity(s.DB, root.NeighborhoodID); err != nil {
+		return nil, err
 	}
 	descendants, err := repository.ThreadDescendants(s.DB, rootID)
 	if err != nil {
@@ -360,61 +367,6 @@ func redactContent(c models.Content) models.Content {
 		c.URL = ""
 	}
 	return c
-}
-
-func sortContents(contents []models.Content, sortBy string) {
-	switch sortBy {
-	case "new":
-		sort.Slice(contents, func(i, j int) bool {
-			if contents[i].CreatedAt.Equal(contents[j].CreatedAt) {
-				return contents[i].ID > contents[j].ID
-			}
-			return contents[i].CreatedAt.After(contents[j].CreatedAt)
-		})
-	case "top":
-		sort.Slice(contents, func(i, j int) bool {
-			if contents[i].Score != contents[j].Score {
-				return contents[i].Score > contents[j].Score
-			}
-			if contents[i].CreatedAt.Equal(contents[j].CreatedAt) {
-				return contents[i].ID > contents[j].ID
-			}
-			return contents[i].CreatedAt.After(contents[j].CreatedAt)
-		})
-	case "hot":
-		type scoredContent struct {
-			content  models.Content
-			hotValue float64
-		}
-		scored := make([]scoredContent, len(contents))
-		for i, c := range contents {
-			score := float64(c.Score)
-			abs := math.Abs(score)
-			if abs < 1 {
-				abs = 1
-			}
-			var sign float64
-			switch {
-			case score > 0:
-				sign = 1
-			case score < 0:
-				sign = -1
-			}
-			scored[i] = scoredContent{
-				content:  c,
-				hotValue: sign*math.Log10(abs) + float64(c.CreatedAt.Unix())/45000.0,
-			}
-		}
-		sort.Slice(scored, func(i, j int) bool {
-			if math.Abs(scored[i].hotValue-scored[j].hotValue) < 1e-12 {
-				return scored[i].content.ID > scored[j].content.ID
-			}
-			return scored[i].hotValue > scored[j].hotValue
-		})
-		for i, s := range scored {
-			contents[i] = s.content
-		}
-	}
 }
 
 // contentRequirements reports the per-kind field rules.

@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -114,7 +115,7 @@ func TestAddPhoto_PermissionAndMergedAdminSchema(t *testing.T) {
 	requireErrorIs(t, err, ErrNotAllowed)
 }
 
-func TestLockedCity_BlocksAllWritesButAllowsReads(t *testing.T) {
+func TestLockedCity_BlocksWritesAndReads(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
 	owner, n := contentPlace(t, tx, "locked")
@@ -128,11 +129,8 @@ func TestLockedCity_BlocksAllWritesButAllowsReads(t *testing.T) {
 	requireErrorIs(t, err, ErrNotAllowed)
 	requireErrorIs(t, s.Edit(owner.ID, c.ID, "edit", "body", ""), ErrNotAllowed)
 	requireErrorIs(t, s.Delete(owner.ID, c.ID), ErrNotAllowed)
-	listed, err := s.ListContent(n.ID, "", "", 0, 0)
-	requireNoError(t, err)
-	if len(listed) != 1 || listed[0].ID != c.ID {
-		t.Fatalf("locked city read failed: %#v", listed)
-	}
+	_, err = s.ListContent(n.ID, "", "", 0, 0)
+	requireErrorIs(t, err, ErrNotAllowed)
 }
 
 func TestReply_RootDepthAndRestrictions(t *testing.T) {
@@ -222,10 +220,64 @@ func TestEditDelete_OwnershipAndPreservation(t *testing.T) {
 	}
 }
 
+func TestEditPhoto_RequiresCityScopedManagePermission(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	owner := testutil.Owner(t, tx)
+	city := testutil.City(t, tx, "open")
+	n := testutil.Neighborhood(t, tx, city)
+	admin := testutil.Admin(t, tx, testutil.AdminGrantSpec{PermissionKey: PermNeighborhoodsManage, GrantedByID: owner.ID, CityID: &city.ID})
+	photo, err := s.AddPhoto(admin.ID, n.ID, "https://example.test/initial")
+	requireNoError(t, err)
+	requireNoError(t, s.Edit(admin.ID, photo.ID, "", "", "https://example.test/edited"))
+	var grant models.AdminGrant
+	requireNoError(t, tx.Where("admin_id = ? AND city_id = ?", admin.ID, city.ID).First(&grant).Error)
+	revoked := testNow
+	requireNoError(t, tx.Model(&models.AdminGrant{}).Where("id = ?", grant.ID).Update("revoked_at", revoked).Error)
+	requireErrorIs(t, s.Edit(admin.ID, photo.ID, "", "", "https://example.test/denied"), ErrNotAllowed)
+	wrongCity := testutil.City(t, tx, "open")
+	requireNoError(t, tx.Model(&models.AdminGrant{}).Where("id = ?", grant.ID).Updates(map[string]any{"city_id": wrongCity.ID, "revoked_at": nil}).Error)
+	requireErrorIs(t, s.Edit(admin.ID, photo.ID, "", "", "https://example.test/wrong-scope"), ErrNotAllowed)
+	var persisted models.Content
+	requireNoError(t, tx.First(&persisted, photo.ID).Error)
+	if persisted.URL != "https://example.test/edited" {
+		t.Fatalf("denied edit changed photo: %+v", persisted)
+	}
+}
+
+func TestEditDelete_ConcurrentLeavesDeletedRow(t *testing.T) {
+	db := testutil.NewDB(t)
+	author := testutil.User(t, db)
+	city := testutil.City(t, db, "open")
+	n := testutil.Neighborhood(t, db, city)
+	c := models.Content{Kind: models.ContentKindPost, AuthorID: author.ID, NeighborhoodID: n.ID, Title: "before", Body: "before body", Status: models.ContentStatusVisible}
+	requireNoError(t, db.Create(&c).Error)
+	s := New(db)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	var editErr, deleteErr error
+	wg.Add(2)
+	go func() { defer wg.Done(); <-start; editErr = s.Edit(author.ID, c.ID, "racing edit", "racing body", "") }()
+	go func() { defer wg.Done(); <-start; deleteErr = s.Delete(author.ID, c.ID) }()
+	close(start)
+	wg.Wait()
+	if deleteErr != nil {
+		t.Fatalf("Delete failed: %v", deleteErr)
+	}
+	if editErr != nil && !errors.Is(editErr, ErrNotAllowed) {
+		t.Fatalf("Edit returned unexpected error: %v", editErr)
+	}
+	var got models.Content
+	requireNoError(t, db.First(&got, c.ID).Error)
+	if got.Status != models.ContentStatusDeleted || got.Title != "" || got.Body != "" || got.URL != "" {
+		t.Fatalf("race left content undeleted or revived: %+v", got)
+	}
+}
+
 func TestListContent_SortingFilteringAndPagination(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
-	author, n := contentPlace(t, tx, "locked")
+	author, n := contentPlace(t, tx, "open")
 	now := testNow
 	rows := []models.Content{{Kind: models.ContentKindPost, Title: "older", Body: "b", Score: 2, CreatedAt: now.Add(-time.Hour)}, {Kind: models.ContentKindReview, Title: "newer", Body: "b", Score: 2, CreatedAt: now}, {Kind: models.ContentKindTip, Title: "top", Body: "b", Score: 9, CreatedAt: now.Add(-2 * time.Hour)}, {Kind: models.ContentKindPost, Title: "hidden", Body: "b", Status: models.ContentStatusRemoved, CreatedAt: now.Add(time.Hour)}, {Kind: models.ContentKindReview, Title: "same time tie", Body: "b", Score: 2, CreatedAt: now}}
 	for i := range rows {
@@ -274,12 +326,10 @@ func TestListContent_SortingFilteringAndPagination(t *testing.T) {
 	requireErrorIs(t, err, ErrInvalid)
 	_, err = s.ListContent(n.ID, "", "new", 1, -1)
 	requireErrorIs(t, err, ErrInvalid)
-	// Reads remain available for locked cities.
-	all, err := s.ListContent(n.ID, "all", "", 0, 0)
-	requireNoError(t, err)
-	if len(all) != 4 {
-		t.Fatalf("locked city read returned %d rows", len(all))
-	}
+	locked := testutil.City(t, tx, "locked")
+	lockedN := testutil.Neighborhood(t, tx, locked)
+	_, err = s.ListContent(lockedN.ID, "all", "", 0, 0)
+	requireErrorIs(t, err, ErrNotAllowed)
 }
 
 func TestListContent_HotSortZeroAndNegativeScores(t *testing.T) {
@@ -324,7 +374,7 @@ func TestContentByUser_VisibleNewestAndUnknown(t *testing.T) {
 func TestThread_DepthFirstOrderingAndRedaction(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
-	author, n := contentPlace(t, tx, "locked")
+	author, n := contentPlace(t, tx, "open")
 	root := models.Content{Kind: models.ContentKindPost, AuthorID: author.ID, NeighborhoodID: n.ID, Title: "root", Body: "body", CreatedAt: testNow}
 	requireNoError(t, tx.Create(&root).Error)
 	a := models.Content{Kind: models.ContentKindComment, AuthorID: author.ID, NeighborhoodID: n.ID, Body: "a", ParentID: ptrUint(root.ID), RootID: ptrUint(root.ID), Depth: 1, Score: 2, CreatedAt: testNow.Add(-time.Minute)}
@@ -346,6 +396,12 @@ func TestThread_DepthFirstOrderingAndRedaction(t *testing.T) {
 	}
 	_, err = s.Thread(999999999)
 	requireErrorIs(t, err, ErrNotFound)
+	locked := testutil.City(t, tx, "locked")
+	lockedN := testutil.Neighborhood(t, tx, locked)
+	lockedRoot := models.Content{Kind: models.ContentKindPost, AuthorID: author.ID, NeighborhoodID: lockedN.ID, Title: "locked", Body: "body"}
+	requireNoError(t, tx.Create(&lockedRoot).Error)
+	_, err = s.Thread(lockedRoot.ID)
+	requireErrorIs(t, err, ErrNotAllowed)
 }
 
 func ptrUint(v uint) *uint { return &v }
