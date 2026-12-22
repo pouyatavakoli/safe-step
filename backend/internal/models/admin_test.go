@@ -72,33 +72,33 @@ func TestAdminGrants_NoDuplicateActive(t *testing.T) {
 	db := testutil.NewDB(t)
 	user := newTestUser("grant-admin@example.test")
 	mustCreate(t, db, user)
-	permission := &models.Permission{Key: "test.permission", Desc: "Test permission"}
+	permission := &models.Permission{Key: "test.permission", Description: "Test permission"}
 	mustCreate(t, db, permission)
-	first := &models.AdminGrant{ID: 1, AdminID: user.ID, PermissionID: permission.ID, GrantedByID: user.ID, GrantedAt: time.Now()}
+	first := &models.AdminGrant{AdminID: user.ID, PermissionID: permission.ID, GrantedByID: user.ID, GrantedAt: time.Now()}
 	mustCreate(t, db, first)
-	duplicate := &models.AdminGrant{ID: 2, AdminID: user.ID, PermissionID: permission.ID, GrantedByID: user.ID, GrantedAt: time.Now()}
+	duplicate := &models.AdminGrant{AdminID: user.ID, PermissionID: permission.ID, GrantedByID: user.ID, GrantedAt: time.Now()}
 	if err := db.Create(duplicate).Error; !errors.Is(err, gorm.ErrDuplicatedKey) {
 		t.Fatalf("expected duplicate active grant to fail, got %v", err)
 	}
 	if err := db.Model(first).Update("revoked_at", time.Now()).Error; err != nil {
 		t.Fatalf("revoke first grant: %v", err)
 	}
-	mustCreate(t, db, &models.AdminGrant{ID: 3, AdminID: user.ID, PermissionID: permission.ID, GrantedByID: user.ID, GrantedAt: time.Now()})
+	mustCreate(t, db, &models.AdminGrant{AdminID: user.ID, PermissionID: permission.ID, GrantedByID: user.ID, GrantedAt: time.Now()})
 }
 
 func TestAdminApplications_OnePending(t *testing.T) {
 	db := testutil.NewDB(t)
 	user := newTestUser("applicant@example.test")
 	mustCreate(t, db, user)
-	first := &models.AdminApplication{ID: 1, UserID: user.ID, Message: "First request", KarmaAtApply: 120, Status: "pending", DecidedByID: user.ID}
+	first := &models.AdminApplication{UserID: user.ID, Message: "First request", KarmaAtApply: 120, Status: "pending"}
 	mustCreate(t, db, first)
-	if err := db.Create(&models.AdminApplication{ID: 2, UserID: user.ID, Message: "Duplicate request", KarmaAtApply: 120, Status: "pending", DecidedByID: user.ID}).Error; !errors.Is(err, gorm.ErrDuplicatedKey) {
+	if err := db.Create(&models.AdminApplication{UserID: user.ID, Message: "Duplicate request", KarmaAtApply: 120, Status: "pending"}).Error; !errors.Is(err, gorm.ErrDuplicatedKey) {
 		t.Fatalf("expected duplicate pending application to fail, got %v", err)
 	}
 	if err := db.Model(first).Update("status", "rejected").Error; err != nil {
 		t.Fatalf("reject first application: %v", err)
 	}
-	mustCreate(t, db, &models.AdminApplication{ID: 3, UserID: user.ID, Message: "New request", KarmaAtApply: 120, Status: "pending", DecidedByID: user.ID})
+	mustCreate(t, db, &models.AdminApplication{UserID: user.ID, Message: "New request", KarmaAtApply: 120, Status: "pending"})
 }
 
 func TestUserAdminHistorySurvivesDemotion(t *testing.T) {
@@ -106,11 +106,11 @@ func TestUserAdminHistorySurvivesDemotion(t *testing.T) {
 	user := newTestUser("history-admin@example.test")
 	user.IsAdmin = true
 	mustCreate(t, db, user)
-	permission := &models.Permission{Key: "history.permission", Desc: "Historical grant"}
+	permission := &models.Permission{Key: "history.permission", Description: "Historical grant"}
 	mustCreate(t, db, permission)
-	grant := &models.AdminGrant{ID: 11, AdminID: user.ID, PermissionID: permission.ID, GrantedByID: user.ID, GrantedAt: time.Now(), RevokedAt: timePtr(time.Now())}
+	grant := &models.AdminGrant{AdminID: user.ID, PermissionID: permission.ID, GrantedByID: user.ID, GrantedAt: time.Now(), RevokedAt: timePtr(time.Now())}
 	mustCreate(t, db, grant)
-	action := &models.ModerationAction{ID: 12, ActorID: user.ID, Action: "review", TargetUserID: &user.ID, Reason: "Historical action", CreatedAt: time.Now()}
+	action := &models.ModerationAction{ActorID: user.ID, Action: "review", TargetUserID: &user.ID, Reason: "Historical action", CreatedAt: time.Now()}
 	mustCreate(t, db, action)
 	if err := db.Model(user).Update("is_admin", false).Error; err != nil {
 		t.Fatalf("demote user: %v", err)
@@ -184,5 +184,20 @@ func TestSchema_UserAdminAttributes(t *testing.T) {
 	var userForeignKeys int64
 	if err := db.Raw(`SELECT count(*) FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=c.conkey[1] WHERE c.contype='f' AND c.confrelid='users'::regclass AND ((c.conrelid='users'::regclass AND a.attname='appointed_by_id') OR (c.conrelid='admin_grants'::regclass AND a.attname IN ('admin_id','granted_by_id')) OR (c.conrelid='admin_applications'::regclass AND a.attname IN ('user_id','decided_by_id')) OR (c.conrelid='bans'::regclass AND a.attname IN ('user_id','issued_by_id')) OR (c.conrelid='reports'::regclass AND a.attname IN ('reporter_id','resolved_by_id')) OR (c.conrelid='moderation_actions'::regclass AND a.attname IN ('actor_id','target_user_id')) )`).Scan(&userForeignKeys).Error; err != nil || userForeignKeys != 11 {
 		t.Fatalf("expected all 11 user-reference foreign keys, got %d err=%v", userForeignKeys, err)
+	}
+}
+
+func TestAdminApplications_PendingHasNoDecider(t *testing.T) {
+	db := testutil.NewDB(t)
+	user := newTestUser("undecided@example.test")
+	mustCreate(t, db, user)
+	application := &models.AdminApplication{UserID: user.ID, Message: "Please", KarmaAtApply: 120}
+	mustCreate(t, db, application)
+	var got models.AdminApplication
+	if err := db.First(&got, application.ID).Error; err != nil {
+		t.Fatalf("load application: %v", err)
+	}
+	if got.Status != "pending" || got.DecidedByID != nil || got.DecidedAt != nil {
+		t.Fatalf("new application must be pending and undecided: %+v", got)
 	}
 }

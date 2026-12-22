@@ -45,6 +45,9 @@ func (s *Service) SaveCity(actorID uint, city *models.City) error {
 		if slug == "" || utf8.RuneCountInString(slug) > maxSlugLen || !slugRe.MatchString(slug) {
 			return ErrInvalid
 		}
+		if err := validateCenter(city.CenterLat, city.CenterLng); err != nil {
+			return err
+		}
 
 		if city.ID == 0 {
 			status := city.Status
@@ -372,4 +375,20 @@ func validatePosition(position any) bool {
 
 func isFinite(value float64) bool {
 	return !math.IsInf(value, 0) && !math.IsNaN(value)
+}
+
+// validateCenter rejects latitude outside -90..90 or longitude outside
+// -180..180, and NaN/Inf values. Nil pointers are allowed.
+func validateCenter(lat, lng *float64) error {
+	if lat != nil {
+		if math.IsNaN(*lat) || math.IsInf(*lat, 0) || *lat < -90 || *lat > 90 {
+			return ErrInvalid
+		}
+	}
+	if lng != nil {
+		if math.IsNaN(*lng) || math.IsInf(*lng, 0) || *lng < -180 || *lng > 180 {
+			return ErrInvalid
+		}
+	}
+	return nil
 }

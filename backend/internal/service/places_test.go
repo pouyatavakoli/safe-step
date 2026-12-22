@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -73,6 +74,40 @@ func TestSaveCity_ValidationAndPermissions(t *testing.T) {
 	bySlug := models.City{Name: "Other City", Slug: duplicate.Slug, Status: "open"}
 	requireErrorIs(t, s.SaveCity(owner.ID, &bySlug), ErrConflict)
 }
+
+func TestSaveCity_CenterCoordinateRanges(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	owner := testutil.Owner(t, tx)
+	for i, coords := range [][2]float64{{-90, -180}, {90, 180}} {
+		city := models.City{Name: fmt.Sprintf("Boundary City %d", i), Slug: fmt.Sprintf("boundary-city-%d", i), Status: "open", CenterLat: &coords[0], CenterLng: &coords[1]}
+		requireNoError(t, s.SaveCity(owner.ID, &city))
+	}
+	for i, coords := range [][2]float64{{-90.0001, 0}, {90.0001, 0}, {0, -180.0001}, {0, 180.0001}} {
+		city := models.City{Name: fmt.Sprintf("Invalid Center %d", i), Slug: fmt.Sprintf("invalid-center-%d", i), Status: "open", CenterLat: &coords[0], CenterLng: &coords[1]}
+		requireErrorIs(t, s.SaveCity(owner.ID, &city), ErrInvalid)
+	}
+	stored := models.City{Name: "Mutable Center", Slug: "mutable-center", Status: "open", CenterLat: floatPtr(12), CenterLng: floatPtr(34)}
+	requireNoError(t, s.SaveCity(owner.ID, &stored))
+	for _, coords := range [][2]float64{{-90.1, 0}, {0, 180.1}} {
+		stored.CenterLat, stored.CenterLng = &coords[0], &coords[1]
+		requireErrorIs(t, s.SaveCity(owner.ID, &stored), ErrInvalid)
+		var persisted models.City
+		requireNoError(t, tx.First(&persisted, stored.ID).Error)
+		if persisted.CenterLat == nil || *persisted.CenterLat != 12 || persisted.CenterLng == nil || *persisted.CenterLng != 34 {
+			t.Fatalf("invalid update changed stored coordinates: %+v", persisted)
+		}
+	}
+	stored.CenterLat, stored.CenterLng = nil, nil
+	requireNoError(t, s.SaveCity(owner.ID, &stored))
+	var cleared models.City
+	requireNoError(t, tx.First(&cleared, stored.ID).Error)
+	if cleared.CenterLat != nil || cleared.CenterLng != nil {
+		t.Fatalf("nil coordinates were not accepted: %+v", cleared)
+	}
+}
+
+func floatPtr(v float64) *float64 { return &v }
 
 func TestListCities_EmptyAndLockedIncluded(t *testing.T) {
 	tx := testDB(t)
