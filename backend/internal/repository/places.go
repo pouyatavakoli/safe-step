@@ -1,1 +1,60 @@
 package repository
+
+import (
+	"strings"
+
+	"github.com/pouyatavakoli/safe-step/backend/internal/models"
+	"gorm.io/gorm"
+)
+
+// ListOpenCityNeighborhoods returns every neighborhood of an open city,
+// ordered by name then id. When search is non-empty it is trimmed and matched
+// as a case-insensitive substring of name or slug, with %, _ and backslash
+// matched literally.
+func ListOpenCityNeighborhoods(tx *gorm.DB, search string) ([]models.Neighborhood, error) {
+	search = strings.TrimSpace(search)
+	var neighborhoods []models.Neighborhood
+
+	query := tx.Model(&models.Neighborhood{}).
+		Joins("JOIN cities ON cities.id = neighborhoods.city_id").
+		Where("cities.status = ?", "open").
+		Order("neighborhoods.name ASC, neighborhoods.id ASC")
+
+	if search != "" {
+		like := "%" + escapeLike(search) + "%"
+		query = query.Where(
+			"neighborhoods.name ILIKE ? ESCAPE '\\' OR neighborhoods.slug ILIKE ? ESCAPE '\\'",
+			like, like,
+		)
+	}
+
+	if err := query.Find(&neighborhoods).Error; err != nil {
+		return nil, err
+	}
+	if neighborhoods == nil {
+		neighborhoods = []models.Neighborhood{}
+	}
+	return neighborhoods, nil
+}
+
+// ScoresForNeighborhoods returns the stored scores for the given ids.
+func ScoresForNeighborhoods(tx *gorm.DB, ids []uint) ([]models.NeighborhoodScore, error) {
+	var scores []models.NeighborhoodScore
+	if len(ids) == 0 {
+		return []models.NeighborhoodScore{}, nil
+	}
+	if err := tx.Where("neighborhood_id IN ?", ids).Find(&scores).Error; err != nil {
+		return nil, err
+	}
+	if scores == nil {
+		scores = []models.NeighborhoodScore{}
+	}
+	return scores, nil
+}
+
+func escapeLike(term string) string {
+	term = strings.ReplaceAll(term, `\`, `\\`)
+	term = strings.ReplaceAll(term, `%`, `\%`)
+	term = strings.ReplaceAll(term, `_`, `\_`)
+	return term
+}

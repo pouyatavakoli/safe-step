@@ -1,0 +1,375 @@
+package service
+
+import (
+	"encoding/json"
+	"math"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/pouyatavakoli/safe-step/backend/internal/models"
+	"github.com/pouyatavakoli/safe-step/backend/internal/repository"
+	"gorm.io/gorm"
+)
+
+// MapArea is a neighborhood together with its stored score, if any.
+type MapArea struct {
+	Neighborhood models.Neighborhood
+	Score        *models.NeighborhoodScore
+}
+
+const (
+	maxNameLen   = 100
+	maxSlugLen   = 100
+	statusOpen   = "open"
+	statusLocked = "locked"
+)
+
+// slugRe validates city and neighborhood slugs.
+var slugRe = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+// SaveCity creates or updates one city inside a single transaction.
+// Creating with ID 0 inserts; updating loads the existing row and returns an
+// ErrNotFound when it is missing. Requires the cities.manage permission.
+func (s *Service) SaveCity(actorID uint, city *models.City) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		if err := s.can(tx, actorID, PermCitiesManage, nil); err != nil {
+			return err
+		}
+
+		name := strings.TrimSpace(city.Name)
+		slug := strings.TrimSpace(city.Slug)
+		if name == "" || utf8.RuneCountInString(name) > maxNameLen {
+			return ErrInvalid
+		}
+		if slug == "" || utf8.RuneCountInString(slug) > maxSlugLen || !slugRe.MatchString(slug) {
+			return ErrInvalid
+		}
+
+		if city.ID == 0 {
+			status := city.Status
+			if status == "" {
+				status = statusLocked
+			}
+			if status != statusOpen && status != statusLocked {
+				return ErrInvalid
+			}
+			city.Name, city.Slug, city.Status = name, slug, status
+			if err := tx.Create(city).Error; err != nil {
+				return mapDBError(err)
+			}
+			// Reload so CreatedAt reflects the value persisted by the database
+			// (timestamptz stores microseconds, Go's clock has nanoseconds).
+			if err := tx.First(city, city.ID).Error; err != nil {
+				return mapDBError(err)
+			}
+			return nil
+		}
+
+		status := city.Status
+		if status != statusOpen && status != statusLocked {
+			return ErrInvalid
+		}
+
+		var existing models.City
+		if err := tx.First(&existing, city.ID).Error; err != nil {
+			return mapDBError(err)
+		}
+		existing.Name = name
+		existing.Slug = slug
+		existing.Status = status
+		existing.CenterLat = city.CenterLat
+		existing.CenterLng = city.CenterLng
+		if err := tx.Save(&existing).Error; err != nil {
+			return mapDBError(err)
+		}
+		*city = existing
+		return nil
+	})
+}
+
+// ListCities returns every city, locked ones included, ordered by name then id.
+func (s *Service) ListCities() ([]models.City, error) {
+	var cities []models.City
+	if err := s.DB.Order("name ASC, id ASC").Find(&cities).Error; err != nil {
+		return nil, mapDBError(err)
+	}
+	if cities == nil {
+		cities = []models.City{}
+	}
+	return cities, nil
+}
+
+// SaveNeighborhood creates or updates one neighborhood inside a single
+// transaction. Boundary is validated as GeoJSON Polygon/MultiPolygon or
+// stored as SQL NULL when empty or JSON null.
+func (s *Service) SaveNeighborhood(actorID uint, neighborhood *models.Neighborhood) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		name := strings.TrimSpace(neighborhood.Name)
+		slug := strings.TrimSpace(neighborhood.Slug)
+		if name == "" || utf8.RuneCountInString(name) > maxNameLen {
+			return ErrInvalid
+		}
+		if slug == "" || utf8.RuneCountInString(slug) > maxSlugLen || !slugRe.MatchString(slug) {
+			return ErrInvalid
+		}
+
+		boundary, err := normalizeBoundary(neighborhood.Boundary)
+		if err != nil {
+			return err
+		}
+		neighborhood.Boundary = boundary
+
+		if neighborhood.ID == 0 {
+			cityID := neighborhood.CityID
+			if cityID == 0 {
+				return ErrInvalid
+			}
+			var city models.City
+			if err := tx.First(&city, cityID).Error; err != nil {
+				return mapDBError(err)
+			}
+			if err := s.can(tx, actorID, PermNeighborhoodsManage, &cityID); err != nil {
+				return err
+			}
+			if city.Status != statusOpen {
+				return ErrNotAllowed
+			}
+			neighborhood.Name, neighborhood.Slug = name, slug
+			neighborhood.CityID = cityID
+			if err := tx.Create(neighborhood).Error; err != nil {
+				return mapDBError(err)
+			}
+			return nil
+		}
+
+		var existing models.Neighborhood
+		if err := tx.First(&existing, neighborhood.ID).Error; err != nil {
+			return mapDBError(err)
+		}
+		if neighborhood.CityID != 0 && neighborhood.CityID != existing.CityID {
+			return ErrInvalid
+		}
+		cityID := existing.CityID
+		var city models.City
+		if err := tx.First(&city, cityID).Error; err != nil {
+			return mapDBError(err)
+		}
+		if err := s.can(tx, actorID, PermNeighborhoodsManage, &cityID); err != nil {
+			return err
+		}
+		if city.Status != statusOpen {
+			return ErrNotAllowed
+		}
+
+		existing.Name = name
+		existing.Slug = slug
+		existing.Description = neighborhood.Description
+		existing.Boundary = boundary
+		if err := tx.Save(&existing).Error; err != nil {
+			return mapDBError(err)
+		}
+		*neighborhood = existing
+		return nil
+	})
+}
+
+// DeleteNeighborhood removes one neighborhood and its stored score inside a
+// single transaction, unless the neighborhood has ratings or contents.
+func (s *Service) DeleteNeighborhood(actorID, neighborhoodID uint) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		var neighborhood models.Neighborhood
+		if err := tx.First(&neighborhood, neighborhoodID).Error; err != nil {
+			return mapDBError(err)
+		}
+
+		var city models.City
+		if err := tx.First(&city, neighborhood.CityID).Error; err != nil {
+			return mapDBError(err)
+		}
+
+		if err := s.can(tx, actorID, PermNeighborhoodsManage, &neighborhood.CityID); err != nil {
+			return err
+		}
+		if city.Status != statusOpen {
+			return ErrNotAllowed
+		}
+
+		var ratingsCount int64
+		if err := tx.Model(&models.Rating{}).
+			Where("neighborhood_id = ?", neighborhoodID).Count(&ratingsCount).Error; err != nil {
+			return mapDBError(err)
+		}
+		if ratingsCount > 0 {
+			return ErrConflict
+		}
+		var contentsCount int64
+		if err := tx.Model(&models.Content{}).
+			Where("neighborhood_id = ?", neighborhoodID).Count(&contentsCount).Error; err != nil {
+			return mapDBError(err)
+		}
+		if contentsCount > 0 {
+			return ErrConflict
+		}
+
+		if err := tx.Where("neighborhood_id = ?", neighborhoodID).
+			Delete(&models.NeighborhoodScore{}).Error; err != nil {
+			return mapDBError(err)
+		}
+		if err := tx.Delete(&neighborhood).Error; err != nil {
+			return mapDBError(err)
+		}
+		return nil
+	})
+}
+
+// MapAreas returns neighborhoods of open cities with their stored score when
+// present, ordered by name then id. A trimmed, non-empty search filters by
+// case-insensitive substring of name or slug.
+func (s *Service) MapAreas(search string) ([]MapArea, error) {
+	neighborhoods, err := repository.ListOpenCityNeighborhoods(s.DB, search)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+
+	ids := make([]uint, 0, len(neighborhoods))
+	for _, n := range neighborhoods {
+		ids = append(ids, n.ID)
+	}
+	scores, err := repository.ScoresForNeighborhoods(s.DB, ids)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	scoreByID := make(map[uint]*models.NeighborhoodScore, len(scores))
+	for i := range scores {
+		scoreByID[scores[i].NeighborhoodID] = &scores[i]
+	}
+
+	areas := make([]MapArea, 0, len(neighborhoods))
+	for _, n := range neighborhoods {
+		areas = append(areas, MapArea{
+			Neighborhood: n,
+			Score:        scoreByID[n.ID],
+		})
+	}
+	return areas, nil
+}
+
+// normalizeBoundary returns nil (SQL NULL) for empty or JSON null input, and
+// validates GeoJSON Polygon/MultiPolygon boundaries otherwise.
+func normalizeBoundary(raw json.RawMessage) (json.RawMessage, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	if strings.TrimSpace(string(raw)) == "null" {
+		return nil, nil
+	}
+	if err := validateGeoJSON(raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
+func validateGeoJSON(raw json.RawMessage) error {
+	var decoded any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return ErrInvalid
+	}
+	geom, ok := decoded.(map[string]any)
+	if !ok {
+		return ErrInvalid
+	}
+	kind, _ := geom["type"].(string)
+	coordinates, ok := geom["coordinates"]
+	if !ok || coordinates == nil {
+		return ErrInvalid
+	}
+	var valid bool
+	switch kind {
+	case "Polygon":
+		valid = validatePolygon(coordinates)
+	case "MultiPolygon":
+		valid = validateMultiPolygon(coordinates)
+	}
+	if !valid {
+		return ErrInvalid
+	}
+	return nil
+}
+
+func validatePolygon(coordinates any) bool {
+	rings, ok := coordinates.([]any)
+	if !ok || len(rings) < 1 {
+		return false
+	}
+	for _, ring := range rings {
+		if !validateRing(ring) {
+			return false
+		}
+	}
+	return true
+}
+
+func validateMultiPolygon(coordinates any) bool {
+	polygons, ok := coordinates.([]any)
+	if !ok || len(polygons) < 1 {
+		return false
+	}
+	for _, polygon := range polygons {
+		if !validatePolygon(polygon) {
+			return false
+		}
+	}
+	return true
+}
+
+func validateRing(ring any) bool {
+	positions, ok := ring.([]any)
+	if !ok || len(positions) < 4 {
+		return false
+	}
+	for _, position := range positions {
+		if !validatePosition(position) {
+			return false
+		}
+	}
+	first := positions[0].([]any)
+	last := positions[len(positions)-1].([]any)
+	if len(first) != len(last) {
+		return false
+	}
+	for i := range first {
+		if first[i] != last[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func validatePosition(position any) bool {
+	ordinates, ok := position.([]any)
+	if !ok || len(ordinates) < 2 || len(ordinates) > 3 {
+		return false
+	}
+	for i := 0; i < 2; i++ {
+		value, ok := ordinates[i].(float64)
+		if !ok || !isFinite(value) {
+			return false
+		}
+	}
+	lng := ordinates[0].(float64)
+	lat := ordinates[1].(float64)
+	if lng < -180 || lng > 180 || lat < -90 || lat > 90 {
+		return false
+	}
+	if len(ordinates) == 3 {
+		if altitude, ok := ordinates[2].(float64); !ok || !isFinite(altitude) {
+			return false
+		}
+	}
+	return true
+}
+
+func isFinite(value float64) bool {
+	return !math.IsInf(value, 0) && !math.IsNaN(value)
+}
