@@ -4,10 +4,10 @@ import "time"
 
 // Ban is a platform-wide ban on a user.
 type Ban struct {
-	ID         uint      `gorm:"primaryKey;autoIncrement:false"`
+	ID         uint      `gorm:"primaryKey"`
 	UserID     uint      `gorm:"not null"`
 	IssuedByID uint      `gorm:"index;not null"`
-	Reason     string    `gorm:"type:text;size:300"`
+	Reason     string    `gorm:"size:300;not null"`
 	StartsAt   time.Time `gorm:"not null"`
 	EndsAt     *time.Time
 	LiftedAt   *time.Time
@@ -19,13 +19,13 @@ type Ban struct {
 
 // Report is a user-reported content issue.
 type Report struct {
-	ID           uint   `gorm:"primaryKey;autoIncrement:false"`
+	ID           uint   `gorm:"primaryKey"`
 	ReporterID   uint   `gorm:"not null"`
 	ContentID    uint   `gorm:"not null;constraint:OnDelete:CASCADE"`
-	Reason       string `gorm:"type:text;size:100"`
-	Details      string `gorm:"type:text;size:500"`
+	Reason       string `gorm:"size:100;not null"`
+	Details      string `gorm:"size:500;not null"`
 	Status       string `gorm:"type:text;not null;default:open;check:status IN ('open','upheld','dismissed')"`
-	ResolvedByID uint   `gorm:"index"`
+	ResolvedByID *uint  `gorm:"index"`
 	ResolvedAt   *time.Time
 	CreatedAt    time.Time `gorm:"not null"`
 
@@ -37,12 +37,12 @@ type Report struct {
 
 // ModerationAction records a moderator's action.
 type ModerationAction struct {
-	ID           uint      `gorm:"primaryKey;autoIncrement:false"`
+	ID           uint      `gorm:"primaryKey"`
 	ActorID      uint      `gorm:"not null"`
-	Action       string    `gorm:"type:text;size:30;not null"`
+	Action       string    `gorm:"size:30;not null"`
 	ContentID    *uint     `gorm:"index"`
 	TargetUserID *uint     `gorm:"index"`
-	Reason       string    `gorm:"type:text;size:300"`
+	Reason       string    `gorm:"size:300;not null"`
 	CreatedAt    time.Time `gorm:"not null"`
 
 	// Associations
@@ -53,8 +53,8 @@ type ModerationAction struct {
 
 // ScoringSetting holds global scoring configuration.
 type ScoringSetting struct {
-	Key       string    `gorm:"type:text;size:50;not null;primaryKey"`
-	Value     float64   `gorm:"type:double precision;not null"`
-	Desc      string    `gorm:"type:text;size:200"`
-	UpdatedAt time.Time `gorm:"not null"`
+	Key         string    `gorm:"size:50;not null;primaryKey"`
+	Value       float64   `gorm:"type:double precision;not null"`
+	Description string    `gorm:"size:200;not null"`
+	UpdatedAt   time.Time `gorm:"not null"`
 }

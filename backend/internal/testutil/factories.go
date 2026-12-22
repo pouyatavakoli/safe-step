@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// sequence makes fixture names and manually assigned IDs unique within a test run.
+// sequence makes fixture names unique within a test run.
 var sequence atomic.Uint64
 
 // AdminGrantSpec describes a permission given to an admin.
@@ -92,8 +92,6 @@ func Grant(t *testing.T, tx *gorm.DB, admin models.User, spec AdminGrantSpec) mo
 	}
 
 	grant := models.AdminGrant{
-		// AdminGrant.ID is not auto-incremented in the current model.
-		ID:           uint(1_000_000_000 + sequence.Add(1)),
 		AdminID:      admin.ID,
 		PermissionID: permission.ID,
 		CityID:       spec.CityID,
@@ -163,8 +161,6 @@ func BanWithIssuer(t *testing.T, tx *gorm.DB, user, issuer models.User, endsAt, 
 	t.Helper()
 
 	ban := models.Ban{
-		// Ban.ID is not auto-incremented in the current model.
-		ID:         uint(1_000_000_000 + sequence.Add(1)),
 		UserID:     user.ID,
 		IssuedByID: issuer.ID,
 		Reason:     "test ban",
