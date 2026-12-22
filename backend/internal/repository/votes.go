@@ -46,11 +46,12 @@ func CountVotes(tx *gorm.DB, contentID uint) (upvotes, downvotes int64, err erro
 	return upvotes, downvotes, nil
 }
 
-// UpdateContentCounters stores the vote counters on the content row.
+// UpdateContentCounters stores the vote counters on the content row without
+// touching updated_at.
 func UpdateContentCounters(tx *gorm.DB, contentID uint, upvotes, downvotes, score int) error {
 	return tx.Model(&models.Content{}).
 		Where("id = ?", contentID).
-		Updates(map[string]any{
+		UpdateColumns(map[string]any{
 			"upvotes":   upvotes,
 			"downvotes": downvotes,
 			"score":     score,

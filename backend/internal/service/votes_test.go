@@ -16,6 +16,7 @@ func voteFixture(t *testing.T, tx *gorm.DB, kind string) (models.User, models.Us
 	city := testutil.City(t, tx, "open")
 	n := testutil.Neighborhood(t, tx, city)
 	c := models.Content{Kind: kind, AuthorID: author.ID, NeighborhoodID: n.ID, Title: "vote target", Body: "body", Status: models.ContentStatusVisible}
+	c.UpdatedAt = time.Date(2020, time.January, 2, 3, 4, 5, 0, time.UTC)
 	if kind == models.ContentKindComment {
 		root := models.Content{Kind: models.ContentKindPost, AuthorID: author.ID, NeighborhoodID: n.ID, Title: "root", Body: "root body", Status: models.ContentStatusVisible}
 		requireNoError(t, tx.Create(&root).Error)
@@ -56,11 +57,15 @@ func TestVote_UpThenDown(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
 	author, voter, c := voteFixture(t, tx, models.ContentKindPost)
+	originalUpdatedAt := c.UpdatedAt
 	requireNoError(t, s.Vote(voter.ID, c.ID, 1))
+	assertVoteUpdatedAt(t, tx, c.ID, originalUpdatedAt)
 	assertVoteState(t, tx, author, c, 1, 0, 1, 1, 0, 1, voter.ID)
 	requireNoError(t, s.Vote(voter.ID, c.ID, -1))
+	assertVoteUpdatedAt(t, tx, c.ID, originalUpdatedAt)
 	assertVoteState(t, tx, author, c, 0, 1, -1, -1, 0, 1, voter.ID)
 	requireNoError(t, s.Vote(voter.ID, c.ID, 1))
+	assertVoteUpdatedAt(t, tx, c.ID, originalUpdatedAt)
 	assertVoteState(t, tx, author, c, 1, 0, 1, 1, 0, 1, voter.ID)
 }
 
@@ -68,14 +73,18 @@ func TestVote_Repeat(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
 	author, voter, c := voteFixture(t, tx, models.ContentKindPost)
+	originalUpdatedAt := c.UpdatedAt
 	requireNoError(t, s.Vote(voter.ID, c.ID, 1))
 	requireNoError(t, s.Vote(voter.ID, c.ID, 1))
+	assertVoteUpdatedAt(t, tx, c.ID, originalUpdatedAt)
 	assertVoteState(t, tx, author, c, 1, 0, 1, 1, 0, 1, voter.ID)
 	requireNoError(t, s.Vote(voter.ID, c.ID, -1))
 	requireNoError(t, s.Vote(voter.ID, c.ID, -1))
+	assertVoteUpdatedAt(t, tx, c.ID, originalUpdatedAt)
 	assertVoteState(t, tx, author, c, 0, 1, -1, -1, 0, 1, voter.ID)
 	requireNoError(t, s.Vote(voter.ID, c.ID, 0))
 	requireNoError(t, s.Vote(voter.ID, c.ID, 0))
+	assertVoteUpdatedAt(t, tx, c.ID, originalUpdatedAt)
 	assertVoteState(t, tx, author, c, 0, 0, 0, 0, 0, 0, voter.ID)
 }
 
@@ -83,13 +92,27 @@ func TestVote_Withdraw(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
 	author, voter, c := voteFixture(t, tx, models.ContentKindPost)
+	originalUpdatedAt := c.UpdatedAt
 	requireNoError(t, s.Vote(voter.ID, c.ID, 1))
+	assertVoteUpdatedAt(t, tx, c.ID, originalUpdatedAt)
 	requireNoError(t, s.Vote(voter.ID, c.ID, 0))
+	assertVoteUpdatedAt(t, tx, c.ID, originalUpdatedAt)
 	assertVoteState(t, tx, author, c, 0, 0, 0, 0, 0, 0, voter.ID)
 	requireNoError(t, s.Vote(voter.ID, c.ID, -1))
+	assertVoteUpdatedAt(t, tx, c.ID, originalUpdatedAt)
 	requireNoError(t, s.Vote(voter.ID, c.ID, 0))
+	assertVoteUpdatedAt(t, tx, c.ID, originalUpdatedAt)
 	assertVoteState(t, tx, author, c, 0, 0, 0, 0, 0, 0, voter.ID)
 	requireNoError(t, s.Vote(voter.ID, c.ID, 0))
+}
+
+func assertVoteUpdatedAt(t *testing.T, tx *gorm.DB, contentID uint, want time.Time) {
+	t.Helper()
+	var got models.Content
+	requireNoError(t, tx.First(&got, contentID).Error)
+	if !got.UpdatedAt.Equal(want) {
+		t.Fatalf("vote changed content.updated_at: got %s, want %s", got.UpdatedAt, want)
+	}
 }
 
 func TestVote_Self(t *testing.T) {
