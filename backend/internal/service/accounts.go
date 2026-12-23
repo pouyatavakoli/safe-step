@@ -110,21 +110,23 @@ func (s *Service) Authenticate(email string, password string) (models.User, erro
 	user, err := repository.GetUserByEmail(s.DB, normalizedEmail)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
+			_ = bcrypt.CompareHashAndPassword(
+				[]byte("$2a$10$p58lPszZdeKYMaJRmtID5eantcAQbgQS7d6mXrEr3gr765BS.9qj."),
+				[]byte(password),
+			)
 			return models.User{}, ErrNotAllowed
 		}
 		return models.User{}, mapDBError(err)
 	}
 
-	err = bcrypt.CompareHashAndPassword(
+	if err := bcrypt.CompareHashAndPassword(
 		[]byte(user.PasswordHash),
 		[]byte(password),
-	)
-	if err != nil {
+	); err != nil {
 		return models.User{}, ErrNotAllowed
 	}
 
 	user.PasswordHash = ""
-
 	return user, nil
 }
 
