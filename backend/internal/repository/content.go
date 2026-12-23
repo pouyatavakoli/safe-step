@@ -46,6 +46,20 @@ func ListVisibleContent(tx *gorm.DB, neighborhoodID uint, kind, sortBy string, l
 	return contents, nil
 }
 
+// ListOpenCityContentByUser returns the visible content one user wrote in open
+// cities, newest first.
+func ListOpenCityContentByUser(tx *gorm.DB, userID uint) ([]models.Content, error) {
+	contents := []models.Content{}
+	err := tx.Model(&models.Content{}).
+		Joins("JOIN neighborhoods ON neighborhoods.id = contents.neighborhood_id").
+		Joins("JOIN cities ON cities.id = neighborhoods.city_id").
+		Where("contents.author_id = ? AND contents.status = ? AND cities.status = ?",
+			userID, models.ContentStatusVisible, "open").
+		Order("contents.created_at DESC, contents.id DESC").
+		Find(&contents).Error
+	return contents, err
+}
+
 // ThreadDescendants returns every comment whose root_id is rootID, all statuses.
 func ThreadDescendants(tx *gorm.DB, rootID uint) ([]models.Content, error) {
 	var descendants []models.Content

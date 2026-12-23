@@ -282,18 +282,15 @@ func (s *Service) ListContent(neighborhoodID uint, kind, sortBy string, limit, o
 }
 
 // ContentByUser returns the visible content of one user, newest first.
+// Content in locked cities is left out.
 func (s *Service) ContentByUser(userID uint) ([]models.Content, error) {
 	var user models.User
 	if err := s.DB.First(&user, userID).Error; err != nil {
 		return nil, mapDBError(err)
 	}
-	var contents []models.Content
-	if err := s.DB.Where("author_id = ? AND status = ?", userID, models.ContentStatusVisible).
-		Order("created_at DESC, id DESC").Find(&contents).Error; err != nil {
+	contents, err := repository.ListOpenCityContentByUser(s.DB, userID)
+	if err != nil {
 		return nil, mapDBError(err)
-	}
-	if contents == nil {
-		contents = []models.Content{}
 	}
 	return contents, nil
 }
