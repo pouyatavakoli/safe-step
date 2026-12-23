@@ -7,6 +7,8 @@
 4. Run `make check`.
 5. Open a pull request. One task per pull request, reviewed by one person, merged by squash.
 
+New tasks use the [task template](../.github/ISSUE_TEMPLATE/task.md). Reviews use the [review template](REVIEW_TEMPLATE.md).
+
 ## Commits
 [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/): `feat(scope): ...`, `fix(scope): ...`, `test`, `docs`, `chore`, `build`.
 
