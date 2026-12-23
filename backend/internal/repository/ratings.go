@@ -1,1 +1,177 @@
 package repository
+
+import (
+	"time"
+
+	"github.com/pouyatavakoli/safe-step/backend/internal/models"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+func LockNeighborhoodForScore(tx *gorm.DB, neighborhoodID uint) error {
+	var neighborhood models.Neighborhood
+
+	return tx.Clauses(clause.Locking{
+		Strength: "NO KEY UPDATE",
+	}).
+		Select("id").
+		Where("id = ?", neighborhoodID).
+		First(&neighborhood).Error
+}
+
+func UpsertRating(tx *gorm.DB, rating *models.Rating) error {
+	return tx.Omit(clause.Associations).Clauses(clause.OnConflict{
+		Columns: []clause.Column{
+			{Name: "user_id"},
+			{Name: "neighborhood_id"},
+		},
+		DoUpdates: clause.AssignmentColumns([]string{
+			"overall",
+			"day_safety",
+			"night_safety",
+			"theft_risk",
+			"solo_comfort",
+			"familiarity",
+			"updated_at",
+		}),
+	}).Create(rating).Error
+}
+
+func DeleteRating(tx *gorm.DB, userID, neighborhoodID uint) (int64, error) {
+	result := tx.Where(
+		"user_id = ? AND neighborhood_id = ?",
+		userID,
+		neighborhoodID,
+	).Delete(&models.Rating{})
+
+	return result.RowsAffected, result.Error
+}
+
+func ListRatingsByUser(db *gorm.DB, userID uint) ([]models.Rating, error) {
+	var ratings []models.Rating
+
+	err := db.Where("user_id = ?", userID).
+		Order("neighborhood_id ASC").
+		Find(&ratings).Error
+
+	return ratings, err
+}
+
+func ListRatingsByNeighborhood(
+	tx *gorm.DB,
+	neighborhoodID uint,
+) ([]models.Rating, error) {
+	var ratings []models.Rating
+
+	err := tx.Where("neighborhood_id = ?", neighborhoodID).
+		Order("user_id ASC").
+		Find(&ratings).Error
+
+	return ratings, err
+}
+
+func UpsertNeighborhoodScore(
+	tx *gorm.DB,
+	score *models.NeighborhoodScore,
+) error {
+	return tx.Clauses(clause.OnConflict{
+		Columns: []clause.Column{
+			{Name: "neighborhood_id"},
+		},
+		DoUpdates: clause.AssignmentColumns([]string{
+			"overall",
+			"day",
+			"night",
+			"theft_safety",
+			"solo_comfort",
+			"confidence",
+			"rating_count",
+			"computed_at",
+		}),
+	}).Create(score).Error
+}
+
+func ListEligibleRatingsByNeighborhood(
+	tx *gorm.DB,
+	neighborhoodID uint,
+	now time.Time,
+) ([]models.Rating, error) {
+	var ratings []models.Rating
+
+	err := tx.
+		Where("neighborhood_id = ?", neighborhoodID).
+		Where(`
+			NOT EXISTS (
+				SELECT 1
+				FROM bans
+				WHERE bans.user_id = ratings.user_id
+				  AND bans.lifted_at IS NULL
+				  AND (bans.ends_at IS NULL OR bans.ends_at > ?)
+			)
+		`, now).
+		Preload("User").
+		Order("user_id ASC").
+		Find(&ratings).Error
+
+	return ratings, err
+}
+
+func CountUserTrustContent(
+	tx *gorm.DB,
+	userID uint,
+) (int, int, error) {
+	var result struct {
+		Contributions int
+		Removed       int
+	}
+
+	err := tx.Model(&models.Content{}).
+		Select(`
+			COALESCE(SUM(CASE WHEN status = 'visible'
+				THEN 1 ELSE 0 END), 0) AS contributions,
+			COALESCE(SUM(CASE WHEN status = 'removed'
+				THEN 1 ELSE 0 END), 0) AS removed
+		`).
+		Where("author_id = ?", userID).
+		Scan(&result).Error
+
+	if err != nil {
+		return 0, 0, err
+	}
+
+	return result.Contributions, result.Removed, nil
+}
+
+func UpdateUserTrustScore(
+	tx *gorm.DB,
+	userID uint,
+	trust float64,
+) error {
+	result := tx.Model(&models.User{}).
+		Where("id = ?", userID).
+		Update("trust_score", trust)
+
+	if result.Error != nil {
+		return result.Error
+	}
+
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+
+	return nil
+}
+
+func ListRatedNeighborhoodIDsByUser(
+	tx *gorm.DB,
+	userID uint,
+) ([]uint, error) {
+	var ids []uint
+
+	err := tx.Model(&models.Rating{}).
+		Where("user_id = ?", userID).
+		Order("neighborhood_id ASC").
+		Pluck("neighborhood_id", &ids).Error
+
+	return ids, err
+}
