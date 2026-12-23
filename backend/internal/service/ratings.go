@@ -220,6 +220,16 @@ func (s *Service) RecalculateForUser(
 	}
 
 	for _, neighborhoodID := range neighborhoodIDs {
+		if err := repository.LockNeighborhoodForScore(tx, neighborhoodID); err != nil {
+			return mapDBError(err)
+		}
+	}
+
+	if err := repository.LockRatersForScore(tx, neighborhoodIDs); err != nil {
+		return mapDBError(err)
+	}
+
+	for _, neighborhoodID := range neighborhoodIDs {
 		if err := s.recalculate(tx, neighborhoodID); err != nil {
 			return err
 		}

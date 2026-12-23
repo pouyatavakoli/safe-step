@@ -149,7 +149,7 @@ func UpdateUserTrustScore(
 ) error {
 	result := tx.Model(&models.User{}).
 		Where("id = ?", userID).
-		Update("trust_score", trust)
+		UpdateColumn("trust_score", trust)
 
 	if result.Error != nil {
 		return result.Error
@@ -174,4 +174,22 @@ func ListRatedNeighborhoodIDsByUser(
 		Pluck("neighborhood_id", &ids).Error
 
 	return ids, err
+}
+
+func LockRatersForScore(tx *gorm.DB, neighborhoodIDs []uint) error {
+	if len(neighborhoodIDs) == 0 {
+		return nil
+	}
+
+	var ids []uint
+
+	return tx.Raw(`
+		SELECT id FROM users
+		WHERE id IN (
+			SELECT user_id FROM ratings
+			WHERE neighborhood_id IN ?
+		)
+		ORDER BY id
+		FOR NO KEY UPDATE
+	`, neighborhoodIDs).Scan(&ids).Error
 }

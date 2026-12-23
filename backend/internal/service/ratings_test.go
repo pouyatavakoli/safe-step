@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/testutil"
+	"gorm.io/gorm"
 	"math"
 	"testing"
 	"time"
@@ -1264,5 +1265,101 @@ func TestDeleteRating_BannedOrLockedCity(t *testing.T) {
 				t.Fatalf("rating count = %d; want 1", count)
 			}
 		})
+	}
+}
+
+func TestRecalculateForUser_ConcurrentSaveRating(t *testing.T) {
+	db := testutil.NewDB(t)
+	s := testService(db)
+
+	city := testutil.City(t, db, "open")
+
+	users := make([]models.User, 3)
+	for i := range users {
+		users[i] = testutil.User(t, db)
+	}
+
+	neighborhoods := make([]models.Neighborhood, 3)
+
+	for i := range neighborhoods {
+		neighborhoods[i] = models.Neighborhood{
+			CityID:      city.ID,
+			Name:        fmt.Sprintf("Deadlock Test %d", i),
+			Slug:        fmt.Sprintf("deadlock-test-%d", i),
+			Description: "Concurrent score recalculation test",
+		}
+
+		requireNoError(t, db.Create(&neighborhoods[i]).Error)
+	}
+
+	t.Cleanup(func() {
+		for _, neighborhood := range neighborhoods {
+			db.Where("neighborhood_id = ?", neighborhood.ID).
+				Delete(&models.NeighborhoodScore{})
+
+			db.Where("neighborhood_id = ?", neighborhood.ID).
+				Delete(&models.Rating{})
+		}
+
+		for _, neighborhood := range neighborhoods {
+			db.Delete(&models.Neighborhood{}, neighborhood.ID)
+		}
+
+		for _, user := range users {
+			db.Delete(&models.User{}, user.ID)
+		}
+
+		db.Delete(&models.City{}, city.ID)
+	})
+
+	for _, neighborhood := range neighborhoods {
+		for _, user := range users {
+			requireNoError(t, s.SaveRating(models.Rating{
+				UserID:         user.ID,
+				NeighborhoodID: neighborhood.ID,
+				Overall:        4,
+				DaySafety:      4,
+				NightSafety:    4,
+				TheftRisk:      2,
+				SoloComfort:    4,
+				Familiarity:    2,
+			}))
+		}
+	}
+
+	for round := 0; round < 10; round++ {
+		start := make(chan struct{})
+		results := make(chan error, 2)
+
+		go func() {
+			<-start
+
+			results <- db.Transaction(func(tx *gorm.DB) error {
+				return s.RecalculateForUser(tx, users[0].ID)
+			})
+		}()
+
+		go func() {
+			<-start
+
+			results <- s.SaveRating(models.Rating{
+				UserID:         users[1].ID,
+				NeighborhoodID: neighborhoods[round%3].ID,
+				Overall:        5,
+				DaySafety:      5,
+				NightSafety:    5,
+				TheftRisk:      1,
+				SoloComfort:    5,
+				Familiarity:    3,
+			})
+		}()
+
+		close(start)
+
+		for i := 0; i < 2; i++ {
+			if err := <-results; err != nil {
+				t.Fatalf("round %d: concurrent operation failed: %v", round, err)
+			}
+		}
 	}
 }
