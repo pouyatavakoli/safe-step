@@ -166,3 +166,43 @@ func MarkUserVerified(db *gorm.DB, userID uint) error {
 
 	return nil
 }
+
+func GetPasswordResetTokenByHash(
+	db *gorm.DB,
+	tokenHash string,
+) (models.UserToken, error) {
+	var token models.UserToken
+
+	err := db.Where(
+		"token_hash = ? AND purpose = ?",
+		tokenHash,
+		"password_reset",
+	).First(&token).Error
+
+	return token, err
+}
+
+func LockUserForPasswordReset(tx *gorm.DB, userID uint) error {
+	var user models.User
+
+	return tx.Clauses(clause.Locking{
+		Strength: "UPDATE",
+	}).
+		Select("id").
+		Where("id = ?", userID).
+		First(&user).Error
+}
+
+func InvalidateUnusedPasswordResetTokens(
+	tx *gorm.DB,
+	userID uint,
+	usedAt time.Time,
+) error {
+	return tx.Model(&models.UserToken{}).
+		Where(
+			"user_id = ? AND purpose = ? AND used_at IS NULL",
+			userID,
+			"password_reset",
+		).
+		Update("used_at", usedAt).Error
+}

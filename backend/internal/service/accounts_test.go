@@ -1231,6 +1231,65 @@ func TestResetPassword_Success(t *testing.T) {
 	}
 }
 
+func TestResetPassword_InvalidatesAllTokens(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+
+	user, err := s.Register(
+		"reset-all-tokens@example.test",
+		"OldPassword123!",
+		"Reset User",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	token1, err := s.CreateToken(user.ID, "password_reset")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	token2, err := s.CreateToken(user.ID, "password_reset")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if token1 == token2 {
+		t.Fatal("two tokens must be different")
+	}
+
+	if err := s.ResetPassword(token1, "NewPassword456!"); err != nil {
+		t.Fatalf("first reset failed: %v", err)
+	}
+
+	if err := s.ResetPassword(token2, "AnotherPassword789!"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("second token error = %v; want ErrInvalid", err)
+	}
+
+	for _, token := range []string{token1, token2} {
+		hash := sha256.Sum256([]byte(token))
+		tokenHash := hex.EncodeToString(hash[:])
+
+		var stored models.UserToken
+		if err := tx.Where("token_hash = ?", tokenHash).
+			First(&stored).Error; err != nil {
+			t.Fatal(err)
+		}
+
+		if stored.UsedAt == nil {
+			t.Fatal("password reset token was not invalidated")
+		}
+	}
+
+	if _, err := s.Authenticate(user.Email, "NewPassword456!"); err != nil {
+		t.Fatalf("first new password rejected: %v", err)
+	}
+
+	if _, err := s.Authenticate(user.Email, "AnotherPassword789!"); !errors.Is(err, ErrNotAllowed) {
+		t.Fatalf("second password unexpectedly accepted: %v", err)
+	}
+}
+
 func TestResetPassword_Reuse(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
@@ -1814,40 +1873,48 @@ func TestCreateToken_BannedUser(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Create an active permanent ban.
 	testutil.Ban(t, tx, user, nil)
 
-	purposes := []string{
-		"password_reset",
-		"email_verify",
-	}
-
-	for _, purpose := range purposes {
-		t.Run(purpose, func(t *testing.T) {
-			token, err := s.CreateToken(user.ID, purpose)
-
-			if !errors.Is(err, ErrNotAllowed) {
-				t.Fatalf("error = %v; want ErrNotAllowed", err)
-			}
-
-			if token != "" {
-				t.Fatal("banned user received a token")
-			}
-		})
-	}
-
-	// No tokens should have been stored.
-	var count int64
-	err = tx.Model(&models.UserToken{}).
-		Where("user_id = ?", user.ID).
-		Count(&count).Error
-
+	resetToken, err := s.CreateToken(user.ID, "password_reset")
 	if err != nil {
+		t.Fatalf("password_reset should be allowed: %v", err)
+	}
+
+	if resetToken == "" {
+		t.Fatal("password_reset token is empty")
+	}
+
+	verifyToken, err := s.CreateToken(user.ID, "email_verify")
+	if !errors.Is(err, ErrNotAllowed) {
+		t.Fatalf("email_verify error = %v; want ErrNotAllowed", err)
+	}
+
+	if verifyToken != "" {
+		t.Fatal("banned user received email_verify token")
+	}
+
+	hash := sha256.Sum256([]byte(resetToken))
+	tokenHash := hex.EncodeToString(hash[:])
+
+	var stored models.UserToken
+	if err := tx.Where("token_hash = ?", tokenHash).
+		First(&stored).Error; err != nil {
 		t.Fatal(err)
 	}
 
-	if count != 0 {
-		t.Fatalf("banned user has %d new tokens; want 0", count)
+	if stored.Purpose != "password_reset" {
+		t.Fatalf("token purpose = %q; want password_reset", stored.Purpose)
+	}
+
+	var count int64
+	if err := tx.Model(&models.UserToken{}).
+		Where("user_id = ?", user.ID).
+		Count(&count).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	if count != 1 {
+		t.Fatalf("token count = %d; want 1", count)
 	}
 }
 
@@ -1858,7 +1925,6 @@ func TestResetPassword_BannedUser(t *testing.T) {
 	oldPassword := "OldPassword123!"
 	newPassword := "NewPassword456!"
 
-	// Register a normal user.
 	user, err := s.Register(
 		"banned-reset@example.test",
 		oldPassword,
@@ -1868,23 +1934,17 @@ func TestResetPassword_BannedUser(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Generate a token before banning the user.
-	token, err := s.CreateToken(user.ID, "password_reset")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Ban the user permanently.
 	testutil.Ban(t, tx, user, nil)
 
-	// Password reset must be rejected.
-	err = s.ResetPassword(token, newPassword)
-
-	if !errors.Is(err, ErrNotAllowed) {
-		t.Fatalf("error = %v; want ErrNotAllowed", err)
+	token, err := s.CreateToken(user.ID, "password_reset")
+	if err != nil {
+		t.Fatalf("banned user could not create reset token: %v", err)
 	}
 
-	// Failed reset must not consume the token.
+	if err := s.ResetPassword(token, newPassword); err != nil {
+		t.Fatalf("banned user could not reset password: %v", err)
+	}
+
 	hash := sha256.Sum256([]byte(token))
 	tokenHash := hex.EncodeToString(hash[:])
 
@@ -1894,20 +1954,22 @@ func TestResetPassword_BannedUser(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if storedToken.UsedAt != nil {
-		t.Fatal("rejected reset consumed the token")
+	if storedToken.UsedAt == nil {
+		t.Fatal("reset token was not consumed")
 	}
 
-	// The original password must still work.
-	_, err = s.Authenticate(user.Email, oldPassword)
-	if err != nil {
-		t.Fatalf("original password rejected: %v", err)
+	if _, err := s.Authenticate(user.Email, oldPassword); !errors.Is(err, ErrNotAllowed) {
+		t.Fatalf("old password error = %v; want ErrNotAllowed", err)
 	}
 
-	// The new password must not work.
-	_, err = s.Authenticate(user.Email, newPassword)
+	if _, err := s.Authenticate(user.Email, newPassword); err != nil {
+		t.Fatalf("new password rejected: %v", err)
+	}
+
+	newName := "Changed Name"
+	_, err = s.UpdateProfile(user.ID, &newName, nil, nil)
 	if !errors.Is(err, ErrNotAllowed) {
-		t.Fatalf("password changed despite ban: %v", err)
+		t.Fatalf("profile update error = %v; want ErrNotAllowed", err)
 	}
 }
 
@@ -1961,5 +2023,78 @@ func TestVerifyEmail_BannedUser(t *testing.T) {
 
 	if storedToken.UsedAt != nil {
 		t.Fatal("rejected verification consumed the token")
+	}
+}
+
+func TestUpdateProfile_AvatarURLValidation(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+
+	user, err := s.Register(
+		"avatar-validation@example.test",
+		"StrongPassword123!",
+		"Avatar User",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	invalidURLs := []string{
+		"javascript:alert(1)",
+		"data:image/png;base64,abc",
+		"/avatar.png",
+		"//example.com/avatar.png",
+		"ftp://example.com/avatar.png",
+		"https:///avatar.png",
+		"https://user:pass@example.com/avatar.png",
+		"https://",
+	}
+
+	for _, value := range invalidURLs {
+		t.Run(value, func(t *testing.T) {
+			_, err := s.UpdateProfile(user.ID, nil, nil, &value)
+			if !errors.Is(err, ErrInvalid) {
+				t.Fatalf("error = %v; want ErrInvalid", err)
+			}
+
+			stored, err := s.Profile(user.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if stored.AvatarURL != "" {
+				t.Fatalf("invalid avatar URL was saved: %q", stored.AvatarURL)
+			}
+		})
+	}
+
+	validURL := " https://example.com/avatar.png "
+
+	updated, err := s.UpdateProfile(user.ID, nil, nil, &validURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if updated.AvatarURL != "https://example.com/avatar.png" {
+		t.Fatalf("unexpected avatar URL: %q", updated.AvatarURL)
+	}
+
+	empty := ""
+	updated, err = s.UpdateProfile(user.ID, nil, nil, &empty)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if updated.AvatarURL != "" {
+		t.Fatal("avatar URL was not cleared")
+	}
+
+	stored, err := s.Profile(user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if stored.AvatarURL != "" {
+		t.Fatal("cleared avatar URL was not persisted")
 	}
 }

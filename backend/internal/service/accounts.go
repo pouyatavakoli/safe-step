@@ -7,14 +7,15 @@ import (
 
 	"errors"
 
-	"github.com/pouyatavakoli/safe-step/backend/internal/models"
-	"github.com/pouyatavakoli/safe-step/backend/internal/repository"
-	"golang.org/x/crypto/bcrypt"
-
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"net/url"
 	"time"
+
+	"github.com/pouyatavakoli/safe-step/backend/internal/models"
+	"github.com/pouyatavakoli/safe-step/backend/internal/repository"
+	"golang.org/x/crypto/bcrypt"
 
 	"gorm.io/gorm"
 )
@@ -179,6 +180,18 @@ func (s *Service) UpdateProfile(
 		if utf8.RuneCountInString(value) > 500 {
 			return models.User{}, ErrInvalid
 		}
+
+		if value != "" {
+			parsed, err := url.Parse(value)
+			if err != nil ||
+				(parsed.Scheme != "http" && parsed.Scheme != "https") ||
+				parsed.Hostname() == "" ||
+				parsed.User != nil ||
+				parsed.Opaque != "" {
+				return models.User{}, ErrInvalid
+			}
+		}
+
 		updates["avatar_url"] = value
 	}
 
@@ -296,8 +309,15 @@ func (s *Service) CreateToken(userID uint, purpose string) (string, error) {
 	}
 
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
-		if err := s.ensureCanWrite(tx, userID); err != nil {
-			return err
+
+		if purpose == "password_reset" {
+			if _, err := repository.GetUserByID(tx, userID); err != nil {
+				return mapDBError(err)
+			}
+		} else {
+			if err := s.ensureCanWrite(tx, userID); err != nil {
+				return err
+			}
 		}
 
 		if err := repository.CreateUserToken(tx, &userToken); err != nil {
@@ -342,12 +362,29 @@ func (s *Service) ResetPassword(
 		return err
 	}
 
+	tokenInfo, err := repository.GetPasswordResetTokenByHash(
+		s.DB,
+		tokenHash,
+	)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrInvalid
+	}
+	if err != nil {
+		return mapDBError(err)
+	}
+
 	return s.DB.Transaction(func(tx *gorm.DB) error {
+		if err := repository.LockUserForPasswordReset(
+			tx,
+			tokenInfo.UserID,
+		); err != nil {
+			return mapDBError(err)
+		}
+
 		token, err := repository.GetPasswordResetTokenForUpdate(
 			tx,
 			tokenHash,
 		)
-
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return ErrInvalid
 		}
@@ -357,29 +394,24 @@ func (s *Service) ResetPassword(
 
 		now := s.Now()
 
-		if token.UsedAt != nil || !now.Before(token.ExpiresAt) {
+		if token.UserID != tokenInfo.UserID ||
+			token.UsedAt != nil ||
+			!now.Before(token.ExpiresAt) {
 			return ErrInvalid
-		}
-
-		if err := s.ensureCanWrite(tx, token.UserID); err != nil {
-			return mapDBError(err)
-		}
-
-		if err := repository.MarkUserTokenUsed(
-			tx,
-			token.ID,
-			now,
-		); err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrInvalid
-			}
-			return mapDBError(err)
 		}
 
 		if err := repository.UpdateUserPasswordHash(
 			tx,
 			token.UserID,
 			string(hashedPassword),
+		); err != nil {
+			return mapDBError(err)
+		}
+
+		if err := repository.InvalidateUnusedPasswordResetTokens(
+			tx,
+			token.UserID,
+			now,
 		); err != nil {
 			return mapDBError(err)
 		}
