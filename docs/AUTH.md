@@ -201,7 +201,11 @@ The API answers **401** when it does not know who you are, and **403** when it k
 
 **Requiring verified emails later.** The `REQUIRE_VERIFIED_EMAIL` setting (T31) is off by default. When on, only verified users can log in. The rule is kept in one function, so it can change without touching the rest of the code.
 
-**One known gap.** Registration does say when an email is already taken, because the user needs to know. That reveals that the account exists.
+**One accepted risk.** Registration does say when an email is already in use, and offers links to log in or reset the password. This reveals that an account exists. We accept it because:
+
+- Without the message, someone who forgot they had an account would be stuck.
+- It reveals only that the account exists, not the name, city or activity behind it.
+- Registration attempts are limited, so checking a long list of emails is slow.
 
 ### Limits on attempts
 
@@ -209,6 +213,7 @@ The API answers **401** when it does not know who you are, and **403** when it k
 |---|---|---|
 | Failed logins for one email from one IP address | 5 in 15 minutes | Allows a few typing mistakes but makes guessing slow |
 | Failed logins from one IP address | 20 in 15 minutes | Slows someone trying many accounts, with room for people sharing a network |
+| Registration attempts from one IP address | 10 in 1 hour | Slows checking which emails have accounts, and creating many fake accounts |
 | Reset and verification emails to one address | 3 in 1 hour | Stops our email being used to spam someone |
 
 Failed logins are counted by email **and** IP address. Counting by email alone would let anyone lock another person out by typing wrong passwords. The cost is that an attacker using many IP addresses is slowed down less.
