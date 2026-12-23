@@ -238,10 +238,10 @@ func TestSetting_Default(t *testing.T) {
 	}
 
 	override := models.ScoringSetting{
-		Key:       "half_life_days",
-		Value:     90,
-		Desc:      "test override",
-		UpdatedAt: testNow,
+		Key:         "half_life_days",
+		Value:       90,
+		Description: "test override",
+		UpdatedAt:   testNow,
 	}
 	if err := tx.Create(&override).Error; err != nil {
 		t.Fatalf("create scoring setting: %v", err)
@@ -265,7 +265,7 @@ func TestLogAction_Transaction(t *testing.T) {
 
 	err := tx.Transaction(func(inner *gorm.DB) error {
 		action := models.ModerationAction{
-			ID:        actionID, // ModerationAction.ID does not auto-increment in T05.
+			ID:        actionID, // Fixed so the row can be looked up after rollback.
 			ActorID:   actor.ID,
 			Action:    "content.remove",
 			Reason:    "test moderation",
