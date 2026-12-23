@@ -371,6 +371,29 @@ func TestContentByUser_VisibleNewestAndUnknown(t *testing.T) {
 	requireErrorIs(t, err, ErrNotFound)
 }
 
+func TestContentByUser_LeavesOutLockedCities(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	author, open := contentPlace(t, tx, "open")
+	city := testutil.City(t, tx, "open")
+	n := testutil.Neighborhood(t, tx, city)
+	kept := models.Content{Kind: models.ContentKindPost, AuthorID: author.ID, NeighborhoodID: open.ID, Title: "kept", Body: "b"}
+	other := models.Content{Kind: models.ContentKindPost, AuthorID: author.ID, NeighborhoodID: n.ID, Title: "other", Body: "b"}
+	requireNoError(t, tx.Create(&kept).Error)
+	requireNoError(t, tx.Create(&other).Error)
+	got, err := s.ContentByUser(author.ID)
+	requireNoError(t, err)
+	if len(got) != 2 {
+		t.Fatalf("open cities: got %d rows, want 2", len(got))
+	}
+	requireNoError(t, tx.Model(&city).Update("status", "locked").Error)
+	got, err = s.ContentByUser(author.ID)
+	requireNoError(t, err)
+	if len(got) != 1 || got[0].ID != kept.ID || got[0].Title != "kept" {
+		t.Fatalf("locked city content must be left out: %+v", got)
+	}
+}
+
 func TestThread_DepthFirstOrderingAndRedaction(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
