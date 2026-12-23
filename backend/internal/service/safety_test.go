@@ -570,6 +570,52 @@ func TestSummary_Ordering(t *testing.T) {
 	requireFloatClose(t, lines[2].Weight, 2)
 }
 
+func TestSummary_StableOrderOnTies(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	owner, neighborhood := safetySetup(t, tx, "open")
+
+	dimension := newSafetyDimension(t, s, owner.ID, "lighting", true, true, 1)
+	firstOption := newSafetyOption(t, s, owner.ID, dimension.ID, "bright", true, 1)
+	secondOption := newSafetyOption(t, s, owner.ID, dimension.ID, "dim", true, 2)
+
+	// These trust values give a different float sum when added in another order.
+	author := testutil.User(t, tx)
+	firstVoter := testutil.User(t, tx)
+	secondVoter := testutil.User(t, tx)
+	setSafetyTrust(t, tx, author.ID, 1.1)
+	setSafetyTrust(t, tx, firstVoter.ID, 1.2)
+	setSafetyTrust(t, tx, secondVoter.ID, 1.3)
+
+	for _, option := range []models.SafetyOption{firstOption, secondOption} {
+		note := mustCreateSafetyNote(t, s, author.ID, neighborhood.ID, []uint{option.ID}, "")
+		requireNoError(t, s.Vote(firstVoter.ID, note.ID, 1))
+		requireNoError(t, s.Vote(secondVoter.ID, note.ID, 1))
+	}
+
+	var want []SummaryLine
+	for round := 0; round < 50; round++ {
+		lines, err := s.SafetySummary(neighborhood.ID)
+		requireNoError(t, err)
+		if len(lines) != 2 {
+			t.Fatalf("round %d: summary lines = %d; want 2", round, len(lines))
+		}
+		if lines[0].Weight != lines[1].Weight {
+			t.Fatalf("round %d: weights = %v and %v; want equal",
+				round, lines[0].Weight, lines[1].Weight)
+		}
+		if want == nil {
+			want = lines
+		}
+		for i := range lines {
+			if !maps.Equal(lines[i].Values, want[i].Values) {
+				t.Fatalf("round %d: line %d = %v; want %v",
+					round, i, lines[i].Values, want[i].Values)
+			}
+		}
+	}
+}
+
 func TestSummary_Restrictions(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)

@@ -431,12 +431,14 @@ func (s *Service) safetySummary(tx *gorm.DB, neighborhoodID uint) ([]SummaryLine
 			opposers[userID] = struct{}{}
 		}
 
+		// Add in ID order: float sums depend on order, and map order is random.
 		weight := 0.0
-		for userID := range supporters {
-			weight += trustByUser[userID]
-		}
-		for userID := range opposers {
-			weight -= trustByUser[userID]
+		for _, userID := range userIDs {
+			if _, supports := supporters[userID]; supports {
+				weight += trustByUser[userID]
+			} else if _, opposes := opposers[userID]; opposes {
+				weight -= trustByUser[userID]
+			}
 		}
 
 		confirmed := float64(len(supporters)-len(opposers)) >= minConfirmations && weight > 0
