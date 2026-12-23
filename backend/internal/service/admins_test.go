@@ -1,7 +1,11 @@
 package service
 
 import (
+	"context"
+	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/testutil"
@@ -961,5 +965,93 @@ func TestApply_FormerAdminReapproval(t *testing.T) {
 
 	if activeGrants != 0 {
 		t.Fatalf("active grants = %d; want 0", activeGrants)
+	}
+}
+
+func TestApply_PersianMessageLength(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	user := testutil.User(t, tx)
+
+	requireNoError(t, tx.Model(&user).Update("post_karma", 150).Error)
+
+	message := strings.Repeat("ا", 1000)
+
+	err := s.Apply(user.ID, message)
+	requireNoError(t, err)
+
+	var application models.AdminApplication
+	requireNoError(t, tx.Where("user_id = ?", user.ID).First(&application).Error)
+
+	if application.Message != message {
+		t.Fatal("stored message does not match the submitted message")
+	}
+}
+
+func TestApply_PersianMessageTooLong(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	user := testutil.User(t, tx)
+
+	requireNoError(t, tx.Model(&user).Update("post_karma", 150).Error)
+
+	message := strings.Repeat("ا", 1001)
+
+	err := s.Apply(user.ID, message)
+	requireErrorIs(t, err, ErrInvalid)
+
+	var count int64
+	requireNoError(t, tx.Model(&models.AdminApplication{}).
+		Where("user_id = ?", user.ID).
+		Count(&count).Error)
+
+	if count != 0 {
+		t.Fatalf("applications = %d; want 0", count)
+	}
+}
+func TestRevokeAndRemoveAdmin_Concurrent(t *testing.T) {
+	db := testutil.NewDB(t)
+	owner := testutil.Owner(t, db)
+
+	for round := 0; round < 20; round++ {
+		admin := testutil.Admin(t, db)
+
+		grant := testutil.Grant(t, db, admin, testutil.AdminGrantSpec{
+			PermissionKey: PermContentModerate,
+			GrantedByID:   owner.ID,
+		})
+
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		s := testService(db.WithContext(ctx))
+
+		start := make(chan struct{})
+		results := make(chan error, 2)
+
+		go func() {
+			<-start
+			results <- s.Revoke(owner.ID, grant.ID)
+		}()
+
+		go func() {
+			<-start
+			results <- s.RemoveAdmin(owner.ID, admin.ID)
+		}()
+
+		close(start)
+
+		for i := 0; i < 2; i++ {
+			select {
+			case err := <-results:
+				if err != nil && !errors.Is(err, ErrConflict) {
+					cancel()
+					t.Fatalf("round %d: unexpected error: %v", round, err)
+				}
+			case <-ctx.Done():
+				cancel()
+				t.Fatalf("round %d: operations timed out: %v", round, ctx.Err())
+			}
+		}
+
+		cancel()
 	}
 }

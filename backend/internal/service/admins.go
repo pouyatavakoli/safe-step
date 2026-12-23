@@ -15,10 +15,9 @@ func (s *Service) Apply(userID uint, message string) error {
 	}
 
 	message = strings.TrimSpace(message)
-	if message == "" || len(message) > 1000 {
+	if message == "" || utf8.RuneCountInString(message) > 1000 {
 		return ErrInvalid
 	}
-
 	return s.DB.Transaction(func(tx *gorm.DB) error {
 		user, err := repository.GetAdminApplicantForUpdate(tx, userID)
 		if err != nil {

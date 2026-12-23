@@ -11,7 +11,7 @@ func GetAdminApplicantForUpdate(tx *gorm.DB, userID uint) (models.User, error) {
 	var user models.User
 
 	err := tx.Clauses(clause.Locking{
-		Strength: "UPDATE",
+		Strength: "NO KEY UPDATE",
 	}).First(&user, userID).Error
 
 	return user, err
@@ -46,7 +46,7 @@ func GetAdminApplicationForUpdate(tx *gorm.DB, applicationID uint) (models.Admin
 	var application models.AdminApplication
 
 	err := tx.Clauses(clause.Locking{
-		Strength: "UPDATE",
+		Strength: "NO KEY UPDATE",
 	}).
 		First(&application, applicationID).Error
 
@@ -104,7 +104,7 @@ func GetAdminTargetForUpdate(tx *gorm.DB, adminID uint) (models.User, error) {
 	var user models.User
 
 	err := tx.Clauses(clause.Locking{
-		Strength: "UPDATE",
+		Strength: "NO KEY UPDATE",
 	}).
 		First(&user, adminID).Error
 
