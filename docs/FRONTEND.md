@@ -63,6 +63,9 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | Endpoint | Use |
 |---|---|
 | `PATCH /api/me` | Change name and bio |
+| `PUT /api/me/email`, `PUT /api/me/password` | Change them. Both need the current password: 403 when it is wrong |
+| `POST /api/me/sessions/end-others` | Log out every other device |
+| `POST /api/me/delete` | Delete the account. Needs the password. Posts stay with an empty `author` |
 | `PUT /api/me/cities/{id}` | Link to a city |
 | `GET /api/me/ratings` | Own ratings |
 | `POST /api/me/application` | Apply to become an admin |

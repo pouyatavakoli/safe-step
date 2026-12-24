@@ -5,7 +5,7 @@ type ContentMessages = {
   tab: string; kinds: Record<PostKind, string>; all: string; filter: string; sort: string; sorts: Record<SortKey, string>;
   empty: string; emptyFilter: string; write: string; up: string; down: string; score: string;
   replies: (n: number, text: string) => string; reply: string; replyLabel: string; sendReply: string; edit: string; delete: string; report: string; edited: string;
-  removed: string; deleted: string; you: string;
+  removed: string; deleted: string; you: string; formerMember: string;
   writeTitle: (place: string) => string; kind: string; title: string; titleHint: string; body: string; bodyOptional: string; url: string; urlHint: string;
   notSure: string; publish: string; published: string; titleError: string; bodyError: string; urlError: string; noteError: string;
   editTitle: string; deleteTitle: string; deleteLead: string; deletedDone: string;
@@ -39,6 +39,7 @@ export const contentMessages = defineMessages<ContentMessages>(
     removed: "An admin removed this post.",
     deleted: "The writer deleted this post.",
     you: "you",
+    formerMember: "Former member",
     writeTitle: (place) => `Write about ${place}`,
     kind: "What are you sharing?",
     title: "Title",
@@ -109,6 +110,7 @@ export const contentMessages = defineMessages<ContentMessages>(
       removed: "یک مدیر این مطلب را حذف کرده است.",
       deleted: "نویسنده این مطلب را حذف کرده است.",
       you: "شما",
+      formerMember: "عضو پیشین",
       writeTitle: (place) => `نوشتن دربارهٔ ${place}`,
       kind: "چه چیزی به اشتراک می‌گذارید؟",
       title: "عنوان",

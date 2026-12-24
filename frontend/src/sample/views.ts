@@ -84,11 +84,11 @@ export const scoreOf = (c: StoredContent) => c.base_score + [...c.votes.values()
 
 export function content(store: Store, c: StoredContent, viewer?: StoredUser): Content {
   const hidden = c.status !== "visible";
-  const author = store.users.find((u) => u.id === c.author_id)!;
+  const author = store.users.find((u) => u.id === c.author_id);
   return {
     id: c.id,
     kind: c.kind,
-    author: hidden ? null : { id: author.id, display_name: author.display_name },
+    author: hidden || !author ? null : { id: author.id, display_name: author.display_name },
     neighborhood_slug: c.slug,
     parent_id: c.parent_id,
     root_id: c.root_id,

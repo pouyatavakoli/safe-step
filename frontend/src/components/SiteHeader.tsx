@@ -14,6 +14,7 @@ import { LanguageButton } from "./LanguageButton";
 import { Logo } from "./Logo";
 import { Menu, menuItem } from "./Menu";
 import { shared } from "./messages";
+import { infoLinks } from "./SiteFooter";
 import { useToast } from "./Toast";
 import { useErrorText } from "./useErrorText";
 
@@ -68,7 +69,7 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
             </ButtonLink>
           </>
         )}
-        <Menu label={t.menu} button={me ? <Avatar name={me.display_name} /> : <Bars3Icon className="size-6" />} className={me ? "" : "md:hidden"}>
+        <Menu label={t.menu} button={me ? <Avatar name={me.display_name} /> : <Bars3Icon className="size-6" />} >
           <div className="grid border-b border-line pb-1.5 mb-1.5 md:hidden">
             {pages.map(({ href, label }) => (
               <Link key={href} href={href} className={menuItem}>
@@ -99,15 +100,24 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
               </button>
             </>
           ) : (
-            <>
+            <div className="grid md:hidden">
               <Link href="/login" className={menuItem}>
                 {t.login}
               </Link>
               <Link href="/register" className={menuItem}>
                 {t.register}
               </Link>
-            </>
+            </div>
           )}
+          <div className={`grid ${me ? "mt-1.5 border-t border-line pt-1.5" : "max-md:mt-1.5 max-md:border-t max-md:border-line max-md:pt-1.5"}`}>
+            {infoLinks
+              .filter(({ key }) => key !== "about")
+              .map(({ href, key }) => (
+                <Link key={href} href={href} className={menuItem}>
+                  {t[key]}
+                </Link>
+              ))}
+          </div>
         </Menu>
       </div>
     </header>

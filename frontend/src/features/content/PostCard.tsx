@@ -108,11 +108,13 @@ export function Entry({ content, onChange, details, actions }: { content: Conten
           </p>
         )}
         <div className="mt-1 flex flex-wrap items-center gap-x-3.5 text-[13px] text-muted">
-          {content.author && (
+          {content.author ? (
             <Link href={`/users/${content.author.id}`} className="inline-flex min-h-6 items-center gap-1 font-semibold hover:text-ink hover:underline">
               <bdi>{content.author.display_name}</bdi>
               {mine && <span>({t.you})</span>}
             </Link>
+          ) : (
+            <span>{t.formerMember}</span>
           )}
           {details}
           <time dateTime={content.created_at}>{format.date(content.created_at)}</time>

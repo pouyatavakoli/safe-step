@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CityList } from "@/features/cities/CityList";
 import { connectSampleApi } from "@/test/api";
 import { show } from "@/test/render";
-import AboutPage from "./(site)/about/page";
+import AboutPage from "./(site)/(info)/about/page";
+import HelpPage from "./(site)/(info)/help/page";
 import ErrorPage from "./error";
 import NotFound from "./not-found";
 
@@ -14,6 +15,13 @@ vi.mock("next/headers", () => ({
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/features/map/BoardPicture", () => ({ BoardPicture: () => null }));
 afterEach(() => vi.unstubAllGlobals());
+
+describe("help", () => {
+  it("lets a phone call the emergency numbers", async () => {
+    show(await HelpPage());
+    expect(screen.getByRole("link", { name: "Ambulance 115" })).toHaveAttribute("href", "tel:115");
+  });
+});
 
 describe("cities", () => {
   it("links to the open city only", async () => {

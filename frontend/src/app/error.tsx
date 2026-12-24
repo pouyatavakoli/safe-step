@@ -3,7 +3,7 @@
 import { Button, ButtonLink } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { shared } from "@/components/messages";
-import { aboutMessages } from "@/features/about/messages";
+import { aboutMessages } from "@/features/info/aboutMessages";
 import { useMessages } from "@/lib/i18n/client";
 
 export default function ErrorPage({ reset }: { reset: () => void }) {

@@ -56,6 +56,15 @@ const admin = (c: Context, key?: PermissionKey, city?: number): StoredUser => {
   if (key && !view.permissionsOf(c.store, user).some((p) => p.key === key && (p.city_id === null || p.city_id === city))) throw notAllowed();
   return user;
 };
+/** The person who is logged in, after they give their password again. */
+const owns = (c: Context, password: unknown): StoredUser => {
+  const user = signedIn(c);
+  if (user.password !== password) throw notAllowed();
+  return user;
+};
+const endOthers = (c: Context, user: StoredUser) => {
+  for (const [id, session] of c.store.sessions) if (session.userId === user.id && id !== c.session) c.store.sessions.delete(id);
+};
 const cityOpen = (store: Store) => store.cities[0]!.status === "open";
 const openArea = (c: Context, slug: string) => {
   const area = found(c.store.areas.find((a) => a.slug === slug));
@@ -164,6 +173,33 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     const relationship = oneOf<Relationship>(c.body.relationship, ["resident", "frequent_visitor", "tourist"]);
     user.cities = [...user.cities.filter((x) => x.city_id !== city.id), { city_id: city.id, relationship }];
     return done;
+  }],
+  ["PUT", "/me/email", (c) => {
+    const user = owns(c, c.body.password);
+    const address = email(c.body.email);
+    if (c.store.users.some((u) => u.email === address)) throw conflict();
+    Object.assign(user, { email: address, is_verified: false });
+    return done;
+  }],
+  ["PUT", "/me/password", (c) => {
+    const user = owns(c, c.body.current);
+    user.password = password(c.body.password);
+    endOthers(c, user);
+    return done;
+  }],
+  ["POST", "/me/sessions/end-others", (c) => {
+    endOthers(c, signedIn(c));
+    return done;
+  }],
+  ["POST", "/me/delete", (c) => {
+    const user = owns(c, c.body.password);
+    if (user.role === "owner") throw conflict();
+    for (const [id, session] of c.store.sessions) if (session.userId === user.id) c.store.sessions.delete(id);
+    for (const area of c.store.areas) area.ratings.delete(user.id);
+    c.store.users = c.store.users.filter((u) => u !== user);
+    c.store.applications = c.store.applications.filter((a) => a.user_id !== user.id);
+    c.store.grants = c.store.grants.filter((g) => g.admin_id !== user.id);
+    return { status: 204, session: null };
   }],
   ["GET", "/me/ratings", (c) => {
     const user = signedIn(c);
@@ -277,8 +313,8 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     const before = row.votes.get(user.id) ?? 0;
     if (value === 0) row.votes.delete(user.id);
     else row.votes.set(user.id, value);
-    const author = c.store.users.find((u) => u.id === row.author_id)!;
-    if (author.id !== user.id) author[row.kind === "comment" ? "comment_karma" : "post_karma"] += value - before;
+    const author = c.store.users.find((u) => u.id === row.author_id);
+    if (author && author.id !== user.id) author[row.kind === "comment" ? "comment_karma" : "post_karma"] += value - before;
     return ok({ score: view.scoreOf(row), my_vote: value });
   }],
   ["POST", "/contents/:id/reports", (c) => {
@@ -341,12 +377,12 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   ["GET", "/admin/reports", (c) => {
     admin(c, "reports.review", 1);
     const person = (id: number) => {
-      const u = c.store.users.find((x) => x.id === id)!;
-      return { id: u.id, display_name: u.display_name };
+      const u = c.store.users.find((x) => x.id === id);
+      return u && { id: u.id, display_name: u.display_name };
     };
     return ok(
       c.store.reports.filter((r) => r.status === "open").map((r) => ({
-        id: r.id, reason: r.reason, details: r.details, created_at: r.created_at, reporter: person(r.reporter_id),
+        id: r.id, reason: r.reason, details: r.details, created_at: r.created_at, reporter: person(r.reporter_id) ?? null,
         content: view.content(c.store, c.store.contents.find((x) => x.id === r.content_id)!),
       })),
     );

@@ -117,7 +117,8 @@ export type Report = {
   reason: string;
   details: string;
   created_at: string;
-  reporter: { id: number; display_name: string };
+  /** Empty when that account is deleted. */
+  reporter: { id: number; display_name: string } | null;
   content: Content;
 };
 
