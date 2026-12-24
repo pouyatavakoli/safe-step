@@ -1,0 +1,168 @@
+import { places } from "@/features/map/city";
+import type { Activity, ApplicationStatus, Ban, City, PermissionKey, PlaceStatus, Rating, Relationship, Role, SafetyDimension } from "@/lib/types";
+import * as seed from "./data";
+
+export type StoredUser = {
+  id: number;
+  email: string;
+  password: string;
+  display_name: string;
+  bio: string;
+  is_verified: boolean;
+  role: Exclude<Role, "guest">;
+  post_karma: number;
+  comment_karma: number;
+  created_at: string;
+  cities: { city_id: number; relationship: Relationship }[];
+  bans: (Ban & { lifted: boolean })[];
+};
+
+export type StoredContent = {
+  id: number;
+  kind: "post" | "review" | "tip" | "note" | "photo" | "comment";
+  author_id: number;
+  slug: string;
+  parent_id: number | null;
+  root_id: number | null;
+  depth: number;
+  title: string;
+  body: string;
+  url: string;
+  option_ids: number[];
+  status: "visible" | "removed" | "deleted";
+  /** Votes from people who are not in the sample. */
+  base_score: number;
+  votes: Map<number, 1 | -1>;
+  edited_at: string | null;
+  created_at: string;
+};
+
+export type StoredArea = {
+  id: number;
+  slug: string;
+  name: string;
+  status: PlaceStatus;
+  /** Ratings from people who are not in the sample: their number and mean values. */
+  base: { count: number; mean: Rating };
+  ratings: Map<number, Rating>;
+};
+
+export type Store = {
+  nextId: number;
+  users: StoredUser[];
+  sessions: Map<string, { userId: number; days: number }>;
+  cities: Omit<City, "open_count">[];
+  areas: StoredArea[];
+  contents: StoredContent[];
+  dimensions: SafetyDimension[];
+  reports: { id: number; content_id: number; reporter_id: number; reason: string; details: string; status: "open" | "upheld" | "dismissed"; created_at: string }[];
+  applications: { id: number; user_id: number; message: string; karma: number; status: ApplicationStatus; created_at: string }[];
+  grants: { id: number; admin_id: number; key: PermissionKey; city_id: number | null }[];
+  settings: Record<string, number>;
+  activity: Activity[];
+};
+
+const day = 86_400_000;
+const ago = (days: number) => new Date(Date.now() - days * day).toISOString();
+
+/** The same number from 0 to 1 every time for the same text. */
+function steady(text: string): number {
+  let hash = 2166136261;
+  for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  return ((hash >>> 0) % 1000) / 1000;
+}
+
+function sampleRatings(slug: string): StoredArea["base"] {
+  if (seed.unratedSlugs.has(slug)) return { count: 1, mean: { overall: 4, day_safety: 4, night_safety: 3, theft_risk: 2, solo_comfort: 4, familiarity: 2 } };
+  const base = 3.1 + steady(slug) * 1.3;
+  const vary = (key: string, shift: number) => Math.min(4.9, Math.max(1.4, base + shift + steady(slug + key) * 0.6));
+  return {
+    count: Math.round(5 + steady(slug + "count") ** 2 * 90),
+    mean: {
+      overall: vary("overall", -0.2),
+      day_safety: vary("day", 0.1),
+      night_safety: vary("night", -0.9),
+      theft_risk: 6 - vary("theft", -0.5),
+      solo_comfort: vary("solo", -0.4),
+      familiarity: 2,
+    },
+  };
+}
+
+export function createStore(): Store {
+  let nextId = 1000;
+  const id = () => nextId++;
+
+  const areas = places.map((n, i): StoredArea => ({
+    id: i + 1,
+    slug: n.slug,
+    name: n.en,
+    status: seed.openSlugs.has(n.slug) ? "open" : "locked",
+    base: seed.openSlugs.has(n.slug) ? sampleRatings(n.slug) : { count: 0, mean: { overall: 0, day_safety: 0, night_safety: 0, theft_risk: 0, solo_comfort: 0, familiarity: 0 } },
+    ratings: new Map(),
+  }));
+
+  const contents: StoredContent[] = [];
+  const add = (c: Partial<StoredContent> & Pick<StoredContent, "kind" | "author_id" | "slug" | "body" | "base_score" | "created_at">) => {
+    const row: StoredContent = { id: id(), parent_id: null, root_id: null, depth: 0, title: "", url: "", option_ids: [], status: "visible", votes: new Map(), edited_at: null, ...c };
+    contents.push(row);
+    return row;
+  };
+  const reported: StoredContent[] = [];
+  for (const slug of seed.openSlugs) {
+    seed.posts.forEach((p, i) => {
+      if (slug !== "bazaar" && steady(slug + i) < 0.35) return;
+      const root = add({ kind: p.kind, author_id: p.author, slug, title: p.title, body: p.body, option_ids: p.options ?? [], base_score: p.score, created_at: ago(p.days) });
+      if (slug === "bazaar") reported[i] = root;
+      if (i > 1) return;
+      seed.replies.forEach((r, j) =>
+        add({ kind: "comment", author_id: r.author, slug, body: r.body, parent_id: root.id, root_id: root.id, depth: 1, base_score: r.score, created_at: ago(p.days - 0.5 - j * 0.1) }),
+      );
+    });
+  }
+
+  return {
+    users: seed.users.map((u) => ({
+      id: u.id,
+      email: u.email,
+      password: seed.samplePassword,
+      display_name: u.name,
+      bio: u.bio ?? "",
+      is_verified: u.verified ?? true,
+      role: u.role ?? "user",
+      post_karma: u.karma[0],
+      comment_karma: u.karma[1],
+      created_at: `${u.joined}T09:00:00.000Z`,
+      cities: [{ city_id: 1, relationship: "resident" }],
+      bans: u.banned ? [{ id: id(), reason: "Unkind replies", starts_at: ago(1), ends_at: new Date(Date.now() + 7 * day).toISOString(), lifted: false }] : [],
+    })),
+    sessions: new Map(),
+    cities: structuredClone(seed.cities),
+    areas,
+    contents,
+    dimensions: structuredClone(seed.dimensions),
+    reports: seed.reports.map((r) => ({ id: id(), content_id: reported[r.post]!.id, reporter_id: r.reporter, reason: r.reason, details: r.details, status: "open", created_at: ago(r.days) })),
+    applications: seed.applications.map((a) => {
+      const [post, comment] = seed.users.find((u) => u.id === a.user)!.karma;
+      return { id: id(), user_id: a.user, message: a.message, karma: post + comment, status: "pending", created_at: ago(a.days) };
+    }),
+    grants: seed.adminGrants.map((g) => ({ id: id(), admin_id: g.admin, key: g.key, city_id: g.city })),
+    settings: Object.fromEntries(Object.entries(seed.settings).map(([key, s]) => [key, s.value])),
+    activity: [{ id: id(), actor: "Arash", action: "opened", target: "Sanaei", created_at: ago(1) }],
+    nextId,
+  };
+}
+
+const stores = ((globalThis as { sampleStores?: Map<string, Store> }).sampleStores ??= new Map());
+const maxStores = 200;
+
+/** Returns the store with this name. Tests use their own names so they can run at the same time. */
+export function getStore(name = "default"): Store {
+  let store = stores.get(name);
+  if (!store) {
+    if (stores.size >= maxStores) stores.delete(stores.keys().next().value!);
+    store = createStore();
+    stores.set(name, store);
+  }
+  return store;
+}

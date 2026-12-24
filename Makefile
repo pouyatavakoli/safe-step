@@ -2,7 +2,7 @@
 -include .env
 export DATABASE_URL TEST_DATABASE_URL ADMIN_EMAIL ADMIN_PASSWORD API_URL
 
-.PHONY: db-up db-down db-reset psql migrate seed test check web web-check
+.PHONY: db-up db-down db-reset psql migrate seed test check web web-sample web-check
 
 db-up:
 	@docker compose up -d db
@@ -48,6 +48,9 @@ check:
 
 web:
 	@cd frontend && npm run dev
+
+web-sample:
+	@cd frontend && npm run dev:sample
 
 web-check:
 	@cd frontend && npm run lint && npm run typecheck && npm test && npm run build

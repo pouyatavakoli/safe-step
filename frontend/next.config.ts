@@ -6,8 +6,10 @@ const config: NextConfig = {
   poweredByHeader: false,
   turbopack: { root: __dirname },
   // The browser talks only to this site, so the session cookie needs no CORS setup.
+  // With SAMPLE_API=1 the site answers /api itself, from src/sample.
   async rewrites() {
-    return [{ source: "/api/:path*", destination: `${apiUrl}/api/:path*` }];
+    if (process.env.SAMPLE_API === "1") return [];
+    return { beforeFiles: [{ source: "/api/:path*", destination: `${apiUrl}/api/:path*` }] };
   },
 };
 
