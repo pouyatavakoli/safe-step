@@ -11,6 +11,7 @@ import { api, ApiError } from "@/lib/api";
 import { useMessages } from "@/lib/i18n/client";
 import { useSubmit } from "@/lib/useSubmit";
 import { authMessages } from "./messages";
+import { ResendButton } from "./ResendButton";
 import { isEmail } from "./rules";
 
 export function LoginForm({ next }: { next: string }) {
@@ -30,12 +31,19 @@ export function LoginForm({ next }: { next: string }) {
     router.push(next);
     router.refresh();
   });
-  const wrong = error instanceof ApiError && error.code === "unauthenticated";
+  const code = error instanceof ApiError ? error.code : null;
 
   return (
     <form onSubmit={submit} noValidate className="grid gap-5">
       <h1 className="text-3xl">{t.login}</h1>
-      {Boolean(error) && <FormError>{wrong ? t.wrong : errorText(error)}</FormError>}
+      {code === "email_not_verified" ? (
+        <>
+          <FormError>{t.unverifiedLogin}</FormError>
+          <ResendButton email={email.trim()} />
+        </>
+      ) : (
+        Boolean(error) && <FormError>{code === "unauthenticated" ? t.wrong : errorText(error)}</FormError>
+      )}
       <TextField
         label={t.email}
         type="email"

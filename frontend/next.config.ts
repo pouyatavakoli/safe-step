@@ -6,6 +6,13 @@ const config: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
   turbopack: { root: __dirname },
+  // These pages open from emailed links that hold a secret token, so no other site may see their address.
+  async headers() {
+    return ["/reset-password", "/verify-email"].map((source) => ({
+      source,
+      headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+    }));
+  },
   // The browser talks only to this site, so the session cookie needs no CORS setup.
   // With SAMPLE_API=1 the site answers /api itself, from src/sample.
   async rewrites() {
