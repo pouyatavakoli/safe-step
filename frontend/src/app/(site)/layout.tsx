@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
+import { PlaceSearch } from "@/features/map/PlaceSearch";
 
 export default function SiteLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <SiteHeader />
+      <SiteHeader>
+        <PlaceSearch />
+      </SiteHeader>
       {children}
     </div>
   );

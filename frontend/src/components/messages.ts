@@ -7,6 +7,8 @@ type Shared = {
   loading: string; retry: string; previous: string; next: string; more: string; description: string;
   errors: Record<ApiErrorCode, string>;
   waitMinutes: (minutes: string) => string;
+  banned: string;
+  bannedUntil: (date: string) => string;
 };
 
 export const shared = defineMessages<Shared>(
@@ -45,6 +47,8 @@ export const shared = defineMessages<Shared>(
       internal: "Something went wrong on our side. Try again soon.",
     },
     waitMinutes: (minutes) => `Too many attempts. Try again in ${minutes} min.`,
+    banned: "Your account is banned. You can read, but not write, vote or rate.",
+    bannedUntil: (date) => `Your account is banned until ${date}. You can read, but not write, vote or rate.`,
   },
   {
     fa: {
@@ -82,6 +86,8 @@ export const shared = defineMessages<Shared>(
         internal: "مشکلی از سمت ما پیش آمد. کمی بعد دوباره تلاش کنید.",
       },
       waitMinutes: (minutes) => `تعداد تلاش‌ها زیاد بود. ${minutes} دقیقهٔ دیگر دوباره تلاش کنید.`,
+      banned: "حساب شما مسدود است. می‌توانید بخوانید، اما نمی‌توانید بنویسید، رأی یا امتیاز بدهید.",
+      bannedUntil: (date) => `حساب شما تا ${date} مسدود است. می‌توانید بخوانید، اما نمی‌توانید بنویسید، رأی یا امتیاز بدهید.`,
     },
   },
 );

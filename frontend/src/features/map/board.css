@@ -1,11 +1,4 @@
-.board {
-  --mat: #17858a;
-  --gap: #0f6d73;
-  --locked: #4fabaa;
-  --locked-side: #2c8688;
-  --locked-line: #6fc0bd;
-  --token-face: var(--color-token);
-  --token-rim: var(--color-token-edge);
+:root {
   --forest: #3f8f52;
   --forest-side: #27673a;
   --meadow: #8cbd4f;
@@ -18,6 +11,16 @@
   --stone-side: #6c7a8d;
   --sand: #e8d09b;
   --sand-side: #b99e66;
+}
+
+.board {
+  --mat: #17858a;
+  --gap: #0f6d73;
+  --locked: #4fabaa;
+  --locked-side: #2c8688;
+  --locked-line: #6fc0bd;
+  --token-face: var(--color-token);
+  --token-rim: var(--color-token-edge);
   --peak-far: #7fa3b5;
   --peak-far-shade: #668b9f;
   --peak-near: #6d929c;

@@ -5,7 +5,12 @@ import { show } from "@/test/render";
 import { MapView } from "./MapView";
 
 const address = vi.hoisted(() => ({ query: "" }));
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(address.query) }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
+  useRouter: () => ({ push, refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(address.query),
+}));
 
 let pushState: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
@@ -49,11 +54,20 @@ describe("map", () => {
     expect(screen.getByText("Night safety, out of 5")).toBeInTheDocument();
   });
 
-  it("marks the place from the address, but not a locked one", async () => {
+  it("opens the place from the address", async () => {
     connectSampleApi();
     address.query = "place=tajrish";
     show(<MapView />);
     expect(await screen.findByRole("button", { name: /^Tajrish/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("region", { name: "Tajrish" })).toBeInTheDocument();
+  });
+
+  it("explains a locked place from the address", async () => {
+    connectSampleApi();
+    address.query = "place=punak";
+    show(<MapView />);
+    expect(await screen.findByRole("region", { name: "Punak" })).toHaveTextContent("This tile is still face down");
+    expect(screen.queryByRole("button", { name: "Rate it" })).not.toBeInTheDocument();
   });
 
   it("wakes the cat", async () => {
