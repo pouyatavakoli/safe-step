@@ -1,4 +1,4 @@
-export const limits = { title: 200, reason: 100, details: 500 };
+export const limits = { title: 200, reason: 100, details: 500, moderation: 300 };
 
 export const isTitle = (title: string) => {
   const length = [...title.trim()].length;

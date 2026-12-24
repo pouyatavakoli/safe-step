@@ -363,6 +363,16 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     log(c.store, user, c.body.upheld ? "removed" : "dismissed", contentName(c.store, row));
     return done;
   }],
+  ["PATCH", "/admin/contents/:id", (c) => {
+    const user = admin(c, "content.moderate", 1);
+    const row = found(c.store.contents.find((x) => x.id === Number(c.params[0]) && x.status !== "deleted"));
+    text(c.body.reason, 300);
+    if (typeof c.body.removed !== "boolean") throw invalid();
+    if ((row.status === "removed") === c.body.removed) throw conflict();
+    row.status = c.body.removed ? "removed" : "visible";
+    log(c.store, user, c.body.removed ? "removed" : "restored", contentName(c.store, row));
+    return ok(view.content(c.store, row, user));
+  }],
   ["GET", "/admin/users", (c) => {
     admin(c, "users.view");
     const q = (c.query.get("query") ?? "").trim().toLowerCase();
