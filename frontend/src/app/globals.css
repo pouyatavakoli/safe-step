@@ -103,13 +103,13 @@
     white-space: nowrap;
   }
 
-  .data-table th {
+  .data-table thead th {
     background: var(--color-wash);
     color: var(--color-muted);
     font-size: 13px;
   }
 
-  .data-table tr:last-child td {
+  .data-table tbody tr:last-child > * {
     border-bottom: 0;
   }
 }

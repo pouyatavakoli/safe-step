@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/Button";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Dialog } from "@/components/Dialog";
 import { SelectField, TextArea, TextField } from "@/components/Field";
 import { FormError } from "@/components/FormError";
@@ -49,28 +50,20 @@ export function EditDialog({ content, onClose, onSaved }: Props & { onSaved: (co
 
 export function DeleteDialog({ content, onClose, onDeleted }: Props & { onDeleted: () => void }) {
   const t = useMessages(contentMessages);
-  const s = useMessages(shared);
   const toast = useToast();
-  const errorText = useErrorText();
-  const { busy, error, submit } = useSubmit(async () => {
-    await api.delete(`/contents/${content.id}`);
-    toast(t.deletedDone);
-    onClose();
-    onDeleted();
-  });
   return (
-    <Dialog title={t.deleteTitle} onClose={onClose}>
-      <p>{t.deleteLead}</p>
-      {Boolean(error) && <FormError>{errorText(error)}</FormError>}
-      <div className="mt-5 flex gap-2">
-        <Button disabled={busy} onClick={() => submit()}>
-          {t.delete}
-        </Button>
-        <Button variant="plain" onClick={onClose}>
-          {s.cancel}
-        </Button>
-      </div>
-    </Dialog>
+    <ConfirmDialog
+      title={t.deleteTitle}
+      action={t.delete}
+      onClose={onClose}
+      onConfirm={async () => {
+        await api.delete(`/contents/${content.id}`);
+        toast(t.deletedDone);
+        onDeleted();
+      }}
+    >
+      {t.deleteLead}
+    </ConfirmDialog>
   );
 }
 

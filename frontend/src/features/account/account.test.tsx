@@ -1,7 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Me } from "@/lib/types";
-import { connectSampleApi } from "@/test/api";
+import { connectSampleApi, signIn } from "@/test/api";
 import { person, show } from "@/test/render";
 import { Dashboard } from "./Dashboard";
 import { Profile } from "./Profile";
@@ -11,11 +10,6 @@ const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ usePathname: () => "/account", useRouter: () => ({ push: vi.fn(), refresh }) }));
 beforeEach(() => refresh.mockReset());
 afterEach(() => vi.unstubAllGlobals());
-
-function signIn(name: string) {
-  const api = connectSampleApi(name);
-  return { ...api, me: api.call("GET", "/api/me").body as Me };
-}
 
 describe("dashboard", () => {
   it("shows activity and the way to 100 karma", async () => {

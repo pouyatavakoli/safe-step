@@ -4,7 +4,7 @@ import { defineMessages } from "@/lib/i18n";
 type Shared = {
   skip: string; map: string; cities: string; about: string; login: string; register: string; logout: string; account: string;
   profile: string; settings: string; admin: string; menu: string; close: string; cancel: string; save: string; saved: string;
-  loading: string; retry: string; previous: string; next: string; more: string; description: string;
+  loading: string; retry: string; previous: string; next: string; more: string; pageOf: (page: string, pages: string) => string; description: string;
   errors: Record<ApiErrorCode, string>;
   waitMinutes: (minutes: string) => string;
   banned: string;
@@ -34,6 +34,7 @@ export const shared = defineMessages<Shared>(
     previous: "Previous",
     next: "Next",
     more: "Show more",
+    pageOf: (page, pages) => `${page} of ${pages}`,
     description: "A map of Tehran's neighbourhoods, with safety scores and tips from people who know them.",
     errors: {
       invalid: "Something in the form is not right. Check it and try again.",
@@ -73,6 +74,7 @@ export const shared = defineMessages<Shared>(
       previous: "قبلی",
       next: "بعدی",
       more: "نمایش بیشتر",
+      pageOf: (page, pages) => `${page} از ${pages}`,
       description: "نقشهٔ محله‌های تهران، با امتیاز امنیت و نکته‌هایی از کسانی که آن‌ها را می‌شناسند.",
       errors: {
         invalid: "بخشی از فرم درست نیست. آن را بررسی و دوباره تلاش کنید.",
