@@ -11,6 +11,7 @@ type ContentMessages = {
   editTitle: string; deleteTitle: string; deleteLead: string; deletedDone: string;
   reportTitle: string; reportLead: string; reason: string; reasons: Record<string, string>; details: string; sendReport: string; reported: string; alreadyReported: string;
   photo: string;
+  remove: string; restore: string; removeTitle: string; restoreTitle: string; removeLead: string; restoreLead: string; removeReason: string; reasonError: string; removedDone: string; restoredDone: string;
 };
 
 export const contentMessages = defineMessages<ContentMessages>(
@@ -72,6 +73,16 @@ export const contentMessages = defineMessages<ContentMessages>(
     reported: "Thank you. An admin will look at it.",
     alreadyReported: "You have already reported this.",
     photo: "Photo shared by a visitor",
+    remove: "Remove",
+    restore: "Restore",
+    removeTitle: "Remove this as an admin?",
+    restoreTitle: "Show this again?",
+    removeLead: "Visitors will no longer see it. You can restore it later.",
+    restoreLead: "Everyone will see it again.",
+    removeReason: "Reason",
+    reasonError: "Write a reason of 1 to 300 characters.",
+    removedDone: "Removed.",
+    restoredDone: "Restored.",
   },
   {
     fa: {
@@ -132,6 +143,16 @@ export const contentMessages = defineMessages<ContentMessages>(
       reported: "سپاس. یک مدیر آن را بررسی می‌کند.",
       alreadyReported: "پیش‌تر این مطلب را گزارش کرده‌اید.",
       photo: "عکسی که یک بازدیدکننده گذاشته است",
+      remove: "حذف به‌عنوان مدیر",
+      restore: "بازگرداندن",
+      removeTitle: "این مطلب به‌عنوان مدیر حذف شود؟",
+      restoreTitle: "دوباره نمایش داده شود؟",
+      removeLead: "بازدیدکنندگان دیگر آن را نمی‌بینند. بعداً می‌توانید آن را بازگردانید.",
+      restoreLead: "همه دوباره آن را می‌بینند.",
+      removeReason: "دلیل",
+      reasonError: "دلیلی بین ۱ تا ۳۰۰ نویسه بنویسید.",
+      removedDone: "حذف شد.",
+      restoredDone: "بازگردانده شد.",
     },
   },
 );

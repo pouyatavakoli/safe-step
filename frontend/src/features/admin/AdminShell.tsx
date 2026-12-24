@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUturnLeftIcon, Bars3Icon, BuildingOffice2Icon, MapIcon, Squares2X2Icon, XMarkIcon } from "@heroicons/react/24/outline";
+import { ArrowUturnLeftIcon, Bars3Icon, BuildingOffice2Icon, FlagIcon, MapIcon, Squares2X2Icon, UsersIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ComponentType, type ReactNode } from "react";
@@ -13,6 +13,7 @@ import { useMessages } from "@/lib/i18n/client";
 import { useSession } from "@/lib/session";
 import type { Me, PermissionKey } from "@/lib/types";
 import { adminMessages } from "./messages";
+import { moderationMessages } from "./moderationMessages";
 import { placeAdminMessages } from "./placeMessages";
 
 type Item = { href: string; label: string; icon: ComponentType<{ className?: string }>; show: (me: Me) => boolean };
@@ -21,6 +22,7 @@ type Item = { href: string; label: string; icon: ComponentType<{ className?: str
 export function AdminShell({ children }: { children: ReactNode }) {
   const t = useMessages(adminMessages);
   const p = useMessages(placeAdminMessages);
+  const m = useMessages(moderationMessages);
   const s = useMessages(shared);
   const me = useSession();
   const path = usePathname();
@@ -30,6 +32,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
     { href: "/admin", label: t.overview, icon: Squares2X2Icon, show: () => true },
     { href: "/admin/neighborhoods", label: p.neighborhoods, icon: MapIcon, show: needs("neighborhoods.manage") },
     { href: "/admin/cities", label: p.cities, icon: BuildingOffice2Icon, show: needs("cities.manage") },
+    { href: "/admin/reports", label: m.reports, icon: FlagIcon, show: needs("reports.review") },
+    { href: "/admin/users", label: m.users, icon: UsersIcon, show: needs("users.view") },
   ];
   const row = "flex min-h-11 items-center gap-3 rounded-lg px-3 hover:bg-white/10";
 

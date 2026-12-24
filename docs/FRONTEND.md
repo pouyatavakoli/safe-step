@@ -64,6 +64,7 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `POST /api/admin/cities`, `PATCH /api/admin/cities/{id}` | Add, open and lock |
 | `GET /api/admin/stats`, `GET /api/admin/activity` | Overview |
 | `GET /api/admin/reports`, `POST /api/admin/reports/{id}/resolve` | Reports |
+| `PATCH /api/admin/contents/{id}` | Remove or restore a post, with a reason |
 | `GET /api/admin/users`, `POST`, `DELETE /api/admin/users/{id}/ban` | Users and bans |
 | `GET /api/admin/applications`, `POST /api/admin/applications/{id}/decide` | Applications |
 | `GET /api/admin/team`, `POST /api/admin/team/{id}/grants`, `DELETE /api/admin/grants/{id}` | Permissions |

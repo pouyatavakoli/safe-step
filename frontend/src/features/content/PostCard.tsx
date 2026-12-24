@@ -5,10 +5,11 @@ import { useState, type ReactNode } from "react";
 import { useGate } from "@/components/useGate";
 import { usePlaceName } from "@/features/map/usePlaceName";
 import { useSafety } from "@/features/safety/useSafety";
+import { can } from "@/lib/access";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
 import { useSession } from "@/lib/session";
 import type { Content } from "@/lib/types";
-import { DeleteDialog, EditDialog, ReportDialog } from "./dialogs";
+import { DeleteDialog, EditDialog, ModerateDialog, ReportDialog } from "./dialogs";
 import { contentMessages } from "./messages";
 import { Thread } from "./Thread";
 import { VoteBox } from "./VoteBox";
@@ -67,15 +68,22 @@ export function Entry({ content, onChange, details, actions }: { content: Conten
   const format = useFormat();
   const me = useSession();
   const gate = useGate();
-  const [dialog, setDialog] = useState<"edit" | "delete" | "report" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "delete" | "report" | "moderate" | null>(null);
   const close = () => setDialog(null);
   const mine = me !== null && content.author?.id === me.id;
+
+  const moderator = can(me, "content.moderate");
+  const moderate = dialog === "moderate" && <ModerateDialog content={content} onClose={close} onSaved={onChange} />;
 
   if (content.status !== "visible") {
     return (
       <div className="text-[15px] text-muted">
         <p className="italic">{content.status === "removed" ? t.removed : t.deleted}</p>
-        <div className="text-[13px]">{actions}</div>
+        <div className="flex gap-x-4 text-[13px]">
+          {actions}
+          {moderator && content.status === "removed" && <ActionButton onClick={() => setDialog("moderate")}>{t.restore}</ActionButton>}
+        </div>
+        {moderate}
       </div>
     );
   }
@@ -118,12 +126,16 @@ export function Entry({ content, onChange, details, actions }: { content: Conten
               <ActionButton onClick={() => gate(() => setDialog("delete"))}>{t.delete}</ActionButton>
             </>
           ) : (
-            <ActionButton onClick={() => gate(() => setDialog("report"))}>{t.report}</ActionButton>
+            <>
+              <ActionButton onClick={() => gate(() => setDialog("report"))}>{t.report}</ActionButton>
+              {moderator && <ActionButton onClick={() => setDialog("moderate")}>{t.remove}</ActionButton>}
+            </>
           )}
         </div>
       </div>
       {dialog === "edit" && <EditDialog content={content} onClose={close} onSaved={onChange} />}
       {dialog === "delete" && <DeleteDialog content={content} onClose={close} onDeleted={() => onChange({ ...content, status: "deleted" })} />}
+      {moderate}
       {dialog === "report" && <ReportDialog content={content} onClose={close} />}
     </div>
   );
