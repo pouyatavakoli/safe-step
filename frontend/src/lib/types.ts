@@ -1,0 +1,138 @@
+/** Shapes of the JSON the API sends. docs/FRONTEND.md lists every endpoint. */
+
+export type Role = "guest" | "user" | "admin" | "owner";
+export type PlaceStatus = "open" | "locked";
+
+export type PermissionKey =
+  | "neighborhoods.manage"
+  | "content.moderate"
+  | "reports.review"
+  | "stats.view"
+  | "cities.manage"
+  | "users.view"
+  | "users.ban"
+  | "safety.manage"
+  | "settings.manage"
+  | "admins.manage";
+
+export type Permission = { id: number; key: PermissionKey; city_id: number | null };
+export type Ban = { id: number; reason: string; starts_at: string; ends_at: string | null };
+export type Relationship = "resident" | "frequent_visitor" | "tourist";
+export type ApplicationStatus = "pending" | "approved" | "rejected";
+
+export type PublicUser = {
+  id: number;
+  display_name: string;
+  bio: string;
+  post_karma: number;
+  comment_karma: number;
+  contribution_count: number;
+  created_at: string;
+};
+
+export type Me = PublicUser & {
+  email: string;
+  is_verified: boolean;
+  role: Exclude<Role, "guest">;
+  permissions: Permission[];
+  trust_score: number;
+  ban: Ban | null;
+  cities: { city_id: number; relationship: Relationship }[];
+  application: ApplicationStatus | null;
+};
+
+export type City = { id: number; name: string; slug: string; status: PlaceStatus; open_count: number };
+
+export type Score = {
+  overall: number | null;
+  day: number | null;
+  night: number | null;
+  theft_safety: number | null;
+  solo_comfort: number | null;
+  confidence: number;
+  rating_count: number;
+};
+
+export type MapArea = { id: number; slug: string; status: PlaceStatus; score: Score | null };
+
+export type Rating = {
+  overall: number;
+  day_safety: number;
+  night_safety: number;
+  theft_risk: number;
+  solo_comfort: number;
+  familiarity: number;
+};
+
+export type SafetyOption = {
+  id: number;
+  dimension_id: number;
+  key: string;
+  label: string;
+  is_active: boolean;
+  sort_order: number;
+};
+export type SafetyDimension = {
+  id: number;
+  key: string;
+  label: string;
+  is_required: boolean;
+  is_active: boolean;
+  sort_order: number;
+  options: SafetyOption[];
+};
+export type SafetyLine = { option_ids: number[]; supporters: number; opposers: number; confirmed: boolean };
+
+export type NeighborhoodDetail = MapArea & { safety: SafetyLine[]; my_rating: Rating | null };
+
+export type PostKind = "post" | "review" | "tip" | "note" | "photo";
+export type SortKey = "hot" | "new" | "top";
+
+export type Content = {
+  id: number;
+  kind: PostKind | "comment";
+  author: { id: number; display_name: string } | null;
+  neighborhood_slug: string;
+  parent_id: number | null;
+  root_id: number | null;
+  depth: number;
+  title: string;
+  body: string;
+  url: string;
+  option_ids: number[];
+  status: "visible" | "removed" | "deleted";
+  score: number;
+  my_vote: -1 | 0 | 1;
+  reply_count: number;
+  edited_at: string | null;
+  created_at: string;
+};
+
+export type Page<T> = { items: T[]; total: number };
+
+export type Report = {
+  id: number;
+  reason: string;
+  details: string;
+  created_at: string;
+  reporter: { id: number; display_name: string };
+  content: Content;
+};
+
+export type AdminUser = PublicUser & { role: Exclude<Role, "guest">; ban: Ban | null };
+export type Application = {
+  id: number;
+  user: PublicUser;
+  message: string;
+  karma_at_apply: number;
+  created_at: string;
+};
+export type Setting = { key: string; value: number };
+export type Activity = {
+  id: number;
+  actor: string;
+  action: "removed" | "dismissed" | "banned" | "unbanned" | "opened" | "locked" | "restored";
+  target: string;
+  created_at: string;
+};
+export type Stats = { open_reports: number; pending_applications: number; open_neighborhoods: number; banned_users: number };

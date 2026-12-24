@@ -7,7 +7,10 @@ The website lives in `frontend/`. It uses Next.js, TypeScript and Tailwind CSS.
 | Command | What it does |
 |---|---|
 | `make web` | Starts the site. `/api/*` goes to `API_URL` |
+| `make web-sample` | Starts the site with sample data. It needs no Go server and no database |
 | `make web-check` | Runs lint, type check, unit tests and the build |
+
+`API_URL` and `SAMPLE_API` are read when the site is built, so set them for `npm run build` as well as `npm run start`.
 
 ## Map shapes
 
@@ -18,3 +21,53 @@ The website lives in `frontend/`. It uses Next.js, TypeScript and Tailwind CSS.
 - Points are already projected to board units, with north at the top. They are not latitude and longitude.
 - `slug` joins a shape to a neighbourhood in the API. When two places share a name, the slug ends with the district number.
 - `land` only chooses the colour and drawings of a tile. It says nothing about safety.
+
+## Sample API
+
+`frontend/src/sample/` answers `/api/*` in memory, with the rules in [RULES.md](RULES.md). Pages do not know which API they use, so connecting the Go server means starting the site without `SAMPLE_API=1`.
+
+Sample accounts all use the password `walk-safely-1`:
+
+| Email | Role |
+|---|---|
+| `owner@example.test` | Owner |
+| `admin@example.test` | Admin for Tehran |
+| `mina@example.test` | User with enough karma to apply |
+| `neda@example.test` | User |
+| `sara@example.test` | User who has not verified their email |
+| `kian@example.test` | Banned user |
+
+The reset and verify pages accept the token `sample-token`. Restarting the site resets all data.
+
+## Endpoints the site expects
+
+The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/admin/me`. The rest are proposals for the backend. `frontend/src/lib/types.ts` holds the exact JSON.
+
+| Endpoint | Use |
+|---|---|
+| `PATCH /api/me` | Change name and bio |
+| `PUT /api/me/cities/{id}` | Link to a city |
+| `GET /api/me/ratings` | Own ratings |
+| `POST /api/me/application` | Apply to become an admin |
+| `GET /api/users/{id}`, `GET /api/users/{id}/contents` | Public profile |
+| `GET /api/cities`, `GET /api/cities/{slug}/map` | Cities, and the status and scores of all tiles |
+| `GET /api/neighborhoods/{slug}` | Scores, safety summary and own rating |
+| `PUT`, `DELETE /api/neighborhoods/{slug}/rating` | Rate |
+| `GET /api/neighborhoods/{slug}/contents?kind&sort&limit&offset` | Posts |
+| `POST /api/neighborhoods/{slug}/contents` | Write |
+| `GET /api/contents/{id}/thread`, `POST /api/contents/{id}/replies` | Replies |
+| `PATCH`, `DELETE /api/contents/{id}` | Edit or delete own content |
+| `PUT /api/contents/{id}/vote` | Vote with `1`, `-1`, or `0` to clear |
+| `POST /api/contents/{id}/reports` | Report |
+| `GET /api/safety/dimensions` | Choices for safety notes |
+| `GET`, `PATCH /api/admin/neighborhoods` | List, open and lock |
+| `POST /api/admin/cities`, `PATCH /api/admin/cities/{id}` | Add, open and lock |
+| `GET /api/admin/stats`, `GET /api/admin/activity` | Overview |
+| `GET /api/admin/reports`, `POST /api/admin/reports/{id}/resolve` | Reports |
+| `GET /api/admin/users`, `POST`, `DELETE /api/admin/users/{id}/ban` | Users and bans |
+| `GET /api/admin/applications`, `POST /api/admin/applications/{id}/decide` | Applications |
+| `GET /api/admin/team`, `POST /api/admin/team/{id}/grants`, `DELETE /api/admin/grants/{id}` | Permissions |
+| `PATCH /api/admin/safety/dimensions/{id}`, `POST /api/admin/safety/dimensions/{id}/options`, `PATCH /api/admin/safety/options/{id}` | Safety choices |
+| `GET /api/admin/settings`, `PUT /api/admin/settings/{key}` | Score settings |
+
+The backend needs one change before it can serve all of this: neighbourhoods have no `status` yet, only cities do.
