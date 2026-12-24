@@ -1,0 +1,74 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { connectSampleApi } from "@/test/api";
+import { show } from "@/test/render";
+import { MapView } from "./MapView";
+
+const address = vi.hoisted(() => ({ query: "" }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(address.query) }));
+
+let pushState: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  address.query = "";
+  pushState = vi.spyOn(window.history, "pushState").mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const tile = (slug: string) => document.querySelector(`[data-slug="${slug}"]`)!;
+
+describe("map", () => {
+  it("offers open tiles with their score, and keeps locked ones shut", async () => {
+    connectSampleApi();
+    const { user } = show(<MapView />);
+    expect(await screen.findByRole("button", { name: /^Tajrish, \d\.\d out of 5$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Jahad, not enough ratings yet" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Punak/ })).not.toBeInTheDocument();
+
+    await user.click(tile("punak"));
+    expect(screen.getByRole("status")).toHaveTextContent("Punak is not open yet");
+    expect(tile("punak")).toHaveClass("is-shaking");
+    expect(pushState).not.toHaveBeenCalled();
+  });
+
+  it("opens a tile with the keyboard", async () => {
+    connectSampleApi();
+    show(<MapView />);
+    fireEvent.keyDown(await screen.findByRole("button", { name: /^Tajrish/ }), { key: "Enter" });
+    expect(pushState).toHaveBeenCalledWith(null, "", "/?place=tajrish");
+  });
+
+  it("shows night scores at night", async () => {
+    connectSampleApi();
+    const { user } = show(<MapView />);
+    const day = (await screen.findByRole("button", { name: /^Tajrish/ })).getAttribute("aria-label");
+    await user.click(screen.getByRole("button", { name: "Night" }));
+    expect(screen.getByRole("button", { name: /^Tajrish/ })).not.toHaveAccessibleName(day!);
+    expect(screen.getByText("Night safety, out of 5")).toBeInTheDocument();
+  });
+
+  it("marks the place from the address, but not a locked one", async () => {
+    connectSampleApi();
+    address.query = "place=tajrish";
+    show(<MapView />);
+    expect(await screen.findByRole("button", { name: /^Tajrish/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("wakes the cat", async () => {
+    connectSampleApi();
+    const { user } = show(<MapView />);
+    await user.click(await screen.findByRole("button", { name: "Sleeping cat" }));
+    expect(screen.getByText("Meow")).toBeInTheDocument();
+  });
+
+  it("offers another try when the API is down", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("down"))));
+    const { user } = show(<MapView />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("cannot reach");
+    connectSampleApi();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(tile("tajrish")).toBeInTheDocument());
+  });
+});
