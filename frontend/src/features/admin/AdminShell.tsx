@@ -1,0 +1,86 @@
+"use client";
+
+import { ArrowUturnLeftIcon, Bars3Icon, Squares2X2Icon, XMarkIcon } from "@heroicons/react/24/outline";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useState, type ComponentType, type ReactNode } from "react";
+import { LanguageButton } from "@/components/LanguageButton";
+import { Logo } from "@/components/Logo";
+import { shared } from "@/components/messages";
+import { useMessages } from "@/lib/i18n/client";
+import { useSession } from "@/lib/session";
+import type { Me } from "@/lib/types";
+import { adminMessages } from "./messages";
+
+type Item = { href: string; label: string; icon: ComponentType<{ className?: string }>; show: (me: Me) => boolean };
+
+/** The admin area. It has its own layout, so it never looks like part of the public site. */
+export function AdminShell({ children }: { children: ReactNode }) {
+  const t = useMessages(adminMessages);
+  const s = useMessages(shared);
+  const me = useSession();
+  const path = usePathname();
+  const [open, setOpen] = useState(false);
+  const items: Item[] = [{ href: "/admin", label: t.overview, icon: Squares2X2Icon, show: () => true }];
+  const row = "flex min-h-11 items-center gap-3 rounded-lg px-3 hover:bg-white/10";
+
+  return (
+    <div className="grid min-h-dvh bg-wash md:grid-cols-[240px_minmax(0,1fr)]">
+      {open && <div className="fixed inset-0 z-40 bg-ink/60 md:hidden" onClick={() => setOpen(false)} />}
+      <aside
+        className={`sticky top-0 flex h-dvh flex-col gap-0.5 overflow-auto bg-ink p-3 text-white max-md:fixed max-md:inset-y-0 max-md:start-0 max-md:z-50 max-md:w-64 ${open ? "" : "max-md:hidden"}`}
+      >
+        <div className="flex items-center justify-between pb-3 ps-2">
+          <Logo href="/admin" />
+          <button type="button" aria-label={s.close} onClick={() => setOpen(false)} className="grid size-11 place-items-center rounded-lg hover:bg-white/10 md:hidden">
+            <XMarkIcon className="size-5" />
+          </button>
+        </div>
+        <nav aria-label={t.area} className="grid gap-0.5" onClick={() => setOpen(false)}>
+          {items
+            .filter((item) => me && item.show(me))
+            .map(({ href, label, icon: Icon }) => (
+              <Link key={href} href={href} aria-current={path === href ? "page" : undefined} className={`${row} aria-[current]:bg-white/15 aria-[current]:font-semibold`}>
+                <Icon className="size-5 shrink-0" />
+                {label}
+              </Link>
+            ))}
+        </nav>
+        <div className="mt-auto grid gap-0.5 pt-4">
+          <LanguageButton className="gap-3 font-normal hover:bg-white/10" />
+          <Link href="/" className={row}>
+            <ArrowUturnLeftIcon className="size-5 shrink-0 rtl:-scale-x-100" />
+            {t.back}
+          </Link>
+        </div>
+      </aside>
+      <div className="min-w-0">
+        <button
+          type="button"
+          aria-label={s.menu}
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
+          className="absolute start-2 top-2.5 grid size-11 place-items-center rounded-lg hover:bg-wash md:hidden"
+        >
+          <Bars3Icon className="size-6" />
+        </button>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** One admin page: a title bar and the content under it. */
+export function AdminPage({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <>
+      <header className="flex min-h-16 flex-wrap items-center gap-3 border-b border-line bg-paper px-5 py-2.5 max-md:ps-14 md:px-7">
+        <h1 className="me-auto text-xl">{title}</h1>
+        {actions}
+      </header>
+      <main id="main" className="p-4 pb-12 md:p-7">
+        {children}
+      </main>
+    </>
+  );
+}
