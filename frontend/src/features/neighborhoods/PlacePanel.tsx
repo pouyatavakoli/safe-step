@@ -5,7 +5,10 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@/components/Button";
 import { shared } from "@/components/messages";
 import { Loading, LoadError } from "@/components/Status";
+import { Tabs } from "@/components/Tabs";
 import { useGate } from "@/components/useGate";
+import { contentMessages } from "@/features/content/messages";
+import { PostList } from "@/features/content/PostList";
 import type { Place } from "@/features/map/city";
 import { mapMessages } from "@/features/map/messages";
 import { PlaceShape } from "@/features/map/PlaceShape";
@@ -49,7 +52,12 @@ function Frame({ place, onClose, children }: { place: Place; onClose: () => void
             {t.district(format.number(place.district))}
           </p>
         </div>
-        <button type="button" aria-label={s.close} onClick={onClose} className="ms-auto grid size-11 shrink-0 place-items-center self-start rounded-lg hover:bg-wash">
+        <button
+          type="button"
+          aria-label={s.close}
+          onClick={onClose}
+          className="ms-auto grid size-11 shrink-0 place-items-center self-start rounded-lg hover:bg-wash"
+        >
           <XMarkIcon className="size-5" />
         </button>
       </header>
@@ -73,29 +81,37 @@ function Locked() {
 
 function Open({ slug, onChanged }: { slug: string; onChanged: () => void }) {
   const t = useMessages(placeMessages);
+  const c = useMessages(contentMessages);
   const gate = useGate();
+  const [tab, setTab] = useState<"overview" | "posts">("overview");
   const [rating, setRating] = useState(false);
   const { data, error, reload, setData } = useApi<NeighborhoodDetail>(`/neighborhoods/${slug}`);
 
   if (error) return <LoadError error={error} retry={reload} />;
   if (!data?.score) return <Loading />;
   return (
-    <div className="grid gap-6">
-      <ScoreTable score={data.score} />
-      <Button className="justify-self-start" onClick={() => gate(() => setRating(true))}>
-        {data.my_rating ? t.changeRating : t.rate}
-      </Button>
-      <SafetySummary lines={data.safety} />
-      {rating && (
-        <RateDialog
-          place={data}
-          onClose={() => setRating(false)}
-          onSaved={(place) => {
-            setData(place);
-            onChanged();
-          }}
-        />
+    <Tabs label={t.sections} tabs={{ overview: t.overview, posts: c.tab }} value={tab} onChange={setTab} className="mb-5">
+      {tab === "posts" ? (
+        <PostList slug={slug} onNote={reload} />
+      ) : (
+        <div className="grid gap-6">
+          <ScoreTable score={data.score} />
+          <Button className="justify-self-start" onClick={() => gate(() => setRating(true))}>
+            {data.my_rating ? t.changeRating : t.rate}
+          </Button>
+          <SafetySummary lines={data.safety} />
+          {rating && (
+            <RateDialog
+              place={data}
+              onClose={() => setRating(false)}
+              onSaved={(place) => {
+                setData(place);
+                onChanged();
+              }}
+            />
+          )}
+        </div>
       )}
-    </div>
+    </Tabs>
   );
 }
