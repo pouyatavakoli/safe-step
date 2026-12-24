@@ -71,3 +71,12 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `GET /api/admin/settings`, `PUT /api/admin/settings/{key}` | Score settings |
 
 The backend needs one change before it can serve all of this: neighbourhoods have no `status` yet, only cities do.
+
+## Languages
+
+The site speaks English and Persian. The `locale` cookie holds the choice.
+
+- Texts live in a `messages.ts` file beside the feature that uses them. The type check fails when a language misses a text.
+- To add a language, add it to `locales` in `src/lib/i18n/index.ts`. The type check then lists every file that needs its texts.
+- Use `ms-`, `me-`, `start` and `end` instead of left and right, so pages also work from right to left.
+- Format numbers and dates with `useFormat()`.

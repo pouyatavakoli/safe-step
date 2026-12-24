@@ -1,21 +1,37 @@
 import "@fontsource/lalezar";
 import "@fontsource-variable/vazirmatn";
 import "./globals.css";
-import type { Metadata } from "next";
-import Link from "next/link";
+import type { Metadata, Viewport } from "next";
+import type { ReactNode } from "react";
+import { shared } from "@/components/messages";
+import { ToastProvider } from "@/components/Toast";
+import { getMe } from "@/lib/auth";
+import { locales } from "@/lib/i18n";
+import { LocaleProvider } from "@/lib/i18n/client";
+import { getLocale } from "@/lib/i18n/server";
+import { SessionProvider } from "@/lib/session";
 
-export const metadata: Metadata = { title: "SafeStep" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: { default: "SafeStep", template: "%s · SafeStep" }, description: shared[await getLocale()].description };
+}
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export const viewport: Viewport = { themeColor: "#ffffff" };
+
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const [locale, me] = await Promise.all([getLocale(), getMe()]);
   return (
-    <html lang="en">
+    <html lang={locale} dir={locales[locale].dir}>
       <body className="font-sans">
-        <header className="flex h-16 items-center border-b border-line bg-paper px-5">
-          <Link href="/" className="font-display text-2xl">
-            SafeStep
-          </Link>
-        </header>
-        {children}
+        <LocaleProvider locale={locale}>
+          <SessionProvider me={me}>
+            <ToastProvider>
+              <a href="#main" className="sr-only z-50 rounded-lg bg-ink px-4 py-2 text-white focus:not-sr-only focus:fixed focus:start-3 focus:top-3">
+                {shared[locale].skip}
+              </a>
+              {children}
+            </ToastProvider>
+          </SessionProvider>
+        </LocaleProvider>
       </body>
     </html>
   );

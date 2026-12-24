@@ -15,6 +15,7 @@
   --color-accent-deep: #861030;
   --color-accent-soft: #fbe1e7;
   --color-teal: #0f6d73;
+  --color-teal-bright: #2aa5a4;
   --color-ok: #1a6b43;
   --color-ok-soft: #dcf1e5;
   --color-warn: #6b4a00;
@@ -63,5 +64,51 @@
       animation: none !important;
       transition: none !important;
     }
+  }
+}
+
+@layer components {
+  .page {
+    width: 100%;
+    max-width: 1120px;
+    margin-inline: auto;
+    padding: 32px 24px 64px;
+  }
+
+  .card {
+    border: 1px solid var(--color-line);
+    border-radius: 12px;
+    background: var(--color-paper);
+    padding: 20px;
+  }
+
+  .link {
+    color: var(--color-teal);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+  }
+
+  .data-table :is(th, td) {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--color-line);
+    text-align: start;
+    white-space: nowrap;
+  }
+
+  .data-table th {
+    background: var(--color-wash);
+    color: var(--color-muted);
+    font-size: 13px;
+  }
+
+  .data-table tr:last-child td {
+    border-bottom: 0;
   }
 }
