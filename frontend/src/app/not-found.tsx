@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ButtonLink } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { SiteHeader } from "@/components/SiteHeader";
-import { aboutMessages } from "@/features/about/messages";
+import { aboutMessages } from "@/features/info/aboutMessages";
 import { getLocale } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {

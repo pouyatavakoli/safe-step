@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { aboutMessages } from "@/features/about/messages";
+import { aboutMessages } from "@/features/info/aboutMessages";
 import { getLocale } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {

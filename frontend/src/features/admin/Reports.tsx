@@ -99,7 +99,7 @@ function ReportDetails({ report, onDone }: { report: Report; onDone: () => void 
         {nameOf(content.neighborhood_slug)}
       </Link>,
     ],
-    [t.reportedBy, <Person key="reporter" {...report.reporter} />],
+    [t.reportedBy, report.reporter ? <Person key="reporter" {...report.reporter} /> : c.formerMember],
     ...(report.details ? ([[t.note, <span key="note" dir="auto">{report.details}</span>]] as [string, ReactNode][]) : []),
   ];
 
