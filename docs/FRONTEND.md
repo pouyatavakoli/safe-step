@@ -33,6 +33,10 @@ Before the first `make web-e2e`, run `npx playwright install chromium` in `front
 
 `frontend/src/features/map/tehran.json` holds the 22 districts' 372 neighbourhoods.
 
+- `land` is the colour of a tile and `has` lists what stands out there. `frontend/scripts/city/land.mjs` works both out from the parks, farms, factories and railways in OpenStreetMap.
+- `tehranLandmarks.ts` holds the landmarks and their real positions. `landmarks.tsx` holds their drawings, `drawings.tsx` the small pieces.
+- `emblems.tsx` holds the carvings on locked tiles, all from Iran before the common era.
+
 - The outlines come from OpenStreetMap, under the ODbL licence. Every map must show "© OpenStreetMap contributors".
 - Shared borders were simplified together, so neighbouring tiles have no gaps between them.
 - Points are already projected to board units, with north at the top. They are not latitude and longitude.

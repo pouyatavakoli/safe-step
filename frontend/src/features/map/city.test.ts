@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findPlace, places, searchPlaces } from "./city";
+import { findPlace, landmarks, landmarksIn, places, searchPlaces } from "./city";
 import { contains } from "./geometry";
 
 describe("Tehran shapes", () => {
@@ -18,6 +18,23 @@ describe("Tehran shapes", () => {
 
   it("names every place in both languages", () => {
     expect(places.filter((p) => !p.en.trim() || !/[\u0600-\u06ff]/.test(p.fa)).map((p) => p.slug)).toEqual([]);
+  });
+});
+
+describe("landmarks", () => {
+  it("stand in the right neighbourhood", () => {
+    expect(landmarks.filter((landmark) => !landmark.slug || !findPlace(landmark.slug))).toEqual([]);
+    expect(landmarks.length).toBeGreaterThanOrEqual(12);
+    const home = (name: string) => landmarks.find((landmark) => landmark.en === name)!.slug;
+    expect(home("Grand Bazaar")).toBe("bazaar");
+    expect(home("Mehrabad Airport")).toBe("mehrabad-airport");
+    expect(findPlace(home("Cheshmeh Ali")!)!.district).toBe(20);
+  });
+
+  it("tell what happened at the oldest places", () => {
+    const old = landmarks.filter((landmark) => landmark.ancient).map((landmark) => landmark.en);
+    expect(old).toEqual(expect.arrayContaining(["Cheshmeh Ali", "Gheytarieh hills"]));
+    expect(landmarksIn("bazaar").map((landmark) => landmark.en)).toContain("Grand Bazaar");
   });
 });
 

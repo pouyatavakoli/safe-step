@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { centreOn, fit, zoomAt } from "./camera";
-import { findPlace, places } from "./city";
-import { confidenceDots, mountains, parkTaxi, scatter } from "./scenery";
+import { findPlace, landmarksIn, places } from "./city";
+import { emblemNames } from "./emblems";
+import { contains, edgeDistance, liftAt, project } from "./geometry";
+import { carving, confidenceDots, mountains, parkTaxi, scatter, standClear } from "./scenery";
 import { layoutTokens } from "./tokens";
 
 describe("scenery", () => {
@@ -9,6 +11,36 @@ describe("scenery", () => {
     const place = findPlace("tajrish")!;
     expect(scatter(place)).toEqual(scatter(place));
     expect(scatter(place).length).toBeGreaterThan(0);
+  });
+
+  it("fills every tile, large or small, and keeps drawings inside it", () => {
+    for (const place of places) {
+      const pieces = scatter(place, landmarksIn(place.slug).map(({ at }) => at));
+      expect(pieces.length, place.slug).toBeGreaterThan(0);
+      const lift = liftAt(place.centre, true);
+      const flat = place.rings[0]!.map((point) => project(point, lift));
+      for (const { x, y } of pieces) expect(contains(flat, [x, y]), place.slug).toBe(true);
+    }
+  });
+
+  it("shows what a tile is known for", () => {
+    const names = (slug: string) => scatter(findPlace(slug)!).map((piece) => piece.name);
+    expect(names("bazaar")).toContain("shop");
+    expect(names("yaft-abad-18")).toContain("field");
+    expect(names("shahid-beheshti")).toContain("train");
+  });
+
+  it("gives every locked tile a carving that fits", () => {
+    const names = new Set(places.map((place) => carving(place).name));
+    expect(names.size).toBe(emblemNames.length);
+    for (const place of places) expect(carving(place).scale * 12).toBeLessThan(edgeDistance(place.rings[0]!, place.centre));
+  });
+
+  it("keeps landmarks out from behind the score", () => {
+    const bazaar = findPlace("bazaar")!;
+    const [x] = standClear(bazaar.centre, bazaar);
+    expect(Math.abs(x - bazaar.centre[0])).toBeGreaterThan(20);
+    expect(standClear([0, 0], bazaar)).toEqual([0, 0]);
   });
 
   it("draws mountains with snow", () => expect(mountains(places).some((peak) => peak.snow)).toBe(true));

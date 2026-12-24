@@ -5,11 +5,12 @@ import { CatDrawing } from "@/components/Cat";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
 import type { MapArea } from "@/lib/types";
 import { centreOn, fit, pan, zoomAt, type Camera, type Size } from "./camera";
-import { findPlace, places, tehran, type Place } from "./city";
+import { findPlace, landmarks, landmarksIn, places, type Place } from "./city";
 import { Piece, PieceDefinitions, Taxi } from "./drawings";
-import { bounds, contains, edgeDistance, liftAt, project, raisedTile, type Point } from "./geometry";
+import { EmblemDefinitions } from "./emblems";
+import { bounds, edgeDistance, liftAt, project, raisedTile, type Point } from "./geometry";
 import { mapMessages, type Time } from "./messages";
-import { confidenceDots, mountains, parkTaxi, scatter } from "./scenery";
+import { carving, confidenceDots, mountains, parkTaxi, scatter, standClear, streets } from "./scenery";
 import { layoutTokens } from "./tokens";
 
 const northToSouth = [...places].sort((a, b) => a.centre[1] - b.centre[1]);
@@ -30,7 +31,9 @@ type TileProps = { place: Place; open: boolean; selected: boolean; shaking: bool
 
 const Tile = memo(function Tile({ place, open, selected, shaking, label, choose }: TileProps) {
   const { top, side } = useMemo(() => raisedTile(place.rings, place.centre, open), [place, open]);
-  const pieces = useMemo(() => (open ? scatter(place) : []), [place, open]);
+  const pieces = useMemo(() => (open ? scatter(place, landmarksIn(place.slug).map(({ at }) => standClear(at, place))) : []), [place, open]);
+  const roads = useMemo(() => (open ? streets(place).path : ""), [place, open]);
+  const emblem = open ? null : carving(place);
   return (
     <g
       className={`tile ${choose ? "can-choose" : ""} ${open ? "is-open" : ""} ${selected ? "is-selected" : ""} ${shaking ? "is-shaking" : ""}`}
@@ -41,7 +44,11 @@ const Tile = memo(function Tile({ place, open, selected, shaking, label, choose 
       <g className="lift">
         <path d={side} fill={open ? `var(--${place.land}-side)` : "var(--locked-side)"} />
         <path className="face" d={top} fill={open ? `var(--${place.land})` : "var(--locked)"} />
-        {open ? pieces.map((piece, i) => <Piece key={i} {...piece} />) : <path d={top} fill="url(#stars)" opacity=".6" />}
+        {open && <path className="road" d={roads} />}
+        {pieces.map((piece, i) => (
+          <Piece key={i} {...piece} />
+        ))}
+        {emblem && <use className="emblem" href={`#emblem-${emblem.name}`} transform={`translate(${emblem.x.toFixed(1)} ${emblem.y.toFixed(1)}) scale(${emblem.scale.toFixed(2)})`} />}
       </g>
     </g>
   );
@@ -204,7 +211,7 @@ export function Board({ areas, label, time = "day", selected = null, onChoose, m
   const openNames = new Set(openPlaces.map((place) => place.slug));
   const cat = interactive && !managing && openNames.has(catHome) ? findPlace(catHome)! : null;
   const taxiAt = !interactive || managing || !openPlaces.length ? null : (openPlaces.find((p) => p.slug === selected) ?? openPlaces.find((p) => p.slug === taxiHome) ?? openPlaces[0]!);
-  const taxi = taxiAt && parkTaxi(tokenPoint(taxiAt), openPlaces.map(tokenPoint));
+  const taxi = taxiAt && parkTaxi(tokenPoint(taxiAt), [...openPlaces.map(tokenPoint), ...landmarksIn(taxiAt.slug).map(({ at }) => project(standClear(at, taxiAt), liftAt(taxiAt.centre, true)))]);
 
   /** Brings a tile into view when the keyboard reaches one outside it. */
   const reveal = (target: EventTarget) => {
@@ -234,15 +241,8 @@ export function Board({ areas, label, time = "day", selected = null, onChoose, m
         onAnimationEnd={() => setShaking(null)}
       >
         <defs>
-          <PieceDefinitions />
-          <pattern id="stars" width="28" height="32" patternUnits="userSpaceOnUse" patternTransform="scale(.62)">
-            <path
-              d="M14 5l2.6 5.4L22 8l-2.4 5.4L25 16l-5.4 2.6L22 24l-5.4-2.4L14 27l-2.6-5.4L6 24l2.4-5.4L3 16l5.4-2.6L6 8l5.4 2.4Z"
-              fill="none"
-              stroke="var(--locked-line)"
-              strokeWidth="1.4"
-            />
-          </pattern>
+          <PieceDefinitions time={time} />
+          <EmblemDefinitions />
         </defs>
         {camera && (
           <g className="camera" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})` }}>
@@ -263,12 +263,12 @@ export function Board({ areas, label, time = "day", selected = null, onChoose, m
                 />
               );
             })}
-            {tehran.landmarks.map(({ kind, at }) => {
-              const under = places.find((place) => place.rings.some((ring) => contains(ring, at)));
-              const [x, y] = project(at, under ? liftAt(under.centre, openNames.has(under.slug)) : 0);
+            {landmarks.map(({ kind, at, en, slug }) => {
+              const under = slug && findPlace(slug);
+              const [x, y] = project(standClear(at, under || undefined), under ? liftAt(under.centre, openNames.has(under.slug)) : 0);
               return (
-                <g key={kind} className="landmark">
-                  <Piece name={kind} x={x} y={y} scale={0.95} />
+                <g key={en} className="landmark">
+                  <Piece name={kind} x={x} y={y} scale={0.8} />
                 </g>
               );
             })}
@@ -277,19 +277,20 @@ export function Board({ areas, label, time = "day", selected = null, onChoose, m
               {withTokens.map((place) => {
                 const { scale, nameSize, nameShown } = tokenLayout.get(place.slug)!;
                 const [x, y] = tokenPoint(place);
+                const scored = scoreOf(place.slug) !== null;
                 const dots = confidenceDots(areaOf.get(place.slug)?.score?.rating_count ?? 0);
                 return (
                   <g key={place.slug} transform={`translate(${x} ${y}) scale(${scale})`} className={hovered === place.slug ? "is-raised" : ""}>
                     <g className="token">
-                      <circle cy="2.4" r="12.6" fill="var(--token-rim)" />
-                      <circle className="disc" r="12.6" />
-                      <text y="3.4">{format.score(scoreOf(place.slug))}</text>
-                      {Array.from({ length: dots }, (_, i) => (
+                      <circle cy={scored ? 2.4 : 1.2} r={scored ? 12.6 : 4.6} fill="var(--token-rim)" />
+                      <circle className="disc" r={scored ? 12.6 : 4.6} />
+                      {scored && <text y="3.4">{format.score(scoreOf(place.slug))}</text>}
+                      {scored && Array.from({ length: dots }, (_, i) => (
                         <circle key={i} cx={(i - (dots - 1) / 2) * 3.7} cy="7.4" r="1.25" fill="var(--color-accent)" />
                       ))}
                     </g>
                     {interactive && nameShown && (
-                      <text className="name" y="24" style={{ fontSize: nameSize }}>
+                      <text className="name" y={scored ? 24 : 14} style={{ fontSize: nameSize }}>
                         {nameOf(place)}
                       </text>
                     )}
@@ -330,7 +331,7 @@ const Mountains = memo(function Mountains() {
         <g key={front}>
           <path d={front} fill={near ? "var(--peak-near)" : "var(--peak-far)"} />
           <path d={shade} fill={near ? "var(--peak-near-shade)" : "var(--peak-far-shade)"} />
-          {snow && <path d={snow} fill="#fff" />}
+          {snow && <path d={snow} fill="var(--snow)" />}
         </g>
       ))}
     </g>
