@@ -200,7 +200,8 @@ func CountRatings(tx *gorm.DB, cityID *uint) (int64, error) {
 
 func CountReviews(tx *gorm.DB, cityID *uint) (int64, error) {
 	query := tx.Model(&models.Content{}).
-		Where("kind = ?", models.ContentKindReview)
+		Where("contents.kind = ? AND contents.status = ?",
+			models.ContentKindReview, models.ContentStatusVisible)
 
 	if cityID != nil {
 		query = query.

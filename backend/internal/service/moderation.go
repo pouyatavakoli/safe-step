@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/repository"
+	"github.com/pouyatavakoli/safe-step/backend/internal/scoring"
 	"gorm.io/gorm"
 )
 
@@ -224,8 +226,12 @@ func (s *Service) SetRemoved(actorID, contentID uint, removed bool, reason strin
 }
 
 func (s *Service) Ban(actorID, userID uint, reason string) (*models.Ban, error) {
-	if actorID == 0 || userID == 0 || actorID == userID || !validText(reason) {
+	if actorID == 0 || userID == 0 || !validText(reason) {
 		return nil, ErrInvalid
+	}
+
+	if actorID == userID {
+		return nil, ErrNotAllowed
 	}
 
 	reason = strings.TrimSpace(reason)
@@ -297,15 +303,9 @@ func (s *Service) Ban(actorID, userID uint, reason string) (*models.Ban, error) 
 
 		var endsAt *time.Time
 
-		if float64(previous) < maxTimed {
-			days := math.Ldexp(baseDays, int(previous))
-
-			if math.IsNaN(days) || math.IsInf(days, 0) ||
-				days <= 0 || days > float64(math.MaxInt64)/float64(24*time.Hour) {
-				return ErrInvalid
-			}
-
-			end := now.Add(time.Duration(days * float64(24*time.Hour)))
+		length, permanent := scoring.BanLength(int(previous)+1, int(baseDays), int(maxTimed))
+		if !permanent {
+			end := now.Add(length)
 			endsAt = &end
 		}
 
@@ -370,11 +370,22 @@ func (s *Service) LiftBan(actorID, banID uint) error {
 			return mapDBError(err)
 		}
 
-		if ban.LiftedAt != nil {
-			return ErrConflict
+		target, err := repository.GetBanTarget(tx, ban.UserID)
+		if err != nil {
+			return mapDBError(err)
+		}
+		actor, err := repository.GetUserByID(tx, actorID)
+		if err != nil {
+			return mapDBError(err)
+		}
+		if target.IsAdmin && (actor.IsOwner == nil || !*actor.IsOwner) {
+			return ErrNotAllowed
 		}
 
 		now := s.Now()
+		if ban.LiftedAt != nil || (ban.EndsAt != nil && !ban.EndsAt.After(now)) {
+			return ErrConflict
+		}
 
 		if err := repository.SetBanLifted(tx, ban.ID, now); err != nil {
 			return mapDBError(err)
@@ -501,6 +512,9 @@ const minTrustMax = 0.25
 // float64, while float64(math.MaxInt64) rounds up to 2^63 and would overflow.
 const maxWholeSetting = float64(math.MaxInt32)
 
+// maxBanDays is the longest ban, in whole days, that time.Duration can hold.
+const maxBanDays = float64(math.MaxInt64 / int64(24*time.Hour))
+
 func knownSetting(key string) (wholeNumber bool, known bool) {
 	switch key {
 	case "trust_max":
@@ -533,6 +547,11 @@ func (s *Service) SaveSetting(actorID uint, key string, value float64) error {
 
 		now := s.Now()
 
+		oldValue, err := s.setting(tx, key)
+		if err != nil {
+			return err
+		}
+
 		if err := repository.UpsertScoringSetting(tx, key, value, now); err != nil {
 			return mapDBError(err)
 		}
@@ -547,6 +566,19 @@ func (s *Service) SaveSetting(actorID uint, key string, value float64) error {
 				tx, neighborhoodID,
 			); err != nil {
 				return mapDBError(err)
+			}
+		}
+		if key == "ban_base_days" || key == "max_timed_bans" {
+			baseDays, err := s.setting(tx, "ban_base_days")
+			if err != nil {
+				return err
+			}
+			maxTimed, err := s.setting(tx, "max_timed_bans")
+			if err != nil {
+				return err
+			}
+			if math.Ldexp(baseDays, int(maxTimed)-1) > maxBanDays {
+				return ErrInvalid
 			}
 		}
 		if err := repository.LockRatersForScore(
@@ -564,7 +596,7 @@ func (s *Service) SaveSetting(actorID uint, key string, value float64) error {
 		return s.logAction(tx, models.ModerationAction{
 			ActorID:   actorID,
 			Action:    "setting_updated",
-			Reason:    "Updated setting " + key,
+			Reason:    fmt.Sprintf("Updated setting %s from %g to %g", key, oldValue, value),
 			CreatedAt: now,
 		})
 	})

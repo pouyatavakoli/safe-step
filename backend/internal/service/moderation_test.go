@@ -982,10 +982,10 @@ func TestBan_Protected(t *testing.T) {
 	ordinary := testutil.User(t, tx)
 
 	_, err := s.Ban(owner.ID, owner.ID, "Self ban")
-	requireErrorIs(t, err, ErrInvalid)
+	requireErrorIs(t, err, ErrNotAllowed)
 
 	_, err = s.Ban(admin.ID, admin.ID, "Self ban")
-	requireErrorIs(t, err, ErrInvalid)
+	requireErrorIs(t, err, ErrNotAllowed)
 
 	_, err = s.Ban(admin.ID, owner.ID, "Ban owner")
 	requireErrorIs(t, err, ErrNotAllowed)
@@ -2504,4 +2504,224 @@ func TestBan_ConcurrentFirstRatingInNewNeighborhood(t *testing.T) {
 		}
 		assertBanned(t, f)
 	})
+}
+
+func TestSaveSetting_BanLengthLimit(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+
+	owner := testutil.Owner(t, tx)
+
+	requireNoError(t, s.SaveSetting(owner.ID, "ban_base_days", 6671))
+
+	var baseDays models.ScoringSetting
+	requireNoError(t, tx.First(&baseDays, "key = ?", "ban_base_days").Error)
+	if baseDays.Value != 6671 {
+		t.Fatalf("ban_base_days = %v; want 6671", baseDays.Value)
+	}
+
+	requireErrorIs(t, s.SaveSetting(owner.ID, "ban_base_days", 6672), ErrInvalid)
+	requireNoError(t, tx.First(&baseDays, "key = ?", "ban_base_days").Error)
+	if baseDays.Value != 6671 {
+		t.Fatalf("ban_base_days = %v; want unchanged 6671", baseDays.Value)
+	}
+
+	requireErrorIs(t, s.SaveSetting(owner.ID, "max_timed_bans", 6), ErrInvalid)
+
+	var maxTimed models.ScoringSetting
+	err := tx.First(&maxTimed, "key = ?", "max_timed_bans").Error
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("max_timed_bans lookup = %v; want record not found", err)
+	}
+
+	var actions []models.ModerationAction
+	requireNoError(t, tx.
+		Where("action = ?", "setting_updated").
+		Find(&actions).Error)
+	if len(actions) != 1 || !strings.Contains(actions[0].Reason, "ban_base_days") {
+		t.Fatalf("setting actions = %+v; want 1 ban_base_days update", actions)
+	}
+}
+
+func TestLiftBan_Expired(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+
+	owner := testutil.Owner(t, tx)
+	user := testutil.User(t, tx)
+	now := s.Now()
+	start := now.Add(-48 * time.Hour)
+	end := now.Add(-24 * time.Hour)
+
+	expired := models.Ban{
+		UserID:     user.ID,
+		IssuedByID: owner.ID,
+		Reason:     "Expired violation",
+		StartsAt:   start,
+		EndsAt:     &end,
+	}
+	requireNoError(t, tx.Create(&expired).Error)
+
+	requireErrorIs(t, s.LiftBan(owner.ID, expired.ID), ErrConflict)
+
+	var stored models.Ban
+	requireNoError(t, tx.First(&stored, expired.ID).Error)
+	if stored.LiftedAt != nil {
+		t.Fatalf("expired ban lifted_at = %v; want null", stored.LiftedAt)
+	}
+
+	var actionCount int64
+	requireNoError(t, tx.Model(&models.ModerationAction{}).Count(&actionCount).Error)
+	if actionCount != 0 {
+		t.Fatalf("moderation actions = %d; want 0", actionCount)
+	}
+
+	ban, err := s.Ban(owner.ID, user.ID, "New violation")
+	requireNoError(t, err)
+	if ban.EndsAt == nil {
+		t.Fatal("expected temporary ban")
+	}
+	if duration := ban.EndsAt.Sub(ban.StartsAt); duration != 48*time.Hour {
+		t.Fatalf("new ban duration = %v; want 48h", duration)
+	}
+}
+
+func TestLiftBan_AdminProtected(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+
+	owner := testutil.Owner(t, tx)
+	adminA := testutil.Admin(t, tx, testutil.AdminGrantSpec{
+		PermissionKey: PermUsersBan,
+		GrantedByID:   owner.ID,
+	})
+	adminB := testutil.Admin(t, tx, testutil.AdminGrantSpec{
+		PermissionKey: PermUsersBan,
+		GrantedByID:   owner.ID,
+	})
+	ordinary := testutil.User(t, tx)
+
+	ban, err := s.Ban(owner.ID, adminA.ID, "Admin violation")
+	requireNoError(t, err)
+
+	requireErrorIs(t, s.LiftBan(adminB.ID, ban.ID), ErrNotAllowed)
+
+	var stored models.Ban
+	requireNoError(t, tx.First(&stored, ban.ID).Error)
+	if stored.LiftedAt != nil {
+		t.Fatalf("admin ban lifted_at = %v; want null after unauthorized lift", stored.LiftedAt)
+	}
+
+	requireNoError(t, s.LiftBan(owner.ID, ban.ID))
+	requireNoError(t, tx.First(&stored, ban.ID).Error)
+	if stored.LiftedAt == nil {
+		t.Fatal("owner could not lift admin ban")
+	}
+
+	ordinaryBan, err := s.Ban(owner.ID, ordinary.ID, "User violation")
+	requireNoError(t, err)
+	requireNoError(t, s.LiftBan(adminB.ID, ordinaryBan.ID))
+
+	var ordinaryStored models.Ban
+	requireNoError(t, tx.First(&ordinaryStored, ordinaryBan.ID).Error)
+	if ordinaryStored.LiftedAt == nil {
+		t.Fatal("admin with users.ban could not lift ordinary user's ban")
+	}
+}
+
+func TestStats_VisibleReviewsOnly(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+
+	owner := testutil.Owner(t, tx)
+	city := testutil.City(t, tx, "open")
+	neighborhood := testutil.Neighborhood(t, tx, city)
+
+	createReview := func(authorID uint, title string) models.Content {
+		t.Helper()
+		content := models.Content{
+			Kind:           models.ContentKindReview,
+			NeighborhoodID: neighborhood.ID,
+			Title:          title,
+			Body:           "Review body",
+		}
+		requireNoError(t, s.CreateContent(authorID, &content))
+		return content
+	}
+
+	visibleAuthor := testutil.User(t, tx)
+	removedAuthor := testutil.User(t, tx)
+	deletedAuthor := testutil.User(t, tx)
+
+	createReview(visibleAuthor.ID, "Visible review")
+	removed := createReview(removedAuthor.ID, "Removed review")
+	deleted := createReview(deletedAuthor.ID, "Deleted review")
+
+	requireNoError(t, s.SetRemoved(owner.ID, removed.ID, true, "Spam"))
+	requireNoError(t, s.Delete(deletedAuthor.ID, deleted.ID))
+
+	statsCity, err := s.Stats(owner.ID, &city.ID)
+	requireNoError(t, err)
+	requireStats(t, statsCity, 3, 0, 1, 0, map[int]int64{})
+
+	statsAll, err := s.Stats(owner.ID, nil)
+	requireNoError(t, err)
+	requireStats(t, statsAll, 4, 0, 1, 0, map[int]int64{})
+}
+
+func TestBan_Permission(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+
+	owner := testutil.Owner(t, tx)
+	ordinary := testutil.User(t, tx)
+	target := testutil.User(t, tx)
+	viewerAdmin := testutil.Admin(t, tx, testutil.AdminGrantSpec{
+		PermissionKey: PermUsersView,
+		GrantedByID:   owner.ID,
+	})
+
+	for _, actorID := range []uint{ordinary.ID, viewerAdmin.ID} {
+		_, err := s.Ban(actorID, target.ID, "Not allowed")
+		requireErrorIs(t, err, ErrNotAllowed)
+	}
+
+	var count int64
+	requireNoError(t, tx.Model(&models.Ban{}).Count(&count).Error)
+	if count != 0 {
+		t.Fatalf("bans = %d; want 0 after unauthorized ban attempts", count)
+	}
+
+	ban, err := s.Ban(owner.ID, target.ID, "Owner ban")
+	requireNoError(t, err)
+
+	for _, actorID := range []uint{ordinary.ID, viewerAdmin.ID} {
+		requireErrorIs(t, s.LiftBan(actorID, ban.ID), ErrNotAllowed)
+	}
+
+	var stored models.Ban
+	requireNoError(t, tx.First(&stored, ban.ID).Error)
+	if stored.LiftedAt != nil {
+		t.Fatalf("ban lifted_at = %v; want null after unauthorized lift attempts", stored.LiftedAt)
+	}
+}
+
+func TestSaveSetting_LogsValues(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+
+	owner := testutil.Owner(t, tx)
+
+	requireNoError(t, s.SaveSetting(owner.ID, "trust_max", 2.5))
+
+	var actions []models.ModerationAction
+	requireNoError(t, tx.
+		Where("action = ?", "setting_updated").
+		Find(&actions).Error)
+	if len(actions) != 1 {
+		t.Fatalf("setting actions = %d; want 1", len(actions))
+	}
+	if want := "Updated setting trust_max from 3 to 2.5"; actions[0].Reason != want {
+		t.Fatalf("setting log reason = %q; want %q", actions[0].Reason, want)
+	}
 }
