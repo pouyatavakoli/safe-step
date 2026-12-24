@@ -136,6 +136,10 @@ func (s *Service) SaveRating(r models.Rating) error {
 	r.CreatedAt = time.Time{}
 
 	return s.DB.Transaction(func(tx *gorm.DB) error {
+		if err := repository.LockUserModeration(tx, r.UserID); err != nil {
+			return mapDBError(err)
+		}
+
 		if err := s.ensureCanWrite(tx, r.UserID); err != nil {
 			return err
 		}
@@ -166,6 +170,10 @@ func (s *Service) DeleteRating(userID, neighborhoodID uint) error {
 	}
 
 	return s.DB.Transaction(func(tx *gorm.DB) error {
+		if err := repository.LockUserModeration(tx, userID); err != nil {
+			return mapDBError(err)
+		}
+
 		if err := s.ensureCanWrite(tx, userID); err != nil {
 			return err
 		}
