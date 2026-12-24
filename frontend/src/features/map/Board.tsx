@@ -306,9 +306,13 @@ export function Board({ areas, label, time = "day", selected = null, onChoose, m
         )}
       </svg>
       {controls?.({ zoomIn: () => zoomBy(1.5), zoomOut: () => zoomBy(1 / 1.5), home: () => setView({ kind: "home" }) })}
-      <a href="https://www.openstreetmap.org/copyright" className="credit">
-        © OpenStreetMap contributors
-      </a>
+      {interactive ? (
+        <a href="https://www.openstreetmap.org/copyright" className="credit">
+          © OpenStreetMap contributors
+        </a>
+      ) : (
+        <span className="credit">© OpenStreetMap contributors</span>
+      )}
     </div>
   );
 }
