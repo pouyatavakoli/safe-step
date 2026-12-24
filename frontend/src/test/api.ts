@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 import { handleSample } from "@/sample/handler";
+import type { Me } from "@/lib/types";
 import { samplePassword } from "@/sample/data";
 
 /** Connects `fetch` to a fresh sample API, logged in as `name` when given. */
@@ -19,4 +20,10 @@ export function connectSampleApi(name?: string) {
   });
   vi.stubGlobal("fetch", fetch);
   return { call, fetch };
+}
+
+/** The same, together with the account as the pages see it. */
+export function signIn(name: string) {
+  const api = connectSampleApi(name);
+  return { ...api, me: api.call("GET", "/api/me").body as Me };
 }

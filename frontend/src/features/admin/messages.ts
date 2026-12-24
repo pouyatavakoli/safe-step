@@ -2,7 +2,7 @@ import { defineMessages } from "@/lib/i18n";
 import type { PermissionKey } from "@/lib/types";
 
 type AdminMessages = {
-  area: string; back: string; overview: string; noAccess: string; noAccessLead: string; toMap: string;
+  area: string; back: string; overview: string; noAccess: string; noAccessLead: string; noPermission: string; toMap: string;
   role: string; roles: Record<"user" | "admin" | "owner", string>; permissions: string; noPermissions: string; everywhere: string;
   cityNames: Record<string, string>;
   permission: Record<PermissionKey, string>;
@@ -15,6 +15,7 @@ export const adminMessages = defineMessages<AdminMessages>(
     overview: "Overview",
     noAccess: "This page is for admins",
     noAccessLead: "Your account does not have access. If you think it should, ask the owner.",
+    noPermission: "You do not have permission for this page",
     toMap: "Go to the map",
     role: "Your role",
     roles: { user: "User", admin: "Admin", owner: "Owner" },
@@ -42,6 +43,7 @@ export const adminMessages = defineMessages<AdminMessages>(
       overview: "نمای کلی",
       noAccess: "این صفحه برای مدیران است",
       noAccessLead: "حساب شما دسترسی ندارد. اگر فکر می‌کنید باید داشته باشد، از مالک سایت بپرسید.",
+      noPermission: "برای این صفحه مجوز ندارید",
       toMap: "رفتن به نقشه",
       role: "نقش شما",
       roles: { user: "کاربر", admin: "مدیر", owner: "مالک" },

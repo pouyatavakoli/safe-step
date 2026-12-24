@@ -1,27 +1,36 @@
 "use client";
 
-import { ArrowUturnLeftIcon, Bars3Icon, Squares2X2Icon, XMarkIcon } from "@heroicons/react/24/outline";
+import { ArrowUturnLeftIcon, Bars3Icon, BuildingOffice2Icon, MapIcon, Squares2X2Icon, XMarkIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ComponentType, type ReactNode } from "react";
+import { EmptyState } from "@/components/EmptyState";
 import { LanguageButton } from "@/components/LanguageButton";
 import { Logo } from "@/components/Logo";
 import { shared } from "@/components/messages";
+import { can } from "@/lib/access";
 import { useMessages } from "@/lib/i18n/client";
 import { useSession } from "@/lib/session";
-import type { Me } from "@/lib/types";
+import type { Me, PermissionKey } from "@/lib/types";
 import { adminMessages } from "./messages";
+import { placeAdminMessages } from "./placeMessages";
 
 type Item = { href: string; label: string; icon: ComponentType<{ className?: string }>; show: (me: Me) => boolean };
 
 /** The admin area. It has its own layout, so it never looks like part of the public site. */
 export function AdminShell({ children }: { children: ReactNode }) {
   const t = useMessages(adminMessages);
+  const p = useMessages(placeAdminMessages);
   const s = useMessages(shared);
   const me = useSession();
   const path = usePathname();
   const [open, setOpen] = useState(false);
-  const items: Item[] = [{ href: "/admin", label: t.overview, icon: Squares2X2Icon, show: () => true }];
+  const needs = (key: PermissionKey) => (user: Me) => can(user, key);
+  const items: Item[] = [
+    { href: "/admin", label: t.overview, icon: Squares2X2Icon, show: () => true },
+    { href: "/admin/neighborhoods", label: p.neighborhoods, icon: MapIcon, show: needs("neighborhoods.manage") },
+    { href: "/admin/cities", label: p.cities, icon: BuildingOffice2Icon, show: needs("cities.manage") },
+  ];
   const row = "flex min-h-11 items-center gap-3 rounded-lg px-3 hover:bg-white/10";
 
   return (
@@ -70,16 +79,27 @@ export function AdminShell({ children }: { children: ReactNode }) {
   );
 }
 
+type PageProps = { title: string; actions?: ReactNode; /** Who may use the page. The API checks this too. */ needs?: PermissionKey; children: ReactNode };
+
 /** One admin page: a title bar and the content under it. */
-export function AdminPage({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
+export function AdminPage({ title, actions, needs, children }: PageProps) {
+  const t = useMessages(adminMessages);
+  const me = useSession();
+  const allowed = !needs || can(me, needs);
   return (
     <>
       <header className="flex min-h-16 flex-wrap items-center gap-3 border-b border-line bg-paper px-5 py-2.5 max-md:ps-14 md:px-7">
         <h1 className="me-auto text-xl">{title}</h1>
-        {actions}
+        {allowed && actions}
       </header>
       <main id="main" className="p-4 pb-12 md:p-7">
-        {children}
+        {allowed ? (
+          children
+        ) : (
+          <EmptyState title={t.noPermission}>
+            <p>{t.noAccessLead}</p>
+          </EmptyState>
+        )}
       </main>
     </>
   );

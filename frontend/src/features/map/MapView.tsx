@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowsPointingInIcon, MinusIcon, MoonIcon, PlusIcon, SunIcon } from "@heroicons/react/24/outline";
+import { MoonIcon, SunIcon } from "@heroicons/react/24/outline";
 import { useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { Loading, LoadError } from "@/components/Status";
@@ -14,6 +14,7 @@ import { Board } from "./Board";
 import { mapMessages, type Time } from "./messages";
 import { usePlaceName } from "./usePlaceName";
 import { showPlace, useSelectedPlace } from "./useSelectedPlace";
+import { ZoomButtons } from "./ZoomButtons";
 
 const box = "rounded-xl border border-line bg-paper";
 const control =
@@ -71,17 +72,7 @@ export function MapView() {
                     {t.night}
                   </button>
                 </div>
-                <div className={`flex p-1 ${box}`}>
-                  <button type="button" aria-label={t.zoomIn} onClick={camera.zoomIn} className={control}>
-                    <PlusIcon className="size-5" />
-                  </button>
-                  <button type="button" aria-label={t.zoomOut} onClick={camera.zoomOut} className={control}>
-                    <MinusIcon className="size-5" />
-                  </button>
-                  <button type="button" aria-label={t.home} onClick={camera.home} className={control}>
-                    <ArrowsPointingInIcon className="size-5" />
-                  </button>
-                </div>
+                <ZoomButtons camera={camera} />
               </div>
             </>
           )}
