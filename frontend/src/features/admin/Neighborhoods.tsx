@@ -21,7 +21,14 @@ import { AdminPage } from "./AdminShell";
 import { placeAdminMessages } from "./placeMessages";
 import { StatusBadge } from "./StatusBadge";
 
-const Board = dynamic(() => import("@/features/map/Board").then((module) => module.Board), { ssr: false, loading: () => <Loading /> });
+const Board = dynamic(() => import("@/features/map/Board").then((module) => module.Board), {
+  ssr: false,
+  loading: () => (
+    <div className="h-full bg-paper">
+      <Loading />
+    </div>
+  ),
+});
 const pageSize = 15;
 const districts = Array.from({ length: 22 }, (_, i) => i + 1);
 const other = (status: PlaceStatus): PlaceStatus => (status === "open" ? "locked" : "open");

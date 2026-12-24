@@ -1,0 +1,166 @@
+import { samplePassword } from "../src/sample/data";
+import { expect, findPlace, test } from "./site";
+
+test("a guest explores, logs in to vote, and lands back in the same place", async ({ page }) => {
+  await page.goto("/");
+  const panel = await findPlace(page, "Bazaar");
+  await expect(panel.getByRole("button", { name: "Rate it" })).toBeVisible();
+  await panel.getByRole("tab", { name: "Reviews and posts" }).click();
+  await panel.getByRole("article").first().getByRole("button", { name: "Vote up" }).click();
+
+  await expect(page).toHaveURL(/\/login\?next=/);
+  await page.getByLabel("Email").fill("neda@example.test");
+  await page.getByLabel("Password").fill(samplePassword);
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/\?place=bazaar$/);
+  await panel.getByRole("tab", { name: "Reviews and posts" }).click();
+  const post = panel.getByRole("article").filter({ hasText: "Agree the taxi fare first" });
+  await expect(post.getByText("86", { exact: true })).toBeVisible();
+  await post.getByRole("button", { name: "Vote up" }).first().click();
+  await expect(post.getByText("87", { exact: true })).toBeVisible();
+
+  // The vote is stored, not only shown.
+  await page.reload();
+  await panel.getByRole("tab", { name: "Reviews and posts" }).click();
+  await expect(post.getByRole("button", { name: "Vote up" }).first()).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a tile on the map opens its neighbourhood, and a locked one stays shut", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Bazaar, / }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("region", { name: "Bazaar", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("region", { name: "Bazaar", exact: true }).getByRole("button", { name: "Close" }).click();
+  await expect(page).toHaveURL(/\/$/);
+
+  const panel = await findPlace(page, "Punak");
+  await expect(panel.getByText("This tile is still face down")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Rate it" })).toHaveCount(0);
+});
+
+test("a new person signs up and rates a neighbourhood", async ({ page }) => {
+  await page.goto("/register?next=%2F%3Fplace%3Dtajrish");
+  await page.getByLabel("Display name").fill("Lale");
+  await page.getByLabel("Email").fill("lale@example.test");
+  await page.getByLabel("Password").fill("a-long-password");
+  await page.getByRole("button", { name: "Create an account" }).click();
+  await expect(page).toHaveURL(/\/\?place=tajrish$/);
+
+  await page.getByRole("button", { name: "Rate it" }).click();
+  const dialog = page.getByRole("dialog", { name: "Rate Tajrish" });
+  await dialog.getByRole("button", { name: "Save my rating" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("every question");
+  for (const group of await dialog.getByRole("group").all()) await group.getByRole("radio").nth(2).check({ force: true });
+  await dialog.getByRole("button", { name: "Save my rating" }).click();
+  await expect(page.getByRole("button", { name: "Change my rating" })).toBeVisible();
+
+  await page.goto("/account");
+  await page.getByRole("tab", { name: "Ratings" }).click();
+  await expect(page.getByRole("tabpanel").getByText("Tajrish")).toBeVisible();
+});
+
+test("somebody writes a safety note and another person replies", async ({ page, logIn }) => {
+  await logIn("neda");
+  await page.goto("/?place=tajrish");
+  await page.getByRole("tab", { name: "Reviews and posts" }).click();
+  await page.getByRole("button", { name: "Write" }).click();
+  const dialog = page.getByRole("dialog");
+  for (const name of ["Safety note", "Poorly lit", "Empty"]) await dialog.getByRole("radio", { name, exact: true }).check({ force: true });
+  await dialog.getByLabel("Text (optional)").fill("The lamp by the bridge is out.");
+  await dialog.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByRole("article").filter({ hasText: "The lamp by the bridge is out." })).toContainText("Poorly lit, Empty");
+
+  await logIn("omid");
+  await page.reload();
+  await page.getByRole("tab", { name: "Reviews and posts" }).click();
+  await page.getByLabel("Sort by").selectOption("new");
+  const note = page.getByRole("article").filter({ hasText: "The lamp by the bridge is out." });
+  await note.getByRole("button", { name: "Reply", exact: true }).click();
+  await note.getByLabel("Your reply").fill("I saw it too.");
+  await note.getByRole("button", { name: "Send reply" }).click();
+  await expect(note.getByRole("button", { name: "1 reply" })).toBeVisible();
+  await expect(note.getByText("I saw it too.").last()).toBeVisible();
+});
+
+test("an admin opens a neighbourhood and visitors can see it", async ({ page, logIn }) => {
+  await logIn("admin");
+  await page.goto("/admin/neighborhoods");
+  await page.getByLabel("Search by name").fill("Punak");
+  await page.getByRole("button", { name: "Open Punak", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Lock Punak", exact: true })).toBeVisible();
+
+  await page.request.post("/api/auth/logout");
+  await page.goto("/");
+  const panel = await findPlace(page, "Punak");
+  await expect(panel.getByRole("button", { name: "Rate it" })).toBeVisible();
+});
+
+test("a report reaches an admin, who removes the post", async ({ page, logIn }) => {
+  await logIn("omid");
+  await page.goto("/?place=bazaar");
+  await page.getByRole("tab", { name: "Reviews and posts" }).click();
+  const post = page.getByRole("article").filter({ hasText: "Where is the best tea near here?" });
+  await post.getByRole("button", { name: "Report" }).click();
+  await page.getByLabel("Reason").selectOption("Other");
+  await page.getByRole("button", { name: "Send report" }).click();
+  await expect(page.getByText("An admin will look at it.")).toBeVisible();
+
+  await logIn("admin");
+  await page.goto("/admin/reports");
+  await page.getByRole("button", { name: /Where is the best tea/ }).click();
+  await page.getByRole("button", { name: "Remove post" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove post" }).click();
+  await expect(page.getByRole("button", { name: /Where is the best tea/ })).toHaveCount(0);
+
+  await page.goto("/?place=bazaar");
+  await page.getByRole("tab", { name: "Reviews and posts" }).click();
+  await expect(page.getByRole("article").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Where is the best tea near here?" })).toHaveCount(0);
+});
+
+test("the language changes everywhere and stays", async ({ page, isMobile }) => {
+  await page.goto("/about");
+  if (isMobile) await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "فارسی" }).filter({ visible: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await page.goto("/cities");
+  await expect(page.getByRole("heading", { name: "تهران" })).toBeVisible();
+});
+
+test.describe("access", () => {
+  test("guests must log in for their own pages and the admin area", async ({ page }) => {
+    for (const path of ["/account", "/account/settings", "/admin", "/admin/users"]) {
+      await page.goto(path);
+      await expect(page).toHaveURL(/\/login\?next=/);
+    }
+  });
+
+  test("users cannot use the admin area", async ({ page, logIn }) => {
+    await logIn("neda");
+    for (const path of ["/admin", "/admin/users"]) {
+      await page.goto(path);
+      await expect(page.getByText("This page is for admins").last()).toBeVisible();
+    }
+    expect((await page.request.get("/api/admin/users")).status()).toBe(403);
+  });
+
+  test("admins see only what they may use, and the owner sees everything", async ({ page, logIn }) => {
+    await logIn("admin");
+    await page.goto("/admin/settings");
+    await expect(page.getByText("You do not have permission for this page")).toBeVisible();
+    await logIn("owner");
+    await page.goto("/admin/settings");
+    await expect(page.getByLabel("Highest trust")).toBeVisible();
+  });
+
+  test("a banned user can read but not write", async ({ page, logIn }) => {
+    await logIn("kian");
+    await page.goto("/?place=bazaar");
+    await page.getByRole("tab", { name: "Reviews and posts" }).click();
+    await page.getByRole("button", { name: "Write" }).click();
+    await expect(page.getByText(/^Your account is banned until/)).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+});

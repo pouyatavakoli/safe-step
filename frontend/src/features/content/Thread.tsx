@@ -37,7 +37,10 @@ export function Thread({ root, onCount }: { root: Content; onCount: (count: numb
         <div key={reply.id} style={{ marginInlineStart: (Math.min(reply.depth, deepest) - 1) * 16 }}>
           <Entry
             content={reply}
-            onChange={(next) => setData(replies.map((other) => (other.id === next.id ? next : other)))}
+            onChange={(next) => {
+              setData(replies.map((other) => (other.id === next.id ? next : other)));
+              if (next.status !== reply.status) onCount(root.reply_count + (next.status === "visible" ? 1 : -1));
+            }}
             actions={reply.status === "visible" && <ActionButton onClick={() => gate(() => setAnswering(answering === reply.id ? null : reply.id))}>{t.reply}</ActionButton>}
           />
           {answering === reply.id && <ReplyForm parent={reply} onSent={sent} />}
