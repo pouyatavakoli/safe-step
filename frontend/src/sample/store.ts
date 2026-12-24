@@ -1,5 +1,5 @@
 import { places } from "@/features/map/city";
-import type { Activity, ApplicationStatus, Ban, City, PermissionKey, PlaceStatus, Rating, Relationship, Role, SafetyDimension } from "@/lib/types";
+import type { Activity, ApplicationStatus, Ban, City, Notification, PermissionKey, PlaceStatus, Rating, Relationship, Role, SafetyDimension } from "@/lib/types";
 import * as seed from "./data";
 
 export type StoredUser = {
@@ -47,6 +47,8 @@ export type StoredArea = {
   ratings: Map<number, Rating>;
 };
 
+export type StoredNotification = Omit<Notification, "actor"> & { user_id: number; actor_id: number | null };
+
 export type Store = {
   nextId: number;
   users: StoredUser[];
@@ -60,6 +62,7 @@ export type Store = {
   grants: { id: number; admin_id: number; key: PermissionKey; city_id: number | null }[];
   settings: Record<string, number>;
   activity: Activity[];
+  notifications: StoredNotification[];
 };
 
 const day = 86_400_000;
@@ -122,7 +125,18 @@ export function createStore(): Store {
     });
   }
 
+  // The newest replies in the bazaar are news for the people they answer.
+  const notifications = contents
+    .filter((c) => c.slug === "bazaar" && c.parent_id !== null)
+    .map((c) => ({ reply: c, post: contents.find((p) => p.id === c.parent_id)! }))
+    .filter(({ reply, post }) => reply.author_id !== post.author_id)
+    .map(({ reply, post }, i): StoredNotification => ({
+      id: id(), user_id: post.author_id, actor_id: reply.author_id, kind: "reply", read: i > 1, created_at: reply.created_at,
+      content_id: post.id, neighborhood_slug: post.slug, text: reply.body.slice(0, 140),
+    }));
+
   return {
+    notifications,
     users: seed.users.map((u) => ({
       id: u.id,
       email: u.email,

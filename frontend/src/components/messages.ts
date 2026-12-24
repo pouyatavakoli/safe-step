@@ -2,7 +2,7 @@ import type { ApiErrorCode } from "@/lib/api";
 import { defineMessages } from "@/lib/i18n";
 
 type Shared = {
-  skip: string; map: string; cities: string; about: string; help: string; rules: string; privacy: string; terms: string; moreLinks: string; login: string; register: string; logout: string; account: string;
+  skip: string; map: string; cities: string; neighborhoods: string; about: string; help: string; rules: string; privacy: string; terms: string; moreLinks: string; login: string; register: string; logout: string; account: string;
   profile: string; settings: string; admin: string; menu: string; close: string; cancel: string; save: string; saved: string;
   loading: string; retry: string; previous: string; next: string; more: string; pageOf: (page: string, pages: string) => string; description: string;
   errors: Record<ApiErrorCode, string>;
@@ -16,6 +16,7 @@ export const shared = defineMessages<Shared>(
     skip: "Skip to content",
     map: "Map",
     cities: "Cities",
+    neighborhoods: "Neighbourhoods",
     about: "About",
     help: "Help",
     rules: "Community rules",
@@ -61,6 +62,7 @@ export const shared = defineMessages<Shared>(
       skip: "رفتن به محتوا",
       map: "نقشه",
       cities: "شهرها",
+      neighborhoods: "محله‌ها",
       about: "درباره",
       help: "راهنما",
       rules: "قوانین جامعه",

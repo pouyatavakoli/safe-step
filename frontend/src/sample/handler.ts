@@ -1,7 +1,7 @@
 import type { Activity, PermissionKey, PlaceStatus, Rating, Relationship } from "@/lib/types";
 import { settingAllows, settingRules } from "@/lib/settings";
 import { sampleToken } from "./data";
-import { getStore, type Store, type StoredContent, type StoredUser } from "./store";
+import { getStore, type Store, type StoredContent, type StoredNotification, type StoredUser } from "./store";
 import * as view from "./views";
 
 export type SampleRequest = { method: string; path: string; query?: URLSearchParams; body?: Record<string, unknown>; session?: string; store?: string };
@@ -125,6 +125,10 @@ const noteOptions = (c: Context): number[] => {
   });
   return ids;
 };
+const notify = (c: Context, userId: number, kind: StoredNotification["kind"], about: Partial<StoredNotification> = {}) =>
+  c.store.notifications.unshift({
+    id: c.store.nextId++, user_id: userId, actor_id: null, kind, read: false, created_at: new Date().toISOString(), content_id: null, neighborhood_slug: null, text: "", ...about,
+  });
 const contentName = (store: Store, row: StoredContent) => row.title || store.areas.find((a) => a.slug === row.slug)!.name;
 
 const routes: [method: string, pattern: string, handler: Handler][] = [
@@ -200,6 +204,17 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     c.store.applications = c.store.applications.filter((a) => a.user_id !== user.id);
     c.store.grants = c.store.grants.filter((g) => g.admin_id !== user.id);
     return { status: 204, session: null };
+  }],
+  ["GET", "/notifications", (c) => {
+    const user = signedIn(c);
+    const { limit, offset } = page(c.query);
+    const rows = c.store.notifications.filter((n) => n.user_id === user.id).sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
+    return ok({ items: rows.slice(offset, offset + limit).map((n) => view.notification(c.store, n)), total: rows.length });
+  }],
+  ["POST", "/notifications/read", (c) => {
+    const user = signedIn(c);
+    for (const n of c.store.notifications) if (n.user_id === user.id) n.read = true;
+    return done;
   }],
   ["GET", "/me/ratings", (c) => {
     const user = signedIn(c);
@@ -287,7 +302,15 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     const user = writer(c);
     const parent = visible(c, c.params[0]!);
     const row = newContent(c, user, { kind: "comment", slug: parent.slug, body: text(c.body.body, 10_000), parent_id: parent.id, root_id: parent.root_id ?? parent.id, depth: parent.depth + 1 });
+    const writers = new Set([parent, c.store.contents.find((x) => x.id === row.root_id)!].map((x) => x.author_id));
+    writers.delete(user.id);
+    for (const id of writers) notify(c, id, "reply", { actor_id: user.id, content_id: row.root_id, neighborhood_slug: row.slug, text: row.body.slice(0, 140) });
     return ok(view.content(c.store, row, user), 201);
+  }],
+  ["GET", "/contents/:id", (c) => {
+    const row = visible(c, c.params[0]!);
+    if (row.kind === "comment") throw notFound();
+    return ok(view.content(c.store, row, c.user));
   }],
   ["PATCH", "/contents/:id", (c) => {
     const user = writer(c);
@@ -394,6 +417,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     if (typeof c.body.upheld !== "boolean") throw invalid();
     const row = c.store.contents.find((x) => x.id === report.content_id)!;
     if (c.body.upheld) {
+      if (row.status === "visible") notify(c, row.author_id, "post_removed", { content_id: row.id, neighborhood_slug: row.slug, text: report.reason });
       row.status = "removed";
       c.store.reports.filter((r) => r.content_id === row.id && r.status === "open").forEach((r) => (r.status = "upheld"));
     } else report.status = "dismissed";
@@ -403,10 +427,11 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   ["PATCH", "/admin/contents/:id", (c) => {
     const user = admin(c, "content.moderate", 1);
     const row = found(c.store.contents.find((x) => x.id === Number(c.params[0]) && x.status !== "deleted"));
-    text(c.body.reason, 300);
+    const reason = text(c.body.reason, 300);
     if (typeof c.body.removed !== "boolean") throw invalid();
     if ((row.status === "removed") === c.body.removed) throw conflict();
     row.status = c.body.removed ? "removed" : "visible";
+    if (c.body.removed) notify(c, row.author_id, "post_removed", { content_id: row.id, neighborhood_slug: row.slug, text: reason });
     log(c.store, user, c.body.removed ? "removed" : "restored", contentName(c.store, row));
     return ok(view.content(c.store, row, user));
   }],
@@ -457,6 +482,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     if (typeof c.body.approve !== "boolean") throw invalid();
     application.status = c.body.approve ? "approved" : "rejected";
     if (c.body.approve) c.store.users.find((u) => u.id === application.user_id)!.role = "admin";
+    notify(c, application.user_id, c.body.approve ? "application_approved" : "application_rejected");
     return done;
   }],
   ["GET", "/admin/team", (c) => {

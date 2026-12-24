@@ -5,7 +5,7 @@ type ContentMessages = {
   tab: string; kinds: Record<PostKind, string>; all: string; filter: string; sort: string; sorts: Record<SortKey, string>;
   empty: string; emptyFilter: string; write: string; up: string; down: string; score: string;
   replies: (n: number, text: string) => string; reply: string; replyLabel: string; sendReply: string; edit: string; delete: string; report: string; edited: string;
-  removed: string; deleted: string; you: string; formerMember: string;
+  removed: string; deleted: string; you: string; formerMember: string; share: string; copied: string; gone: string; toMap: string; postIn: (place: string) => string; seePlace: (place: string) => string;
   writeTitle: (place: string) => string; kind: string; title: string; titleHint: string; body: string; bodyOptional: string; url: string; urlHint: string;
   notSure: string; publish: string; published: string; titleError: string; bodyError: string; urlError: string; noteError: string;
   editTitle: string; deleteTitle: string; deleteLead: string; deletedDone: string;
@@ -40,6 +40,12 @@ export const contentMessages = defineMessages<ContentMessages>(
     deleted: "The writer deleted this post.",
     you: "you",
     formerMember: "Former member",
+    share: "Share",
+    copied: "Link copied",
+    gone: "This post is no longer here.",
+    toMap: "Go to the map",
+    postIn: (place) => `A post about ${place}`,
+    seePlace: (place) => `See scores and more posts for ${place}`,
     writeTitle: (place) => `Write about ${place}`,
     kind: "What are you sharing?",
     title: "Title",
@@ -111,6 +117,12 @@ export const contentMessages = defineMessages<ContentMessages>(
       deleted: "نویسنده این مطلب را حذف کرده است.",
       you: "شما",
       formerMember: "عضو پیشین",
+      share: "هم‌رسانی",
+      copied: "پیوند رونوشت شد",
+      gone: "این مطلب دیگر اینجا نیست.",
+      toMap: "رفتن به نقشه",
+      postIn: (place) => `مطلبی دربارهٔ ${place}`,
+      seePlace: (place) => `نمره‌ها و مطالب بیشتر ${place}`,
       writeTitle: (place) => `نوشتن دربارهٔ ${place}`,
       kind: "چه چیزی به اشتراک می‌گذارید؟",
       title: "عنوان",

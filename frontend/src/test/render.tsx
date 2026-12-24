@@ -24,6 +24,7 @@ export const person = (changes: Partial<Me> = {}): Me => ({
   cities: [],
   application: null,
   karma_to_apply: 100,
+  unread_count: 0,
   ...changes,
 });
 

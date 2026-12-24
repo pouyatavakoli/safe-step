@@ -11,6 +11,7 @@ import { useSession } from "@/lib/session";
 import type { Content } from "@/lib/types";
 import { DeleteDialog, EditDialog, ModerateDialog, ReportDialog } from "./dialogs";
 import { contentMessages } from "./messages";
+import { ShareButton } from "./ShareButton";
 import { Thread } from "./Thread";
 import { VoteBox } from "./VoteBox";
 
@@ -19,14 +20,16 @@ type Props = {
   onChange: (content: Content) => void;
   /** Shows the neighbourhood's name, for lists that mix places. */
   withPlace?: boolean;
+  /** Shows the replies from the start. */
+  expanded?: boolean;
 };
 
 /** One post with its votes, actions and replies. */
-export function PostCard({ content, onChange, withPlace }: Props) {
+export function PostCard({ content, onChange, withPlace, expanded = false }: Props) {
   const t = useMessages(contentMessages);
   const format = useFormat();
   const nameOf = usePlaceName();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(expanded);
   const kind = content.kind === "comment" ? "post" : content.kind;
   return (
     <article className="border-b border-line py-4">
@@ -44,9 +47,12 @@ export function PostCard({ content, onChange, withPlace }: Props) {
           </>
         }
         actions={
-          <ActionButton onClick={() => setOpen(!open)} expanded={open}>
-            {t.replies(content.reply_count, format.number(content.reply_count))}
-          </ActionButton>
+          <>
+            <ActionButton onClick={() => setOpen(!open)} expanded={open}>
+              {t.replies(content.reply_count, format.number(content.reply_count))}
+            </ActionButton>
+            {content.status === "visible" && <ShareButton path={`/posts/${content.id}`} title={content.title || nameOf(content.neighborhood_slug)} />}
+          </>
         }
       />
       {open && <Thread root={content} onCount={(reply_count) => onChange({ ...content, reply_count })} />}
