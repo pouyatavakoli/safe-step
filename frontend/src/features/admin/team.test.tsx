@@ -44,7 +44,7 @@ describe("permissions", () => {
   it("are given and taken back, and change what the admin sees", async () => {
     const { me, call } = signIn("owner");
     const { user } = show(<Team />, { me });
-    await user.click(await screen.findByRole("button", { name: "Give Arash a permission" }));
+    await user.click(await screen.findByRole("button", { name: "Give a permission to Arash" }));
     const dialog = within(screen.getByRole("dialog"));
     await user.selectOptions(dialog.getByLabelText("Permission"), "cities.manage");
     expect(dialog.queryByLabelText("Where")).not.toBeInTheDocument();
@@ -63,7 +63,7 @@ describe("permissions", () => {
   it("can cover one city, but only once", async () => {
     const { me } = signIn("owner");
     const { user } = show(<Team />, { me });
-    await user.click(await screen.findByRole("button", { name: "Give Arash a permission" }));
+    await user.click(await screen.findByRole("button", { name: "Give a permission to Arash" }));
     await user.selectOptions(await screen.findByLabelText("Where"), "Tehran");
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Give a permission" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("already has this permission");

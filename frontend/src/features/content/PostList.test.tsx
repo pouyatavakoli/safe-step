@@ -123,6 +123,11 @@ describe("replies and reports", () => {
     await user.click(card.getAllByRole("button", { name: "Send reply" }).at(-1)!);
     expect(await card.findByText("So true")).toBeInTheDocument();
     expect(card.getByRole("button", { name: "3 replies" })).toBeInTheDocument();
+
+    await user.click(card.getByRole("button", { name: "Delete" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    expect(await card.findByRole("button", { name: "2 replies" })).toBeInTheDocument();
+    expect(card.queryByText("So true")).not.toBeInTheDocument();
   });
 
   it("says when you have already reported a post", async () => {

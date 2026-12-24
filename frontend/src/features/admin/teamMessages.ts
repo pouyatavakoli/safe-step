@@ -36,7 +36,7 @@ export const teamMessages = defineMessages<TeamMessages>(
     none: "No permissions yet.",
     banned: "Banned, so no permission works",
     give: "Give a permission",
-    giveTo: (name) => `Give ${name} a permission`,
+    giveTo: (name) => `Give a permission to ${name}`,
     takeBack: (what, name) => `Take back “${what}” from ${name}`,
     permission: "Permission",
     where: "Where",

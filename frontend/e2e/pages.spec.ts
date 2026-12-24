@@ -1,0 +1,64 @@
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+import { shared } from "../src/components/messages";
+import { expect, test } from "./site";
+
+/** Every page, with the account that sees the most of it, and windows that open on it. */
+const pages: { path: string; as?: string; open?: (page: Page) => Promise<void> }[] = [
+  { path: "/" },
+  { path: "/?place=bazaar" },
+  { path: "/?place=punak" },
+  { path: "/?place=bazaar", as: "neda", open: (page) => page.getByRole("tab").nth(1).click() },
+  {
+    path: "/?place=bazaar",
+    as: "neda",
+    open: async (page) => {
+      await page.getByRole("tab").nth(1).click();
+      await page.getByRole("tabpanel").locator("button").first().click();
+      await page.getByRole("dialog").getByRole("radio").nth(2).check({ force: true });
+    },
+  },
+  { path: "/?place=tajrish", as: "neda", open: (page) => page.getByRole("tabpanel").getByRole("button").first().click() },
+  { path: "/login" },
+  { path: "/register", open: (page) => page.locator("form button[type=submit]").click() },
+  { path: "/forgot-password" },
+  { path: "/reset-password?token=sample-token" },
+  { path: "/verify-email?token=sample-token" },
+  { path: "/cities" },
+  { path: "/about" },
+  { path: "/nowhere" },
+  { path: "/users/4" },
+  { path: "/account", as: "mina" },
+  { path: "/account", as: "kian" },
+  { path: "/account/settings", as: "neda" },
+  { path: "/admin", as: "neda" },
+  { path: "/admin", as: "owner" },
+  { path: "/admin/neighborhoods", as: "owner" },
+  { path: "/admin/neighborhoods", as: "owner", open: (page) => page.locator("header button").last().click() },
+  { path: "/admin/cities", as: "owner", open: (page) => page.locator("header button").last().click() },
+  { path: "/admin/reports", as: "owner" },
+  { path: "/admin/users", as: "owner" },
+  { path: "/admin/team", as: "owner" },
+  { path: "/admin/safety", as: "owner" },
+  { path: "/admin/settings", as: "owner" },
+];
+
+for (const locale of ["en", "fa"] as const) {
+  for (const [i, { path, as = "guest", open }] of pages.entries()) {
+    test(`${locale} ${i + 1} ${path} as ${as}${open ? ", opened" : ""}`, async ({ page, logIn, speak }) => {
+      await speak(locale);
+      if (as !== "guest") await logIn(as);
+      // Moving things would make the colours that the check reads depend on the moment.
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto(path);
+      await expect(page.locator("main, [role=main]").first()).toBeVisible();
+      await expect(page.getByText(shared[locale].loading)).toHaveCount(0);
+      await open?.(page);
+      await expect(page.locator("html")).toHaveAttribute("dir", locale === "en" ? "ltr" : "rtl");
+
+      const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+      expect.soft(violations.map(({ id, nodes }) => ({ id, where: nodes.slice(0, 4).map((node) => `${node.target.join(" ")} ${node.any[0]?.message ?? ""}`) }))).toEqual([]);
+      expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    });
+  }
+}

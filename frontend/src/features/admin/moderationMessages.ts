@@ -69,7 +69,7 @@ export const moderationMessages = defineMessages<ModerationMessages>(
     ban: "Ban",
     liftBan: "Lift ban",
     banUser: (name) => `Ban ${name}`,
-    liftBanOf: (name) => `Lift the ban of ${name}`,
+    liftBanOf: (name) => `Lift ban of ${name}`,
     banTitle: (name) => `Ban ${name}?`,
     banLead: "They can still log in and read, but not write, vote, rate or report. Each new ban lasts twice as long as the one before, and after several bans it has no end.",
     reason: "Reason",

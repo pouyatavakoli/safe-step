@@ -9,8 +9,25 @@ The website lives in `frontend/`. It uses Next.js, TypeScript and Tailwind CSS.
 | `make web` | Starts the site. `/api/*` goes to `API_URL` |
 | `make web-sample` | Starts the site with sample data. It needs no Go server and no database |
 | `make web-check` | Runs lint, type check, unit tests and the build |
+| `make web-e2e` | Builds the site with sample data and tests it in a real browser |
+
+Before the first `make web-e2e`, run `npx playwright install chromium` in `frontend/`.
 
 `API_URL` and `SAMPLE_API` are read when the site is built, so set them for `npm run build` as well as `npm run start`.
+
+## Tests
+
+- Unit tests stand beside the code in `src/`. They use the sample API through `src/test/api.ts`.
+- `e2e/journeys.spec.ts` follows people through the site: exploring, voting, rating, writing, reporting and running it as an admin.
+- `e2e/pages.spec.ts` opens every page in English and Persian, on a desktop and a phone. It fails on accessibility problems that WCAG 2.2 AA tools can find, and on pages wider than the screen. Add new pages to its list.
+- Each browser test gets its own data through the `sample_store` cookie, so tests run at the same time without disturbing each other.
+
+## Connect the Go server
+
+1. Build the endpoints below, with the JSON in `frontend/src/lib/types.ts`. `frontend/src/sample/handler.ts` shows every rule and error.
+2. Errors look like `{"error": {"code": "not_found", "message": "..."}}`. `frontend/src/lib/api.ts` lists the codes.
+3. Keep the login in an `httpOnly` cookie named `session`.
+4. Set `API_URL` to the server, leave out `SAMPLE_API`, then build and start the site.
 
 ## Map shapes
 

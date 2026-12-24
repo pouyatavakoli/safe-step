@@ -37,7 +37,7 @@ export function PostCard({ content, onChange, withPlace }: Props) {
           <>
             <span>{t.kinds[kind]}</span>
             {withPlace && (
-              <Link href={`/?place=${content.neighborhood_slug}`} className="link">
+              <Link href={`/?place=${content.neighborhood_slug}`} className="link inline-flex min-h-6 items-center">
                 {nameOf(content.neighborhood_slug)}
               </Link>
             )}
@@ -109,9 +109,9 @@ export function Entry({ content, onChange, details, actions }: { content: Conten
         )}
         <div className="mt-1 flex flex-wrap items-center gap-x-3.5 text-[13px] text-muted">
           {content.author && (
-            <Link href={`/users/${content.author.id}`} className="font-semibold hover:text-ink hover:underline">
+            <Link href={`/users/${content.author.id}`} className="inline-flex min-h-6 items-center gap-1 font-semibold hover:text-ink hover:underline">
               <bdi>{content.author.display_name}</bdi>
-              {mine && ` (${t.you})`}
+              {mine && <span>({t.you})</span>}
             </Link>
           )}
           {details}

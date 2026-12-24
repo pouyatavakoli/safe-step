@@ -94,7 +94,7 @@ describe("users", () => {
     await user.type(dialog.getByLabelText("Reason"), "Spam");
     await user.click(dialog.getByRole("button", { name: "Ban" }));
     expect(await screen.findByText(/^Omid is banned until \d\d\/\d\d\/\d{4}\.$/)).toBeInTheDocument();
-    await user.click(await screen.findByRole("button", { name: "Lift the ban of Omid" }));
+    await user.click(await screen.findByRole("button", { name: "Lift ban of Omid" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Lift ban" }));
     expect(await screen.findByRole("button", { name: "Ban Omid" })).toBeInTheDocument();
   });
