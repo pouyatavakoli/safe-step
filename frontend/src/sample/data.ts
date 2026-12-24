@@ -65,6 +65,18 @@ export const posts: SeedPost[] = [
   { kind: "tip", author: 6, score: 33, days: 12, title: "کفش راحت بپوشید", body: "سربالایی‌ها جدی‌تر از چیزی است که روی نقشه می‌بینید." },
   { kind: "note", author: 3, score: 22, days: 2, title: "", body: "Shops are open late, so there are always people around.", options: [1, 4, 8] },
   { kind: "post", author: 2, score: 19, days: 1, title: "Where is the best tea near here?", body: "Asking for a friend. The friend is me." },
+  { kind: "tip", author: 3, score: 27, days: 5, title: "Carry small notes for the bakery", body: "The card reader has moods." },
+  { kind: "review", author: 6, score: 45, days: 18, title: "A quiet place to sit and read", body: "Benches under the plane trees. Bring something for the cats." },
+  { kind: "tip", author: 4, score: 38, days: 7, title: "عصرها دیدنی‌تر است", body: "بعد از ساعت پنج مغازه‌ها باز می‌شوند و خیابان جان می‌گیرد." },
+  { kind: "review", author: 2, score: 14, days: 21, title: "Steep, but the view pays you back", body: "Go up slowly and stop for tea on the way." },
+  { kind: "post", author: 6, score: 9, days: 4, title: "Is the pedestrian bridge open again?", body: "It was closed for repairs when I last passed." },
+  { kind: "review", author: 3, score: 61, days: 28, title: "Easy to walk with children", body: "Wide pavements and two playgrounds close together." },
+  { kind: "tip", author: 2, score: 52, days: 11, title: "Use the metro exit on the south side", body: "It saves you two busy crossings." },
+  { kind: "review", author: 4, score: 24, days: 16, title: "شلوغ اما دوست‌داشتنی", body: "آخر هفته‌ها جمعیت زیاد است، ولی همه راهنمایی می‌کنند." },
+  { kind: "note", author: 6, score: 17, days: 8, title: "", body: "Hardly anyone around after the offices close.", options: [1, 5, 9] },
+  { kind: "note", author: 2, score: 12, days: 10, title: "", body: "Families in the park until late.", options: [1, 4, 8] },
+  { kind: "post", author: 3, score: 31, days: 13, title: "Thank you to the florist on the corner", body: "I was lost. I left with directions and a carnation." },
+  { kind: "tip", author: 6, score: 20, days: 19, title: "Ask before you take photos in shops", body: "Most people say yes, and some pose." },
 ];
 
 export const replies = [

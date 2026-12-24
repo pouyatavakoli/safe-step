@@ -110,8 +110,9 @@ export function createStore(): Store {
   };
   const reported: StoredContent[] = [];
   for (const slug of seed.openSlugs) {
+    // The bazaar has the first posts, which the reports and tests point to. Other places get a few each.
     seed.posts.forEach((p, i) => {
-      if (slug !== "bazaar" && steady(slug + i) < 0.35) return;
+      if (slug === "bazaar" ? i > 7 : steady(`${slug} ${i}`) > 0.2) return;
       const root = add({ kind: p.kind, author_id: p.author, slug, title: p.title, body: p.body, option_ids: p.options ?? [], base_score: p.score, created_at: ago(p.days) });
       if (slug === "bazaar") reported[i] = root;
       if (i > 1) return;
