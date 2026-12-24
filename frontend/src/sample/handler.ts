@@ -1,5 +1,6 @@
 import type { Activity, PermissionKey, PlaceStatus, Rating, Relationship } from "@/lib/types";
-import { sampleToken, settings as settingRules } from "./data";
+import { settingAllows, settingRules } from "@/lib/settings";
+import { sampleToken } from "./data";
 import { getStore, type Store, type StoredContent, type StoredUser } from "./store";
 import * as view from "./views";
 
@@ -477,9 +478,9 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   }],
   ["PUT", "/admin/settings/:key", (c) => {
     admin(c, "settings.manage");
-    const rule = found(settingRules[c.params[0]!]);
     const value = c.body.value;
-    if (typeof value !== "number" || !Number.isFinite(value) || value < rule.min || (rule.whole && !Number.isInteger(value))) throw invalid();
+    found(settingRules[c.params[0]!]);
+    if (typeof value !== "number" || !settingAllows(c.params[0]!, value)) throw invalid();
     c.store.settings[c.params[0]!] = value;
     return done;
   }],

@@ -148,7 +148,7 @@ export function createStore(): Store {
       return { id: id(), user_id: a.user, message: a.message, karma: post + comment, status: "pending", created_at: ago(a.days) };
     }),
     grants: seed.adminGrants.map((g) => ({ id: id(), admin_id: g.admin, key: g.key, city_id: g.city })),
-    settings: Object.fromEntries(Object.entries(seed.settings).map(([key, s]) => [key, s.value])),
+    settings: { ...seed.settings },
     activity: [{ id: id(), actor: "Arash", action: "opened", target: "Sanaei", created_at: ago(1) }],
     nextId,
   };
