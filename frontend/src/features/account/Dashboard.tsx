@@ -1,0 +1,109 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { Avatar } from "@/components/Avatar";
+import { ButtonLink } from "@/components/Button";
+import { EmptyState } from "@/components/EmptyState";
+import { FormError } from "@/components/FormError";
+import { StatList } from "@/components/Stats";
+import { Loading, LoadError } from "@/components/Status";
+import { Tabs } from "@/components/Tabs";
+import { EmailStatus } from "@/features/auth/EmailStatus";
+import { Posts } from "@/features/content/PostList";
+import { PlaceShape } from "@/features/map/PlaceShape";
+import { usePlaceName } from "@/features/map/usePlaceName";
+import { isAdmin } from "@/lib/access";
+import { useFormat, useMessages } from "@/lib/i18n/client";
+import type { Content, Me, Rating } from "@/lib/types";
+import { useApi } from "@/lib/useApi";
+import { usePages } from "@/lib/usePages";
+import { ApplyCard } from "./ApplyCard";
+import { accountMessages } from "./messages";
+
+type RatedPlace = { neighborhood_slug: string; rating: Rating };
+
+export function Dashboard({ me }: { me: Me }) {
+  const t = useMessages(accountMessages);
+  const format = useFormat();
+  const [tab, setTab] = useState<"posts" | "ratings">("posts");
+  const posts = usePages<Content>(`/users/${me.id}/contents?`);
+  const ratings = useApi<RatedPlace[]>("/me/ratings");
+
+  return (
+    <main id="main" className="page">
+      {me.ban && (
+        <div className="mb-6">
+          <FormError>{me.ban.ends_at ? t.bannedUntil(format.date(me.ban.ends_at)) : t.banned}</FormError>
+        </div>
+      )}
+      <header className="flex flex-wrap items-center gap-5">
+        <Avatar name={me.display_name} large />
+        <div className="grid min-w-0 justify-items-start gap-1">
+          <h1 className="text-3xl [overflow-wrap:anywhere]">{me.display_name}</h1>
+          <p className="text-muted">{me.email}</p>
+          <EmailStatus />
+        </div>
+        <div className="flex flex-wrap gap-2 md:ms-auto">
+          <ButtonLink href="/account/settings">{t.settings}</ButtonLink>
+          <ButtonLink href={`/users/${me.id}`} variant="plain">
+            {t.profile}
+          </ButtonLink>
+        </div>
+      </header>
+
+      <div className="my-6">
+        <StatList
+          items={[
+            [t.karma, format.number(me.post_karma + me.comment_karma)],
+            [t.trust, format.number(me.trust_score)],
+            [t.posts, format.number(me.contribution_count)],
+            [t.ratings, ratings.data ? format.number(ratings.data.length) : "–"],
+          ]}
+        />
+        <p className="mt-2 text-sm text-muted">{t.trustHint}</p>
+      </div>
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <section className="card" aria-label={t.myThings}>
+          <Tabs label={t.myThings} tabs={{ posts: t.posts, ratings: t.ratings }} value={tab} onChange={setTab}>
+            {tab === "posts" ? (
+              <Posts pages={posts} empty={t.noPosts} withPlace />
+            ) : ratings.error ? (
+              <LoadError error={ratings.error} retry={ratings.reload} />
+            ) : !ratings.data ? (
+              <Loading />
+            ) : ratings.data.length ? (
+              <ul className="divide-y divide-line">
+                {ratings.data.map((rated) => (
+                  <RatedRow key={rated.neighborhood_slug} {...rated} />
+                ))}
+              </ul>
+            ) : (
+              <EmptyState title={t.noRatings}>
+                <ButtonLink href="/">{t.toMap}</ButtonLink>
+              </EmptyState>
+            )}
+          </Tabs>
+        </section>
+        {!isAdmin(me) && !me.ban && <ApplyCard me={me} />}
+      </div>
+    </main>
+  );
+}
+
+function RatedRow({ neighborhood_slug: slug, rating }: RatedPlace) {
+  const t = useMessages(accountMessages);
+  const format = useFormat();
+  const nameOf = usePlaceName();
+  return (
+    <li className="flex items-center gap-4 py-3">
+      <PlaceShape slug={slug} className="h-10 w-12" />
+      <span className="font-semibold">{nameOf(slug)}</span>
+      <span className="ms-auto font-display text-2xl">{format.number(rating.overall)}</span>
+      <Link href={`/?place=${slug}`} className="link">
+        {t.change}
+      </Link>
+    </li>
+  );
+}
