@@ -41,6 +41,8 @@ Karma = post_karma + comment_karma. Contributions = visible content. Removed = c
 - A banned user can still request and use a password reset. The ban stays active.
 - The nth ban that was not lifted lasts `ban_base_days * 2^(n-1)` days. When n > max_timed_bans it is permanent.
 - Active: lifted_at is null, and ends_at is null or in the future.
+- Only an active ban can be lifted.
+- Only the owner can ban an admin or lift an admin's ban.
 
 ## Guests
 A guest can see the city list, the map and content in open cities without logging in. Everything else needs an account.
