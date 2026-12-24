@@ -20,6 +20,10 @@ export const mapMessages = defineMessages(
     cat: "Sleeping cat",
     meow: "Meow",
     closed: "Tehran is not open yet. Come back soon.",
+    search: "Search a neighbourhood",
+    noResults: "No neighbourhood has this name.",
+    notOpen: "Not open yet",
+    district: (n: string) => `District ${n}`,
   },
   {
     fa: {
@@ -39,6 +43,10 @@ export const mapMessages = defineMessages(
       cat: "گربهٔ خوابیده",
       meow: "میو",
       closed: "تهران هنوز باز نشده است. به‌زودی برگردید.",
+      search: "جست‌وجوی محله",
+      noResults: "محله‌ای با این نام پیدا نشد.",
+      notOpen: "هنوز باز نشده",
+      district: (n) => `منطقهٔ ${n}`,
     },
   },
 );
