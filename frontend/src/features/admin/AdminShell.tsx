@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUturnLeftIcon, Bars3Icon, BuildingOffice2Icon, FlagIcon, MapIcon, Squares2X2Icon, UsersIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { ArrowUturnLeftIcon, Bars3Icon, AdjustmentsHorizontalIcon, BuildingOffice2Icon, FlagIcon, LightBulbIcon, MapIcon, Squares2X2Icon, UserGroupIcon, UsersIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ComponentType, type ReactNode } from "react";
@@ -15,6 +15,7 @@ import type { Me, PermissionKey } from "@/lib/types";
 import { adminMessages } from "./messages";
 import { moderationMessages } from "./moderationMessages";
 import { placeAdminMessages } from "./placeMessages";
+import { teamMessages } from "./teamMessages";
 
 type Item = { href: string; label: string; icon: ComponentType<{ className?: string }>; show: (me: Me) => boolean };
 
@@ -23,6 +24,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const t = useMessages(adminMessages);
   const p = useMessages(placeAdminMessages);
   const m = useMessages(moderationMessages);
+  const team = useMessages(teamMessages);
   const s = useMessages(shared);
   const me = useSession();
   const path = usePathname();
@@ -34,6 +36,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
     { href: "/admin/cities", label: p.cities, icon: BuildingOffice2Icon, show: needs("cities.manage") },
     { href: "/admin/reports", label: m.reports, icon: FlagIcon, show: needs("reports.review") },
     { href: "/admin/users", label: m.users, icon: UsersIcon, show: needs("users.view") },
+    { href: "/admin/team", label: team.team, icon: UserGroupIcon, show: needs("admins.manage") },
+    { href: "/admin/safety", label: team.safety, icon: LightBulbIcon, show: needs("safety.manage") },
+    { href: "/admin/settings", label: team.settings, icon: AdjustmentsHorizontalIcon, show: needs("settings.manage") },
   ];
   const row = "flex min-h-11 items-center gap-3 rounded-lg px-3 hover:bg-white/10";
 

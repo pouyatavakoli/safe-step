@@ -15,6 +15,7 @@ import { useApi } from "@/lib/useApi";
 import { AdminPage } from "./AdminShell";
 import { adminMessages } from "./messages";
 import { moderationMessages } from "./moderationMessages";
+import { useScopeName } from "./useScopeName";
 
 export function Overview() {
   const t = useMessages(adminMessages);
@@ -42,7 +43,7 @@ function Numbers() {
   if (!data) return <Loading />;
   const cards: [label: string, value: number, href: string | false][] = [
     [t.openReports, data.open_reports, can(me, "reports.review") && "/admin/reports"],
-    [t.waiting, data.pending_applications, false],
+    [t.waiting, data.pending_applications, me?.role === "owner" && "/admin/team"],
     [t.openPlaces, data.open_neighborhoods, can(me, "neighborhoods.manage") && "/admin/neighborhoods"],
     [t.bannedUsers, data.banned_users, can(me, "users.view") && "/admin/users"],
   ];
@@ -155,6 +156,7 @@ function DistrictProgress() {
 function MyAccess() {
   const t = useMessages(adminMessages);
   const me = useSession();
+  const scopeName = useScopeName(me?.permissions ?? []);
   if (!me) return null;
   return (
     <Card
@@ -167,10 +169,10 @@ function MyAccess() {
       <h3 className="text-[15px]">{t.permissions}</h3>
       {me.permissions.length ? (
         <ul className="mt-1 divide-y divide-line">
-          {me.permissions.map(({ id, key, city_id }) => (
-            <li key={id} className="flex justify-between gap-4 py-2 text-[15px]">
-              {t.permission[key]}
-              <span className="text-muted">{city_id === null ? t.everywhere : (t.cityNames[city_id] ?? city_id)}</span>
+          {me.permissions.map((permission) => (
+            <li key={permission.id} className="flex justify-between gap-4 py-2 text-[15px]">
+              {t.permission[permission.key]}
+              <span className="text-muted">{scopeName(permission)}</span>
             </li>
           ))}
         </ul>

@@ -12,7 +12,6 @@ import type { Me } from "@/lib/types";
 import { useSubmit } from "@/lib/useSubmit";
 import { accountMessages } from "./messages";
 
-const karmaNeeded = 100;
 const longest = 1000;
 
 /** Shows how close a user is to applying as an admin, and the form when they can. */
@@ -23,6 +22,7 @@ export function ApplyCard({ me }: { me: Me }) {
   const [message, setMessage] = useState("");
   const [checked, setChecked] = useState(false);
   const [sent, setSent] = useState(false);
+  const karmaNeeded = me.karma_to_apply;
   const karma = me.post_karma + me.comment_karma;
   const valid = message.trim() !== "" && [...message.trim()].length <= longest;
   const { busy, error, submit } = useSubmit(async () => {

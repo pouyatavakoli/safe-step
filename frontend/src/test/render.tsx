@@ -23,6 +23,7 @@ export const person = (changes: Partial<Me> = {}): Me => ({
   ban: null,
   cities: [],
   application: null,
+  karma_to_apply: 100,
   ...changes,
 });
 

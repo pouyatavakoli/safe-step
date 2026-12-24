@@ -1,6 +1,6 @@
 import { defineMessages } from "@/lib/i18n";
 
-/** Names for the choices that come with the site. Choices that admins add later use the label they typed. */
+/** Translations of the choices that come with the site. A choice that an admin adds or renames shows as they typed it. */
 export const safetyMessages = defineMessages<{
   title: string; empty: string; confirmed: string; agree: (n: string) => string; disagree: (n: string) => string; names: Record<string, string>;
 }>(
@@ -20,18 +20,18 @@ export const safetyMessages = defineMessages<{
       agree: (n) => `${n} نفر موافق`,
       disagree: (n) => `${n} نفر مخالف`,
       names: {
-        lighting: "نور",
-        well_lit: "روشن",
-        poorly_lit: "کم‌نور",
-        dark: "تاریک",
-        crowd: "شلوغی",
-        busy: "شلوغ",
-        quiet: "خلوت",
-        empty: "خالی",
-        time: "زمان روز",
-        day: "روز",
-        evening: "عصر",
-        night: "شب",
+        Lighting: "نور",
+        "Well lit": "روشن",
+        "Poorly lit": "کم‌نور",
+        Dark: "تاریک",
+        Crowd: "شلوغی",
+        Busy: "شلوغ",
+        Quiet: "خلوت",
+        Empty: "خالی",
+        "Time of day": "زمان روز",
+        Day: "روز",
+        Evening: "عصر",
+        Night: "شب",
       },
     },
   },

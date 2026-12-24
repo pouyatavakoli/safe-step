@@ -4,7 +4,6 @@ import type { PermissionKey } from "@/lib/types";
 type AdminMessages = {
   area: string; back: string; overview: string; noAccess: string; noAccessLead: string; noPermission: string; toMap: string;
   role: string; roles: Record<"user" | "admin" | "owner", string>; permissions: string; noPermissions: string; everywhere: string;
-  cityNames: Record<string, string>;
   permission: Record<PermissionKey, string>;
 };
 
@@ -22,7 +21,6 @@ export const adminMessages = defineMessages<AdminMessages>(
     permissions: "Your permissions",
     noPermissions: "You have no permissions yet. The owner can give you some.",
     everywhere: "Every city",
-    cityNames: { "1": "Tehran" },
     permission: {
       "neighborhoods.manage": "Open and lock neighbourhoods",
       "content.moderate": "Remove and restore posts",
@@ -50,7 +48,6 @@ export const adminMessages = defineMessages<AdminMessages>(
       permissions: "مجوزهای شما",
       noPermissions: "هنوز مجوزی ندارید. مالک سایت می‌تواند به شما مجوز بدهد.",
       everywhere: "همهٔ شهرها",
-      cityNames: { "1": "تهران" },
       permission: {
         "neighborhoods.manage": "باز و قفل کردن محله‌ها",
         "content.moderate": "حذف و بازگرداندن مطالب",

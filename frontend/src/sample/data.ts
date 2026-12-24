@@ -104,13 +104,13 @@ export const applications = [
   { user: 6, message: "Happy to help with the north of the city.", days: 3 },
 ];
 
-/** Defaults and limits from docs/RULES.md. */
-export const settings: Record<string, { value: number; min: number; whole?: boolean }> = {
-  trust_max: { value: 3, min: 0.25 },
-  half_life_days: { value: 180, min: 1 },
-  min_ratings: { value: 3, min: 1, whole: true },
-  min_confirmations: { value: 3, min: 1, whole: true },
-  ban_base_days: { value: 1, min: 1 },
-  max_timed_bans: { value: 5, min: 0, whole: true },
-  min_karma_to_apply: { value: 100, min: 0, whole: true },
+/** Defaults from docs/RULES.md. */
+export const settings: Record<string, number> = {
+  trust_max: 3,
+  half_life_days: 180,
+  min_ratings: 3,
+  min_confirmations: 3,
+  ban_base_days: 1,
+  max_timed_bans: 5,
+  min_karma_to_apply: 100,
 };

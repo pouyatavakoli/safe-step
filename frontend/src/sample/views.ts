@@ -57,6 +57,7 @@ export function me(store: Store, u: StoredUser): Me {
     trust_score: trust(store, u),
     ban: activeBan(u),
     cities: u.cities,
+    karma_to_apply: store.settings.min_karma_to_apply!,
     application: store.applications.findLast((a) => a.user_id === u.id)?.status ?? null,
   };
 }

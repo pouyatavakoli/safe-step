@@ -39,6 +39,8 @@ export type Me = PublicUser & {
   ban: Ban | null;
   cities: { city_id: number; relationship: Relationship }[];
   application: ApplicationStatus | null;
+  /** The karma a user needs before they can apply as an admin. */
+  karma_to_apply: number;
 };
 
 export type City = { id: number; name: string; slug: string; status: PlaceStatus; open_count: number };
