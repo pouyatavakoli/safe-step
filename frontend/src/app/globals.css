@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../features/map/board.css";
 
 @theme {
   --font-display: "Lalezar", "Vazirmatn Variable", sans-serif;
