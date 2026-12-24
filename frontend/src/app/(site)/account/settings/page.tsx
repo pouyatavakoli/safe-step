@@ -1,0 +1,18 @@
+import type { Metadata } from "next";
+import { shared } from "@/components/messages";
+import { SettingsForm } from "@/features/account/SettingsForm";
+import { requireUser } from "@/lib/auth";
+import { getLocale } from "@/lib/i18n/server";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: shared[await getLocale()].settings };
+}
+
+export default async function SettingsPage() {
+  const me = await requireUser("/account/settings");
+  return (
+    <main id="main" className="page">
+      <SettingsForm me={me} />
+    </main>
+  );
+}

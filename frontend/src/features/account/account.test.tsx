@@ -1,0 +1,98 @@
+import { screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Me } from "@/lib/types";
+import { connectSampleApi } from "@/test/api";
+import { person, show } from "@/test/render";
+import { Dashboard } from "./Dashboard";
+import { Profile } from "./Profile";
+import { SettingsForm } from "./SettingsForm";
+
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ usePathname: () => "/account", useRouter: () => ({ push: vi.fn(), refresh }) }));
+beforeEach(() => refresh.mockReset());
+afterEach(() => vi.unstubAllGlobals());
+
+function signIn(name: string) {
+  const api = connectSampleApi(name);
+  return { ...api, me: api.call("GET", "/api/me").body as Me };
+}
+
+describe("dashboard", () => {
+  it("shows activity and the way to 100 karma", async () => {
+    const { me } = signIn("neda");
+    const { user } = show(<Dashboard me={me} />, { me });
+    expect((await screen.findAllByRole("article")).length).toBeGreaterThan(0);
+    expect(screen.getByRole("progressbar", { name: "Karma" })).toHaveAttribute("aria-valuenow", "64");
+    expect(screen.queryByRole("button", { name: "Send application" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Ratings" }));
+    expect(screen.getByText("You have not rated a neighbourhood yet.")).toBeInTheDocument();
+  });
+
+  it("lets somebody with enough karma apply", async () => {
+    const { me } = signIn("mina");
+    // Her sample application is still waiting, so the API would refuse another one.
+    const fetch = vi.fn(async (_path: string, init?: RequestInit) => Response.json(init?.method === "POST" ? {} : { items: [], total: 0 }));
+    vi.stubGlobal("fetch", fetch);
+    const { user } = show(<Dashboard me={{ ...me, application: null }} />, { me });
+    await user.click(screen.getByRole("button", { name: "Send application" }));
+    const field = screen.getByLabelText("Why would you like to help?");
+    expect(field).toBeInvalid();
+    await user.type(field, "I walk here every evening.");
+    await user.click(screen.getByRole("button", { name: "Send application" }));
+    expect(await screen.findByText(/Your application is sent/)).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith("/api/me/application", expect.objectContaining({ body: '{"message":"I walk here every evening."}' }));
+  });
+
+  it("says when an application is waiting", () => {
+    const { me } = signIn("mina");
+    show(<Dashboard me={me} />, { me });
+    expect(screen.getByText("The owner is reading your application.")).toBeInTheDocument();
+  });
+
+  it("tells a banned user until when", () => {
+    const { me } = signIn("kian");
+    show(<Dashboard me={me} />, { me });
+    expect(screen.getByRole("alert")).toHaveTextContent(/banned until \d\d\/\d\d\/\d{4}/);
+    expect(screen.queryByText("Become an admin")).not.toBeInTheDocument();
+  });
+});
+
+describe("public profile", () => {
+  it("hides the email and trust", async () => {
+    connectSampleApi();
+    show(<Profile id="4" />);
+    expect(await screen.findByRole("heading", { name: "Mina" })).toBeInTheDocument();
+    await screen.findAllByRole("article");
+    expect(document.body).not.toHaveTextContent("mina@example.test");
+    expect(document.body).not.toHaveTextContent("Trust");
+  });
+
+  it("explains an unknown address", async () => {
+    connectSampleApi();
+    show(<Profile id="999" />);
+    expect(await screen.findByText("There is no one here with this address.")).toBeInTheDocument();
+  });
+});
+
+describe("settings", () => {
+  it("saves changes that everyone can see", async () => {
+    const { me, call } = signIn("neda");
+    const { user } = show(<SettingsForm me={me} />, { me });
+    await user.clear(screen.getByLabelText("Display name"));
+    expect(screen.getByLabelText("Display name")).toBeInvalid();
+    await user.type(screen.getByLabelText("Display name"), "Neda K");
+    await user.selectOptions(await screen.findByLabelText("Tehran"), "tourist");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(call("GET", "/api/users/3").body).toMatchObject({ display_name: "Neda K" });
+    expect(call("GET", "/api/me").body).toMatchObject({ cities: [{ city_id: 1, relationship: "tourist" }] });
+  });
+
+  it("refuses a bio that is too long", async () => {
+    const { me, fetch } = signIn("neda");
+    const { user } = show(<SettingsForm me={{ ...me, bio: "a".repeat(501) }} />, { me: person() });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByLabelText("About you")).toBeInvalid();
+    expect(fetch).not.toHaveBeenCalledWith("/api/me", expect.anything());
+  });
+});
