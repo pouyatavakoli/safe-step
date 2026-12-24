@@ -67,6 +67,7 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `POST /api/me/sessions/end-others` | Log out every other device |
 | `POST /api/me/delete` | Delete the account. Needs the password. Posts stay with an empty `author` |
 | `PUT /api/me/cities/{id}` | Link to a city |
+| `GET /api/notifications?limit&offset`, `POST /api/notifications/read` | Replies, removed posts and application answers. The second marks all as read. `GET /api/me` holds `unread_count` |
 | `GET /api/me/ratings` | Own ratings |
 | `POST /api/me/application` | Apply to become an admin |
 | `GET /api/users/{id}`, `GET /api/users/{id}/contents` | Public profile |
@@ -76,6 +77,7 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `GET /api/neighborhoods/{slug}/contents?kind&sort&limit&offset` | Posts |
 | `POST /api/neighborhoods/{slug}/contents` | Write |
 | `GET /api/contents/{id}/thread`, `POST /api/contents/{id}/replies` | Replies |
+| `GET /api/contents/{id}` | One post, for its own page |
 | `PATCH`, `DELETE /api/contents/{id}` | Edit or delete own content |
 | `PUT /api/contents/{id}/vote` | Vote with `1`, `-1`, or `0` to clear |
 | `POST /api/contents/{id}/reports` | Report |

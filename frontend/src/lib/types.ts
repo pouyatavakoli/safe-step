@@ -41,6 +41,8 @@ export type Me = PublicUser & {
   application: ApplicationStatus | null;
   /** The karma a user needs before they can apply as an admin. */
   karma_to_apply: number;
+  /** Notifications that this person has not seen. */
+  unread_count: number;
 };
 
 export type City = { id: number; name: string; slug: string; status: PlaceStatus; open_count: number };
@@ -108,6 +110,20 @@ export type Content = {
   reply_count: number;
   edited_at: string | null;
   created_at: string;
+};
+
+export type Notification = {
+  id: number;
+  kind: "reply" | "post_removed" | "application_approved" | "application_rejected";
+  read: boolean;
+  created_at: string;
+  /** Who replied. Empty for the other kinds, and when that account is deleted. */
+  actor: { id: number; display_name: string } | null;
+  /** The post that the reply belongs to, or that was removed. */
+  content_id: number | null;
+  neighborhood_slug: string | null;
+  /** The start of a reply, or the reason for a removal. */
+  text: string;
 };
 
 export type Page<T> = { items: T[]; total: number };

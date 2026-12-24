@@ -4,6 +4,7 @@ import { Bars3Icon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
+import { Bell } from "@/features/notifications/Bell";
 import { isAdmin } from "@/lib/access";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n/client";
@@ -28,7 +29,7 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
   const pages = [
     { href: "/", label: t.map },
     { href: "/cities", label: t.cities },
-    { href: "/about", label: t.about },
+    { href: "/neighborhoods", label: t.neighborhoods },
   ];
 
   async function logOut() {
@@ -69,6 +70,7 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
             </ButtonLink>
           </>
         )}
+        <Bell />
         <Menu label={t.menu} button={me ? <Avatar name={me.display_name} /> : <Bars3Icon className="size-6" />} >
           <div className="grid border-b border-line pb-1.5 mb-1.5 md:hidden">
             {pages.map(({ href, label }) => (
@@ -110,13 +112,11 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
             </div>
           )}
           <div className={`grid ${me ? "mt-1.5 border-t border-line pt-1.5" : "max-md:mt-1.5 max-md:border-t max-md:border-line max-md:pt-1.5"}`}>
-            {infoLinks
-              .filter(({ key }) => key !== "about")
-              .map(({ href, key }) => (
-                <Link key={href} href={href} className={menuItem}>
-                  {t[key]}
-                </Link>
-              ))}
+            {infoLinks.map(({ href, key }) => (
+              <Link key={href} href={href} className={menuItem}>
+                {t[key]}
+              </Link>
+            ))}
           </div>
         </Menu>
       </div>

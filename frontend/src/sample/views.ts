@@ -1,5 +1,5 @@
-import type { AdminUser, Ban, Content, MapArea, Me, NeighborhoodDetail, Permission, PermissionKey, PublicUser, SafetyLine, Score } from "@/lib/types";
-import type { Store, StoredArea, StoredContent, StoredUser } from "./store";
+import type { AdminUser, Ban, Content, MapArea, Me, NeighborhoodDetail, Notification, Permission, PermissionKey, PublicUser, SafetyLine, Score } from "@/lib/types";
+import type { Store, StoredArea, StoredContent, StoredNotification, StoredUser } from "./store";
 
 export const everyPermission: PermissionKey[] = [
   "neighborhoods.manage", "content.moderate", "reports.review", "stats.view", "cities.manage",
@@ -57,6 +57,7 @@ export function me(store: Store, u: StoredUser): Me {
     trust_score: trust(store, u),
     ban: activeBan(u),
     cities: u.cities,
+    unread_count: store.notifications.filter((n) => n.user_id === u.id && !n.read).length,
     karma_to_apply: store.settings.min_karma_to_apply!,
     application: store.applications.findLast((a) => a.user_id === u.id)?.status ?? null,
   };
@@ -128,3 +129,8 @@ export const detail = (store: Store, a: StoredArea, viewer?: StoredUser): Neighb
   safety: safety(store, a.slug),
   my_rating: (viewer && a.ratings.get(viewer.id)) || null,
 });
+
+export function notification(store: Store, { id, kind, read, created_at, content_id, neighborhood_slug, text, actor_id }: StoredNotification): Notification {
+  const actor = store.users.find((u) => u.id === actor_id);
+  return { id, kind, read, created_at, content_id, neighborhood_slug, text, actor: actor ? { id: actor.id, display_name: actor.display_name } : null };
+}

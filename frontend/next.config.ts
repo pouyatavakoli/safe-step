@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const apiUrl = process.env.API_URL || "http://127.0.0.1:8080";
 
 const config: NextConfig = {
+  // Sends the title with the page for everyone, not only for search engines. Streamed titles vanish for a moment on refresh.
+  htmlLimitedBots: /.*/,
   poweredByHeader: false,
   devIndicators: false,
   turbopack: { root: __dirname },
