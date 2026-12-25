@@ -109,9 +109,13 @@ test("the bottom bar never hides what the keyboard reaches", async ({ page }) =>
   const bar = page.getByRole("navigation", { name: "Main pages" });
   const links = page.getByRole("contentinfo").getByRole("link");
   for (const link of await links.all()) {
-    await link.focus();
-    const [box, edge] = [(await link.boundingBox())!, (await bar.boundingBox())!];
-    expect(box.y + box.height).toBeLessThanOrEqual(edge.y);
+    // The page can still grow while its letters load, so this may need another try.
+    await expect(async () => {
+      await link.blur();
+      await link.focus();
+      const [box, edge] = [(await link.boundingBox())!, (await bar.boundingBox())!];
+      expect(box.y + box.height).toBeLessThanOrEqual(edge.y);
+    }).toPass({ timeout: 5000 });
   }
 });
 
