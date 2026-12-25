@@ -10,6 +10,8 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Dialog } from "@/components/Dialog";
 import { SelectField } from "@/components/Field";
 import { FormError } from "@/components/FormError";
+import { EmptyState } from "@/components/EmptyState";
+import { SearchField } from "@/components/SearchField";
 import { Loading, LoadError } from "@/components/Status";
 import { useToast } from "@/components/Toast";
 import { useErrorText } from "@/components/useErrorText";
@@ -18,7 +20,9 @@ import { api, ApiError } from "@/lib/api";
 import { useFormat, useMessages } from "@/lib/i18n/client";
 import { useSession } from "@/lib/session";
 import type { AdminUser, Application, City, Permission, PermissionKey } from "@/lib/types";
+import { matches } from "@/lib/text";
 import { useApi } from "@/lib/useApi";
+import { useFilter } from "@/lib/useFilter";
 import { useSubmit } from "@/lib/useSubmit";
 import { AdminPage } from "./AdminShell";
 import { adminMessages } from "./messages";
@@ -37,19 +41,26 @@ export function Team() {
   const t = useMessages(teamMessages);
   const me = useSession();
   const { data: members, error, reload } = useApi<Member[]>("/admin/team");
+  const [query, setQuery] = useFilter("q", "");
+  const found = members?.filter((member) => matches(query, member.display_name));
   return (
     <AdminPage title={t.team} needs="admins.manage">
       <div className="grid max-w-4xl gap-8">
         {me?.role === "owner" && <Applications onAccepted={reload} />}
         <section>
           <h2 className="mb-3 text-lg">{t.admins}</h2>
+          <SearchField label={t.search} value={query} onChange={setQuery} className="mb-4 sm:max-w-80" />
           {error ? (
             <LoadError error={error} retry={reload} />
-          ) : !members ? (
+          ) : !found ? (
             <Loading />
+          ) : !found.length ? (
+            <div className="card">
+              <EmptyState title={t.noAdmin} />
+            </div>
           ) : (
             <ul className="grid gap-4">
-              {members.map((member) => (
+              {found.map((member) => (
                 <MemberCard key={member.id} member={member} onChanged={reload} />
               ))}
             </ul>

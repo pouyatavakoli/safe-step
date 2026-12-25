@@ -9,7 +9,7 @@ import { SafetyChoices } from "./SafetyChoices";
 import { ScoreSettings } from "./ScoreSettings";
 import { Team } from "./Team";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin", useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/admin", useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 afterEach(() => vi.unstubAllGlobals());
 
 const card = async (name: string) => within((await screen.findByRole("heading", { name })).closest("li")!);

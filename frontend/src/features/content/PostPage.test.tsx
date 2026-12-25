@@ -5,7 +5,7 @@ import { connectSampleApi } from "@/test/api";
 import { show } from "@/test/render";
 import { PostPage } from "./PostPage";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/posts/1", useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/posts/1", useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 afterEach(() => vi.unstubAllGlobals());
 
 const firstPost = (call: ReturnType<typeof connectSampleApi>["call"]) =>

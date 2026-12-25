@@ -7,7 +7,7 @@ import { AdminShell } from "./AdminShell";
 import { Cities } from "./Cities";
 import { Neighborhoods } from "./Neighborhoods";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin", useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/admin", useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 afterEach(() => vi.unstubAllGlobals());
 
 const row = async (name: string) => within((await screen.findByRole("rowheader", { name })).closest("tr")!);
@@ -26,7 +26,7 @@ describe("neighbourhoods", () => {
     expect(screen.getByText("1 of 3")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("District"), "1");
     for (const header of screen.getAllByRole("rowheader")) expect(header.closest("tr")).toHaveTextContent(/^\D+1Open/);
-    await user.selectOptions(screen.getByLabelText("District"), "0");
+    await user.selectOptions(screen.getByLabelText("District"), "");
     await user.type(screen.getByLabelText("Search by name"), "bazaar");
     expect(screen.getAllByRole("rowheader")).toHaveLength(1);
     await user.type(screen.getByLabelText("Search by name"), "zzz");

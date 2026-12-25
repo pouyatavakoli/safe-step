@@ -6,6 +6,7 @@ import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { inputClass } from "@/components/Field";
 import { Pager } from "@/components/Pager";
+import { SearchField } from "@/components/SearchField";
 import { Loading, LoadError } from "@/components/Status";
 import { Table } from "@/components/Table";
 import { useToast } from "@/components/Toast";
@@ -18,6 +19,7 @@ import { api } from "@/lib/api";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
 import type { MapArea, PlaceStatus } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
+import { useFilter } from "@/lib/useFilter";
 import { AdminPage } from "./AdminShell";
 import { placeAdminMessages } from "./placeMessages";
 import { useAdminCity } from "./useAdminCity";
@@ -141,9 +143,10 @@ function PlaceTable({ city, areas, setStatus }: { city: CityMap; areas: MapArea[
   const locale = useLocale();
   const placeName = usePlaceName();
   const nameOf = useCallback((slug: string) => placeName({ city_slug: city.slug, neighborhood_slug: slug }), [placeName, city]);
-  const [query, setQuery] = useState("");
-  const [status, setStatusFilter] = useState<PlaceStatus | "">("");
-  const [district, setDistrict] = useState(0);
+  const [query, setQuery] = useFilter("q", "");
+  const [status, setStatusFilter] = useFilter<PlaceStatus | "">("status", "");
+  const [districtText, setDistrict] = useFilter("district", "");
+  const district = Number(districtText);
   const [wantedPage, setPage] = useState(0);
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
 
@@ -179,14 +182,14 @@ function PlaceTable({ city, areas, setStatus }: { city: CityMap; areas: MapArea[
   return (
     <>
       <div className="mb-4 flex flex-wrap gap-2.5">
-        <input type="search" aria-label={t.search} placeholder={t.search} value={query} onChange={(e) => filter(setQuery)(e.target.value)} className={`${inputClass} sm:max-w-64`} />
+        <SearchField label={t.search} value={query} onChange={filter(setQuery)} className="w-full sm:max-w-80" />
         <select aria-label={t.statusLabel} value={status} onChange={(e) => filter(setStatusFilter)(e.target.value as PlaceStatus | "")} className={`${inputClass} !w-auto max-sm:flex-1`}>
           <option value="">{t.anyStatus}</option>
           <option value="open">{t.status.open}</option>
           <option value="locked">{t.status.locked}</option>
         </select>
-        {city.districts.length > 0 && <select aria-label={t.district} value={district} onChange={(e) => filter(setDistrict)(Number(e.target.value))} className={`${inputClass} !w-auto max-sm:flex-1`}>
-          <option value={0}>{t.anyDistrict}</option>
+        {city.districts.length > 0 && <select aria-label={t.district} value={districtText} onChange={(e) => filter(setDistrict)(e.target.value)} className={`${inputClass} !w-auto max-sm:flex-1`}>
+          <option value="">{t.anyDistrict}</option>
           {city.districts.map((number) => (
             <option key={number} value={number}>
               {t.district} {format.number(number)}

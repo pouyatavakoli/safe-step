@@ -3,7 +3,7 @@ import type { PostKind, SortKey } from "@/lib/types";
 
 type ContentMessages = {
   tab: string; kinds: Record<PostKind, string>; all: string; filter: string; sort: string; sorts: Record<SortKey, string>;
-  empty: string; emptyFilter: string; write: string; up: string; down: string; score: string;
+  empty: string; emptyFilter: string; search: string; noMatch: string; write: string; up: string; down: string; score: string;
   replies: (n: number, text: string) => string; reply: string; replyLabel: string; sendReply: string; edit: string; delete: string; report: string; edited: string;
   removed: string; deleted: string; you: string; formerMember: string; share: string; copied: string; gone: string; toMap: string; postIn: (place: string) => string; seePlace: (place: string) => string;
   writeTitle: (place: string) => string; kind: string; title: string; titleHint: string; body: string; bodyOptional: string; url: string; urlHint: string;
@@ -24,6 +24,8 @@ export const contentMessages = defineMessages<ContentMessages>(
     sorts: { hot: "Hot", new: "Newest", top: "Top" },
     empty: "Nothing here yet. The cat is waiting for your story.",
     emptyFilter: "Nothing of this kind yet.",
+    search: "Search in posts",
+    noMatch: "No post has these words. Try fewer or other words.",
     write: "Write",
     up: "Vote up",
     down: "Vote down",
@@ -101,6 +103,8 @@ export const contentMessages = defineMessages<ContentMessages>(
       sorts: { hot: "داغ", new: "تازه‌ترین", top: "برترین" },
       empty: "هنوز چیزی نیست. گربه منتظر داستان شماست.",
       emptyFilter: "هنوز چیزی از این نوع نیست.",
+      search: "جست‌وجو در نوشته‌ها",
+      noMatch: "نوشته‌ای با این کلمه‌ها نیست. کلمه‌های کمتر یا دیگری را امتحان کنید.",
       write: "بنویسید",
       up: "رأی مثبت",
       down: "رأی منفی",

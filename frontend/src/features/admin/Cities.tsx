@@ -7,6 +7,8 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Dialog } from "@/components/Dialog";
 import { TextField } from "@/components/Field";
 import { FormError } from "@/components/FormError";
+import { EmptyState } from "@/components/EmptyState";
+import { Marked, SearchField } from "@/components/SearchField";
 import { Loading, LoadError } from "@/components/Status";
 import { Table } from "@/components/Table";
 import { useToast } from "@/components/Toast";
@@ -15,7 +17,9 @@ import { useCityName } from "@/features/cities/useCityName";
 import { api, ApiError } from "@/lib/api";
 import { useFormat, useMessages } from "@/lib/i18n/client";
 import type { City } from "@/lib/types";
+import { matches } from "@/lib/text";
 import { useApi } from "@/lib/useApi";
+import { useFilter } from "@/lib/useFilter";
 import { useSubmit } from "@/lib/useSubmit";
 import { AdminPage } from "./AdminShell";
 import { placeAdminMessages } from "./placeMessages";
@@ -28,6 +32,8 @@ export function Cities() {
   const toast = useToast();
   const errorText = useErrorText();
   const { data: cities, error, reload } = useApi<City[]>("/cities");
+  const [query, setQuery] = useFilter("q", "");
+  const found = cities?.filter((city) => matches(query, city.name, city.slug, nameOf(city)));
   const [adding, setAdding] = useState(false);
   const [locking, setLocking] = useState<City | null>(null);
 
@@ -52,10 +58,15 @@ export function Cities() {
         </Button>
       }
     >
+      <SearchField label={t.search} value={query} onChange={setQuery} className="mb-4 sm:max-w-80" />
       {error ? (
         <LoadError error={error} retry={reload} />
-      ) : !cities ? (
+      ) : !found ? (
         <Loading />
+      ) : !found.length ? (
+        <div className="card">
+          <EmptyState title={t.noCity} />
+        </div>
       ) : (
         <Table
           label={t.cities}
@@ -70,9 +81,11 @@ export function Cities() {
             </>
           }
         >
-          {cities.map((city) => (
+          {found.map((city) => (
             <tr key={city.id}>
-              <th scope="row">{nameOf(city)}</th>
+              <th scope="row">
+                <Marked text={nameOf(city)} query={query} />
+              </th>
               <td>
                 <StatusBadge status={city.status} />
               </td>

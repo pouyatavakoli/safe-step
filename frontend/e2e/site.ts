@@ -47,7 +47,7 @@ export const test = base.extend<Site>({
 
 /** Opens a neighbourhood by searching for it, the way a visitor does. */
 export async function findPlace(page: Page, name: string) {
-  await page.getByRole("combobox", { name: "Search a neighbourhood" }).fill(name);
+  await page.getByRole("combobox", { name: "Search places and cats" }).fill(name);
   await page.getByRole("option", { name: new RegExp(`^${name}`) }).first().click();
   const panel = page.getByRole("region", { name, exact: true });
   await expect(panel).toBeVisible();

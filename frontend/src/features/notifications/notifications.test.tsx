@@ -8,7 +8,7 @@ import { Bell } from "./Bell";
 import { Notifications } from "./Notifications";
 
 const refresh = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ usePathname: () => "/notifications", useRouter: () => ({ push: vi.fn(), refresh }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/notifications", useRouter: () => ({ push: vi.fn(), refresh }), useSearchParams: () => new URLSearchParams() }));
 beforeEach(() => refresh.mockReset());
 afterEach(() => vi.unstubAllGlobals());
 

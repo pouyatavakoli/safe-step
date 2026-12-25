@@ -6,6 +6,7 @@ type Texts = {
   addTime: string; addTimeTo: (name: string) => string; addLead: (date: string) => string; change: string; changeOf: (name: string) => string; again: string; againOf: (name: string) => string; hidden: string; hiddenWhy: (reason: string) => string; saved: string; show: string; showOf: (name: string) => string;
   longer: (name: string) => string; longerText: (date: string) => string;
   friends: string; friendsLead: string; friendsLink: string; nowHere: string; people: string; peopleLead: string; nobody: string;
+  search: string; breed: string; everyBreed: string; everyCity: string; found: (n: number, shown: string) => string; noMatch: string; showAll: string; findOne: string; find: string;
   admin: string; thisMonth: string; total: string; fromGifts: string; catsNow: string; cat: string; place: string; person: string; paid: string; lastDay: string; status: string; actions: string; asksUnnamed: string;
   shown: string; gone: string; rename: string; renameOf: (name: string) => string; newName: string; hide: string; hideOf: (name: string) => string; hideLead: string; reason: string; reasonError: string; unhide: string; unhideOf: (name: string) => string; unhideLead: string; done: string; noneYet: string; count: (n: string) => string;
   prices: string; pricesLead: string; priceError: (min: string) => string; pricesSaved: string;
@@ -47,6 +48,15 @@ export const careMessages = defineMessages<Texts>(
     people: "Thank you",
     peopleLead: "People who gave, and let us show their name.",
     nobody: "No cat is on the map right now. Yours could be the first.",
+    search: "Search by cat, person or place",
+    breed: "Kind of cat",
+    everyBreed: "All kinds",
+    everyCity: "All cities",
+    found: (n, shown) => (n === 1 ? "1 cat" : `${shown} cats`),
+    noMatch: "No cat matches. Try another name, or clear the filters.",
+    showAll: "Show all cats",
+    findOne: "Find a cat that lives on the map",
+    find: "Search",
     admin: "Cats and donations",
     thisMonth: "Toman this month",
     total: "Toman in total",
@@ -117,6 +127,15 @@ export const careMessages = defineMessages<Texts>(
       people: "سپاسگزاریم",
       peopleLead: "کسانی که کمک کرده‌اند و اجازه داده‌اند نامشان دیده شود.",
       nobody: "اکنون گربه‌ای روی نقشه نیست. گربهٔ شما می‌تواند اولی باشد.",
+      search: "جست‌وجوی گربه، شخص یا محله",
+      breed: "نوع گربه",
+      everyBreed: "همهٔ نوع‌ها",
+      everyCity: "همهٔ شهرها",
+      found: (n, shown) => `${shown} گربه`,
+      noMatch: "گربه‌ای پیدا نشد. نام دیگری را امتحان کنید یا فیلترها را پاک کنید.",
+      showAll: "نمایش همهٔ گربه‌ها",
+      findOne: "یافتن گربه‌ای که روی نقشه زندگی می‌کند",
+      find: "جست‌وجو",
       admin: "گربه‌ها و کمک‌ها",
       thisMonth: "تومان در این ماه",
       total: "تومان در مجموع",

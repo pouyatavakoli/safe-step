@@ -11,6 +11,7 @@ import { FormError } from "@/components/FormError";
 import { shared } from "@/components/messages";
 import { Pager } from "@/components/Pager";
 import { StatList } from "@/components/Stats";
+import { SearchField } from "@/components/SearchField";
 import { Loading, LoadError } from "@/components/Status";
 import { Table } from "@/components/Table";
 import { useToast } from "@/components/Toast";
@@ -27,6 +28,8 @@ import { wholeNumber } from "@/lib/i18n/digits";
 import { useSession } from "@/lib/session";
 import type { AdminCat, CatShop, Income, Page } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
+import { useDelayed } from "@/lib/useDelayed";
+import { useFilter } from "@/lib/useFilter";
 import { useSubmit } from "@/lib/useSubmit";
 import { AdminPage } from "./AdminShell";
 
@@ -74,26 +77,47 @@ function AllCats() {
   const format = useFormat();
   const nameOf = useFullPlaceName();
   const toast = useToast();
+  const [query, setQuery] = useFilter("q", "");
+  const search = useDelayed(query.trim());
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState<{ cat: AdminCat; what: "rename" | "hide" | "unhide" } | null>(null);
-  const { data, error, reload } = useApi<Page<AdminCat>>(`/admin/cats?limit=${pageSize}&offset=${page * pageSize}`);
+  const { data, error, reload } = useApi<Page<AdminCat>>(`/admin/cats?query=${encodeURIComponent(search)}&limit=${pageSize}&offset=${page * pageSize}`);
   const close = () => setOpen(null);
   async function change(cat: AdminCat, changes: Record<string, unknown>) {
     await api.patch(`/admin/cats/${cat.id}`, changes);
     toast(t.done);
     reload();
   }
-  if (error) return <LoadError error={error} retry={reload} />;
-  if (!data) return <Loading />;
-  if (!data.items.length) {
+  const field = (
+    <SearchField
+      label={t.search}
+      value={query}
+      onChange={(text) => {
+        setQuery(text);
+        setPage(0);
+      }}
+      className="mb-4 sm:max-w-80"
+    />
+  );
+  if (error || !data || !data.items.length) {
     return (
-      <div className="card">
-        <EmptyState title={t.noneYet} />
-      </div>
+      <section>
+        {field}
+        {error ? (
+          <LoadError error={error} retry={reload} />
+        ) : !data ? (
+          <Loading />
+        ) : (
+          <div className="card">
+            <EmptyState title={search ? t.noMatch : t.noneYet} />
+          </div>
+        )}
+      </section>
     );
   }
   return (
     <section>
+      {field}
       <Table
         label={t.cat}
         head={

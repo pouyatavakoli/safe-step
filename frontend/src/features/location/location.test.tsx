@@ -8,7 +8,7 @@ import { hereStore, whereIs } from "./locate";
 import { LocateButton } from "./LocateButton";
 
 const push = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/tehran" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/tehran", useSearchParams: () => new URLSearchParams() }));
 
 /* Known points in the real world. */
 const grandBazaar = [51.4209, 35.6735] as const;

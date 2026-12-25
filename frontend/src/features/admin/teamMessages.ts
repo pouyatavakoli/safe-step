@@ -5,7 +5,7 @@ type TeamMessages = {
   applications: string; noApplications: string; karmaThen: (n: string) => string; applied: (date: string) => string;
   accept: string; reject: string; acceptOf: (name: string) => string; rejectOf: (name: string) => string;
   rejectTitle: (name: string) => string; rejectLead: string; accepted: (name: string) => string; rejected: string;
-  admins: string; ownerNote: string; selfNote: string; none: string; banned: string;
+  search: string; noAdmin: string; admins: string; ownerNote: string; selfNote: string; none: string; banned: string;
   give: string; giveTo: (name: string) => string; takeBack: (what: string, name: string) => string;
   permission: string; where: string; everywhere: string; everywhereOnly: string; given: string; taken: string; alreadyGiven: string; nothingToGive: string;
   safetyLead: string; required: string; requiredOf: (name: string) => string; inUse: string; inUseOf: (name: string) => string; keepOne: string;
@@ -30,6 +30,8 @@ export const teamMessages = defineMessages<TeamMessages>(
     rejectLead: "They can apply again later.",
     accepted: (name) => `${name} is now an admin. Give them permissions so they can start.`,
     rejected: "The application is rejected.",
+    search: "Search by name",
+    noAdmin: "No admin has this name.",
     admins: "Admins",
     ownerNote: "The owner has every permission. Nobody can change this.",
     selfNote: "You cannot change your own permissions.",
@@ -92,6 +94,8 @@ export const teamMessages = defineMessages<TeamMessages>(
       rejectLead: "بعداً می‌تواند دوباره درخواست بدهد.",
       accepted: (name) => `${name} اکنون مدیر است. برای شروع به او مجوز بدهید.`,
       rejected: "درخواست رد شد.",
+      search: "جست‌وجو با نام",
+      noAdmin: "مدیری با این نام پیدا نشد.",
       admins: "مدیران",
       ownerNote: "مالک همهٔ مجوزها را دارد. کسی نمی‌تواند این را تغییر دهد.",
       selfNote: "نمی‌توانید مجوزهای خودتان را تغییر دهید.",

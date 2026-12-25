@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { adminWith, person, show } from "@/test/render";
 import { SiteHeader } from "./SiteHeader";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 
 const openMenu = (user: ReturnType<typeof show>["user"]) => user.click(screen.getByRole("button", { name: "Menu" }));
 

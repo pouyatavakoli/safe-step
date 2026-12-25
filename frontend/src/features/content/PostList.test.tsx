@@ -6,7 +6,7 @@ import { PostList } from "./PostList";
 import { isPhotoUrl } from "./rules";
 
 const push = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push, refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push, refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 beforeEach(() => push.mockReset());
 afterEach(() => vi.unstubAllGlobals());
 

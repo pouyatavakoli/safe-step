@@ -4,7 +4,7 @@ import { person, show } from "@/test/render";
 import { TabBar } from "./TabBar";
 
 const path = vi.hoisted(() => ({ now: "/" }));
-vi.mock("next/navigation", () => ({ usePathname: () => path.now }));
+vi.mock("next/navigation", () => ({ usePathname: () => path.now, useSearchParams: () => new URLSearchParams() }));
 
 describe("bottom bar", () => {
   it("marks the page that is open", () => {

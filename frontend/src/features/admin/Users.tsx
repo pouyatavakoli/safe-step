@@ -8,9 +8,10 @@ import { Button } from "@/components/Button";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Dialog } from "@/components/Dialog";
 import { EmptyState } from "@/components/EmptyState";
-import { inputClass, TextArea } from "@/components/Field";
+import { TextArea } from "@/components/Field";
 import { FormError } from "@/components/FormError";
 import { Pager } from "@/components/Pager";
+import { SearchField } from "@/components/SearchField";
 import { Loading, LoadError } from "@/components/Status";
 import { Table } from "@/components/Table";
 import { useToast } from "@/components/Toast";
@@ -22,6 +23,7 @@ import { useSession } from "@/lib/session";
 import type { AdminUser, Me, Page } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { useDelayed } from "@/lib/useDelayed";
+import { useFilter } from "@/lib/useFilter";
 import { useSubmit } from "@/lib/useSubmit";
 import { AdminPage } from "./AdminShell";
 import { adminMessages } from "./messages";
@@ -39,7 +41,7 @@ export function Users() {
   const format = useFormat();
   const me = useSession();
   const toast = useToast();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useFilter("q", "");
   const [page, setPage] = useState(0);
   const [chosen, setChosen] = useState<AdminUser | null>(null);
   const search = useDelayed(query.trim());
@@ -48,16 +50,14 @@ export function Users() {
 
   return (
     <AdminPage title={t.users} needs="users.view">
-      <input
-        type="search"
-        aria-label={t.search}
-        placeholder={t.search}
+      <SearchField
+        label={t.search}
         value={query}
-        onChange={(event) => {
-          setQuery(event.target.value);
+        onChange={(text) => {
+          setQuery(text);
           setPage(0);
         }}
-        className={`${inputClass} mb-4 sm:max-w-64`}
+        className="mb-4 sm:max-w-80"
       />
       {error ? (
         <LoadError error={error} retry={reload} />
