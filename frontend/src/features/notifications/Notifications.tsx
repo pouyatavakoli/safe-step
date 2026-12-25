@@ -1,5 +1,6 @@
 "use client";
 
+import { BackButton } from "@/components/BackButton";
 import { ChatBubbleLeftRightIcon, CheckBadgeIcon, ClockIcon, EyeSlashIcon, EnvelopeOpenIcon, TrashIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -37,6 +38,7 @@ export function Notifications() {
 
   return (
     <main id="main" className="page max-w-[760px]">
+      <BackButton to="/account" />
       <h1 className="text-3xl">{t.title}</h1>
       {error ? (
         <LoadError error={error} retry={reload} />

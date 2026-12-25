@@ -1,5 +1,6 @@
 "use client";
 
+import { BackButton } from "@/components/BackButton";
 import { useState } from "react";
 import { Button, ButtonLink } from "@/components/Button";
 import { Choice } from "@/components/Choice";
@@ -25,6 +26,7 @@ export function Give() {
   const { data: shop, error, reload } = useApi<CatShop>("/cats/shop");
   return (
     <main id="main" className="page max-w-[640px]">
+      <BackButton to="/cats" />
       <CatPicture breed="scribe" activity="groom" className="h-32" />
       <h1 className="text-3xl">{t.give}</h1>
       <p className="mt-2 text-lg text-muted">{t.giveLead}</p>

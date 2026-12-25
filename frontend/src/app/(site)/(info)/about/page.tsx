@@ -1,3 +1,4 @@
+import { BackButton } from "@/components/BackButton";
 import type { Metadata } from "next";
 import { aboutMessages } from "@/features/info/aboutMessages";
 import { getLocale } from "@/lib/i18n/server";
@@ -12,6 +13,7 @@ export default async function AboutPage() {
   return (
     <main id="main" className="page grid max-w-[760px] gap-8">
       <div>
+        <BackButton to="/" />
         <h1 className="text-3xl">{t.title}</h1>
         <p className="mt-2 text-lg text-muted">{t.lead}</p>
       </div>

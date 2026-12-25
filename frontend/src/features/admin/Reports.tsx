@@ -6,6 +6,7 @@ import { Button } from "@/components/Button";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { FormError } from "@/components/FormError";
+import { around, Steps } from "@/components/Steps";
 import { Loading, LoadError } from "@/components/Status";
 import { useToast } from "@/components/Toast";
 import { useErrorText } from "@/components/useErrorText";
@@ -29,6 +30,8 @@ export function Reports() {
   const { data: reports, error, reload } = useApi<Report[]>("/admin/reports");
   const [chosen, setChosen] = useState<number | null>(null);
   const report = reports?.find((item) => item.id === chosen) ?? reports?.[0];
+  const sides = reports && report && around(reports, reports.indexOf(report));
+  const step = (to: Report) => ({ name: titleOf(to.content), go: () => setChosen(to.id) });
 
   return (
     <AdminPage title={t.reports} needs="reports.review">
@@ -60,7 +63,10 @@ export function Reports() {
               </li>
             ))}
           </ul>
-          <ReportDetails key={report.id} report={report} onDone={reload} />
+          <div className="card">
+            {sides && <Steps previous={step(sides[0])} next={step(sides[1])} className="float-end -m-2" />}
+            <ReportDetails key={report.id} report={report} onDone={reload} />
+          </div>
         </div>
       )}
     </AdminPage>
@@ -105,7 +111,7 @@ function ReportDetails({ report, onDone }: { report: Report; onDone: () => void 
   ];
 
   return (
-    <section aria-label={c.reasons[report.reason] ?? report.reason} className="card grid gap-5 [overflow-wrap:anywhere]">
+    <section aria-label={c.reasons[report.reason] ?? report.reason} className="grid gap-5 [overflow-wrap:anywhere]">
       <h2 className="text-xl">{c.reasons[report.reason] ?? report.reason}</h2>
       <blockquote className="rounded-lg border-s-4 border-teal bg-wash px-4 py-3">
         <h3 dir="auto">{titleOf(content)}</h3>

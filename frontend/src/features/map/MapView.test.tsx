@@ -62,6 +62,19 @@ describe("map", () => {
     expect(screen.getByRole("region", { name: "Tajrish" })).toBeInTheDocument();
   });
 
+  it("steps through the open places by name, without filling the history", async () => {
+    connectSampleApi();
+    address.query = "place=tajrish";
+    const replaceState = vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
+    const { user } = show(<MapView city="tehran" />);
+    const next = await screen.findByRole("button", { name: /^Next: / });
+    const name = next.getAttribute("title")!;
+    expect(name > "Tajrish").toBe(true);
+    await user.click(next);
+    expect(replaceState).toHaveBeenCalledWith(null, "", `/tehran?place=${name.toLowerCase().replace(/ /g, "-")}`);
+    expect(pushState).not.toHaveBeenCalled();
+  });
+
   it("explains a locked place from the address", async () => {
     connectSampleApi();
     address.query = "place=punak";

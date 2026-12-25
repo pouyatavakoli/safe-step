@@ -5,6 +5,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { shared } from "@/components/messages";
 import { ToastProvider } from "@/components/Toast";
+import { Trail } from "@/components/Trail";
 import { getMe } from "@/lib/auth";
 import { locales } from "@/lib/i18n";
 import { LocaleProvider } from "@/lib/i18n/client";
@@ -25,6 +26,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <LocaleProvider locale={locale}>
           <SessionProvider me={me}>
             <ToastProvider>
+              <Trail />
               <a href="#main" className="sr-only z-50 rounded-lg bg-ink px-4 py-2 text-white focus:not-sr-only focus:fixed focus:start-3 focus:top-3">
                 {shared[locale].skip}
               </a>

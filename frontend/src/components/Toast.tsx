@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { CloseButton } from "./CloseButton";
 
 type Message = { text: ReactNode; action?: { label: string; run: () => void } };
 const ToastContext = createContext<(message: Message | string) => void>(() => {});
@@ -20,12 +21,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div role="status" className="pointer-events-none fixed inset-x-4 bottom-[calc(var(--bar)+24px)] z-50 flex justify-center">
         {message && (
-          <div className="pointer-events-auto flex items-center gap-4 rounded-lg bg-ink px-4 py-3 text-white shadow-lg">
-            <span>{message.text}</span>
+          <div className="pointer-events-auto flex items-center gap-2 rounded-lg bg-ink py-1 pe-1 ps-4 text-white shadow-lg">
+            <span className="py-2">{message.text}</span>
             {message.action && (
               <button
                 type="button"
-                className="font-bold text-sun underline"
+                className="min-h-11 px-2 font-bold text-sun underline"
                 onClick={() => {
                   message.action?.run();
                   setMessage(null);
@@ -34,6 +35,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 {message.action.label}
               </button>
             )}
+            <CloseButton onClick={() => setMessage(null)} className="hover:bg-white/15" />
           </div>
         )}
       </div>
