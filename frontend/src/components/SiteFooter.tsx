@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cityOnMap } from "@/features/cities/cities";
-import { useMessages } from "@/lib/i18n/client";
+import { useLocale, useMessages } from "@/lib/i18n/client";
+import { Credit } from "@/features/info/Credit";
 import { shared } from "./messages";
 
 /** The information pages, for the footer and the menu. */
@@ -18,6 +19,7 @@ export const infoLinks = [
 /** Links under every page. The map fills the screen, so there the menu holds them. */
 export function SiteFooter() {
   const t = useMessages(shared);
+  const locale = useLocale();
   if (cityOnMap(usePathname())) return null;
   return (
     <footer className="mt-auto border-t border-line bg-paper px-6 py-6">
@@ -28,6 +30,7 @@ export function SiteFooter() {
           </Link>
         ))}
       </nav>
+      <Credit locale={locale} className="mx-auto mt-2 max-w-[1072px] text-[15px] text-muted" />
     </footer>
   );
 }

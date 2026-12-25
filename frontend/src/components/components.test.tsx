@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/api";
 import { show } from "@/test/render";
 import { Dialog } from "./Dialog";
 import { TextField } from "./Field";
-import { LoadError } from "./Status";
+import { Loading, LoadError } from "./Status";
 import { Tabs } from "./Tabs";
 import { useToast } from "./Toast";
 
@@ -47,6 +47,12 @@ it("shows a message whose action runs once", async () => {
   await user.click(screen.getByRole("button", { name: "Undo" }));
   expect(undo).toHaveBeenCalledOnce();
   expect(screen.queryByText("Locked")).not.toBeInTheDocument();
+});
+
+it("says one short thing while a niloofar opens", () => {
+  show(<Loading />);
+  expect(screen.getByText("Loading…").closest("[role=status]")).toHaveTextContent(/^Loading…$/);
+  expect(document.querySelectorAll(".niloofar .petal").length).toBeGreaterThan(8);
 });
 
 describe("load error", () => {

@@ -8,7 +8,7 @@ type AccountMessages = {
   pending: string; rejected: string; messageError: string; change: string;
   profileEmpty: string; noUser: string;
   settingsTitle: string; publicPart: string; name: string; nameHint: string; nameError: string; bio: string; bioHint: string; bioError: string;
-  cities: string; citiesLead: string; relationship: Record<Relationship, string>; none: string;
+  tellCities: string; cities: string; citiesLead: string; relationship: Record<Relationship, string>; cityKept: (city: string, how: string) => string; cityForgotten: (city: string) => string;
 };
 
 export const accountMessages = defineMessages<AccountMessages>(
@@ -48,10 +48,12 @@ export const accountMessages = defineMessages<AccountMessages>(
     bio: "About you",
     bioHint: "Up to 500 characters. Everyone can see this.",
     bioError: "This is longer than 500 characters.",
+    tellCities: "Which cities do you know?",
     cities: "Your cities",
-    citiesLead: "This helps us understand how you know a city.",
-    relationship: { resident: "I live here", frequent_visitor: "I visit often", tourist: "I am a tourist" },
-    none: "Not chosen",
+    citiesLead: "How do you know them? The map opens in the city where you live. Nobody else sees your answer, and pressing it again takes it back.",
+    relationship: { resident: "I live here", frequent_visitor: "I visit often", tourist: "I visited once" },
+    cityKept: (city, how) => `${city}: ${how}. Saved.`,
+    cityForgotten: (city) => `Your answer about ${city} is gone.`,
   },
   {
     fa: {
@@ -90,10 +92,12 @@ export const accountMessages = defineMessages<AccountMessages>(
       bio: "دربارهٔ شما",
       bioHint: "تا ۵۰۰ نویسه. همه این متن را می‌بینند.",
       bioError: "این متن بیشتر از ۵۰۰ نویسه است.",
+      tellCities: "کدام شهرها را می‌شناسید؟",
       cities: "شهرهای شما",
-      citiesLead: "این به ما کمک می‌کند بدانیم شهر را چطور می‌شناسید.",
-      relationship: { resident: "اینجا زندگی می‌کنم", frequent_visitor: "زیاد سر می‌زنم", tourist: "گردشگرم" },
-      none: "انتخاب نشده",
+      citiesLead: "آن‌ها را چطور می‌شناسید؟ نقشه در شهری باز می‌شود که در آن زندگی می‌کنید. کس دیگری پاسخ شما را نمی‌بیند و با زدن دوباره، پاک می‌شود.",
+      relationship: { resident: "اینجا زندگی می‌کنم", frequent_visitor: "زیاد سر می‌زنم", tourist: "یک بار رفته‌ام" },
+      cityKept: (city, how) => `${city}: ${how}. ذخیره شد.`,
+      cityForgotten: (city) => `پاسخ شما دربارهٔ ${city} پاک شد.`,
     },
   },
 );

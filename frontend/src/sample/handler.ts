@@ -213,6 +213,11 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     user.cities = [...user.cities.filter((x) => x.city_id !== city.id), { city_id: city.id, relationship }];
     return done;
   }],
+  ["DELETE", "/me/cities/:id", (c) => {
+    const user = signedIn(c);
+    user.cities = user.cities.filter((x) => x.city_id !== Number(c.params[0]));
+    return done;
+  }],
   ["PUT", "/me/email", (c) => {
     const user = owns(c, c.body.password);
     const address = email(c.body.email);

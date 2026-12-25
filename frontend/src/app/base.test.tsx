@@ -46,6 +46,13 @@ describe("base pages", () => {
     expect(screen.getByRole("heading", { name: "Community rules" })).toBeInTheDocument();
   });
 
+  it("credits the team, with links to the code and its people", async () => {
+    show(await AboutPage());
+    expect(screen.getByRole("img", { name: "love" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "the SafeStep team" })).toHaveAttribute("href", expect.stringMatching(/\/graphs\/contributors$/));
+    expect(screen.getByRole("link", { name: "See the code" })).toHaveAttribute("href", expect.stringMatching(/^https:\/\/github\.com\//));
+  });
+
   it("leads back from a missing page", async () => {
     show(await NotFound());
     expect(screen.getByRole("link", { name: "Go to the map" })).toHaveAttribute("href", "/");

@@ -5,6 +5,7 @@ import { useCity } from "@/features/cities/useCity";
 import { Piece, PieceDefinitions } from "@/features/map/drawings";
 import { liftAt, project, raisedTile } from "@/features/map/geometry";
 import { scatter, streets } from "@/features/map/scenery";
+import { Loading } from "@/components/Status";
 import type { CatActivity, CatBreed, PlaceRef } from "@/lib/types";
 import { CatArt } from "./CatArt";
 
@@ -13,7 +14,7 @@ type Props = { place: PlaceRef; breed: CatBreed; activity: CatActivity; label: s
 /** One neighbourhood, close up, with a cat in it. */
 export function CatScene(props: Props) {
   return (
-    <Suspense fallback={<div className="aspect-[96/66] w-full rounded-xl bg-wash" />}>
+    <Suspense fallback={<div className="aspect-[96/66] w-full rounded-xl bg-wash"><Loading fill /></div>}>
       <Scene {...props} />
     </Suspense>
   );
