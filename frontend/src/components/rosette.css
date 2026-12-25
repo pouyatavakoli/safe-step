@@ -1,0 +1,19 @@
+/* Turns while something loads. Fast answers never show it. */
+.rosette {
+  color: var(--color-teal);
+  animation:
+    rosette-appear 0.25s 0.2s ease-out backwards,
+    rosette-turn 1.8s linear infinite;
+}
+
+@keyframes rosette-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rosette-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}

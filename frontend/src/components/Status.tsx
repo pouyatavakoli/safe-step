@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/api";
 import { useMessages } from "@/lib/i18n/client";
 import { Button } from "./Button";
 import { FormError } from "./FormError";
-import { Niloofar } from "./Niloofar";
+import { Rosette } from "./Rosette";
 import { shared } from "./messages";
 import { useErrorText } from "./useErrorText";
 
@@ -15,7 +15,7 @@ export function Loading({ fill = false }: { fill?: boolean }) {
   const t = useMessages(shared);
   return (
     <div role="status" className={`grid place-items-center ${fill ? "h-full" : "py-8"}`}>
-      <Niloofar />
+      <Rosette />
       <span className="sr-only">{t.loading}</span>
     </div>
   );

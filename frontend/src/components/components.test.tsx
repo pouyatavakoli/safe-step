@@ -49,10 +49,10 @@ it("shows a message whose action runs once", async () => {
   expect(screen.queryByText("Locked")).not.toBeInTheDocument();
 });
 
-it("says one short thing while a niloofar opens", () => {
+it("says one short thing while the rosette turns", () => {
   show(<Loading />);
   expect(screen.getByText("Loading…").closest("[role=status]")).toHaveTextContent(/^Loading…$/);
-  expect(document.querySelectorAll(".niloofar .petal").length).toBeGreaterThan(8);
+  expect(document.querySelectorAll(".rosette path")).toHaveLength(12);
 });
 
 describe("load error", () => {
