@@ -112,8 +112,8 @@ jobs:
             echo "### Backend coverage"
             echo '```'
             go tool cover -func=coverage.out | tail -1
-            echo "Functions that no test runs:"
-            go tool cover -func=coverage.out | awk '$NF == "0.0%"'
+            echo "Functions with less than 60% covered:"
+            go tool cover -func=coverage.out | awk '$1 != "total:" && $NF + 0 < 60'
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -190,7 +190,8 @@ jobs:
           - { name: every control 1, slug: controls-1, files: '/press\.spec', shard: 1/2 }
           - { name: every control 2, slug: controls-2, files: '/press\.spec', shard: 2/2 }
           - { name: every page, slug: pages, files: '/pages\.spec', shard: 1/1 }
-          - { name: other files, slug: others, files: '^(?!.*/(press|pages)\.spec)', shard: 1/1 }
+          - { name: other files 1, slug: others-1, files: '^(?!.*/(press|pages)\.spec)', shard: 1/2 }
+          - { name: other files 2, slug: others-2, files: '^(?!.*/(press|pages)\.spec)', shard: 2/2 }
     defaults:
       run:
         working-directory: frontend
@@ -286,7 +287,7 @@ jobs:
         run: |
           make api > api.log 2>&1 &
           (cd frontend && npm start > ../site.log 2>&1) &
-          node --test tests/full-stack/
+          node --test 'tests/full-stack/*.test.mjs'
 
       - name: Show the logs of a failed run
         if: failure()

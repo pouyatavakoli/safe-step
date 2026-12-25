@@ -11,10 +11,17 @@ import (
 	"gorm.io/gorm"
 )
 
-// NewDB creates a fresh test database connection. It reads TEST_DATABASE_URL,
-// validates that the database name ends with _test, connects, drops and
-// recreates the public schema, runs migrations, and registers cleanup to close
-// the underlying sql.DB.
+// migratedSchema describes the schema right after this process migrated it.
+// Packages share one test database and run one after another, so the first call
+// in each process always migrates.
+var migratedSchema string
+
+// NewDB returns a connection to an empty, fully migrated test database. It reads
+// TEST_DATABASE_URL, validates that the database name ends with _test, and
+// registers cleanup to close the underlying sql.DB.
+//
+// Migrating is slow, so it happens only for the first test of a process and
+// after a test has changed the schema. Otherwise it only empties the tables.
 func NewDB(t *testing.T) *gorm.DB {
 	t.Helper()
 
@@ -37,29 +44,9 @@ func NewDB(t *testing.T) *gorm.DB {
 		t.Fatalf("db.DB: %v", err)
 	}
 
-	tx := db.Begin()
-	if tx.Error != nil {
+	if err := reset(db); err != nil {
 		sqlDB.Close()
-		t.Fatalf("begin: %v", tx.Error)
-	}
-	if err := tx.Exec("DROP SCHEMA public CASCADE").Error; err != nil {
-		tx.Rollback()
-		sqlDB.Close()
-		t.Fatalf("drop schema: %v", err)
-	}
-	if err := tx.Exec("CREATE SCHEMA public").Error; err != nil {
-		tx.Rollback()
-		sqlDB.Close()
-		t.Fatalf("create schema: %v", err)
-	}
-	if err := tx.Commit().Error; err != nil {
-		sqlDB.Close()
-		t.Fatalf("commit: %v", err)
-	}
-
-	if err := database.Migrate(db); err != nil {
-		sqlDB.Close()
-		t.Fatalf("migrate: %v", err)
+		t.Fatalf("reset test database: %v", err)
 	}
 
 	t.Cleanup(func() {
@@ -67,6 +54,73 @@ func NewDB(t *testing.T) *gorm.DB {
 	})
 
 	return db
+}
+
+func reset(db *gorm.DB) error {
+	if migratedSchema != "" {
+		current, err := describeSchema(db)
+		if err != nil {
+			return err
+		}
+		if current == migratedSchema {
+			return emptyTables(db)
+		}
+	}
+
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("DROP SCHEMA public CASCADE").Error; err != nil {
+			return err
+		}
+		return tx.Exec("CREATE SCHEMA public").Error
+	}); err != nil {
+		return fmt.Errorf("recreate schema: %w", err)
+	}
+	if err := database.Migrate(db); err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+
+	var err error
+	migratedSchema, err = describeSchema(db)
+	return err
+}
+
+// describeSchema returns a digest of every table, column, constraint, index and
+// trigger, so that a change to any of them is noticed.
+func describeSchema(db *gorm.DB) (string, error) {
+	var digest string
+	err := db.Raw(`
+		SELECT md5(coalesce(string_agg(line, E'\n' ORDER BY line), '')) FROM (
+			SELECT 'relation ' || relkind::text || ' ' || relname AS line
+			FROM pg_class WHERE relnamespace = 'public'::regnamespace
+			UNION ALL
+			SELECT 'column ' || c.relname || ' ' || a.attnum || ' ' || a.attname || ' ' ||
+				format_type(a.atttypid, a.atttypmod) || ' ' || a.attnotnull || ' ' ||
+				coalesce(pg_get_expr(d.adbin, d.adrelid), '')
+			FROM pg_attribute a
+			JOIN pg_class c ON c.oid = a.attrelid
+			LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+			WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND a.attnum > 0
+			UNION ALL
+			SELECT 'constraint ' || conrelid::regclass || ' ' || conname || ' ' || pg_get_constraintdef(oid)
+			FROM pg_constraint WHERE connamespace = 'public'::regnamespace
+			UNION ALL
+			SELECT 'index ' || indexdef FROM pg_indexes WHERE schemaname = 'public'
+			UNION ALL
+			SELECT 'trigger ' || pg_get_triggerdef(t.oid)
+			FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+			WHERE c.relnamespace = 'public'::regnamespace AND NOT t.tgisinternal
+		) lines`).Scan(&digest).Error
+	return digest, err
+}
+
+// emptyTables removes every row and starts all ids from 1 again.
+func emptyTables(db *gorm.DB) error {
+	var tables string
+	if err := db.Raw(`SELECT string_agg(format('%I.%I', schemaname, tablename), ', ')
+		FROM pg_tables WHERE schemaname = 'public'`).Scan(&tables).Error; err != nil {
+		return err
+	}
+	return db.Exec("TRUNCATE " + tables + " RESTART IDENTITY CASCADE").Error
 }
 
 // validateTestDBName validates that a PostgreSQL URL refers to a test database.
