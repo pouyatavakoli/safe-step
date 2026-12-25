@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { LoginNeeded } from "@/components/AskLogin";
 import { ButtonLink } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { SiteHeader } from "@/components/SiteHeader";
 import { AdminShell } from "@/features/admin/AdminShell";
 import { adminMessages } from "@/features/admin/messages";
 import { isAdmin } from "@/lib/access";
-import { requireUser } from "@/lib/auth";
+import { getMe } from "@/lib/auth";
 import { getLocale } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -15,7 +16,14 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  const me = await requireUser("/admin");
+  const me = await getMe();
+  if (!me)
+    return (
+      <>
+        <SiteHeader />
+        <LoginNeeded />
+      </>
+    );
   if (isAdmin(me)) return <AdminShell>{children}</AdminShell>;
 
   const t = adminMessages[await getLocale()];

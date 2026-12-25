@@ -7,6 +7,7 @@ import { Button } from "@/components/Button";
 import { PasswordField, TextField } from "@/components/Field";
 import { FormError } from "@/components/FormError";
 import { useErrorText } from "@/components/useErrorText";
+import { registerPath } from "@/lib/access";
 import { api, ApiError } from "@/lib/api";
 import { useMessages } from "@/lib/i18n/client";
 import { useSubmit } from "@/lib/useSubmit";
@@ -75,7 +76,7 @@ export function LoginForm({ next }: { next: string }) {
         </Link>
         <span>
           {t.newHere}{" "}
-          <Link href={next === "/" ? "/register" : `/register?next=${encodeURIComponent(next)}`} className="link">
+          <Link href={next === "/" ? "/register" : registerPath(next)} className="link">
             {t.register}
           </Link>
         </span>

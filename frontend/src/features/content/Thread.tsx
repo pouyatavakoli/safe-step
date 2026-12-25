@@ -9,6 +9,7 @@ import { useErrorText } from "@/components/useErrorText";
 import { useGate } from "@/components/useGate";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n/client";
+import { useSession } from "@/lib/session";
 import type { Content } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { useUnsent } from "@/lib/useUnsent";
@@ -54,6 +55,7 @@ export function Thread({ root, onCount }: { root: Content; onCount: (count: numb
 
 function ReplyForm({ parent, onSent }: { parent: Content; onSent: () => void }) {
   const t = useMessages(contentMessages);
+  const me = useSession();
   const gate = useGate();
   const errorText = useErrorText();
   const [body, setBody] = useState("");
@@ -67,6 +69,13 @@ function ReplyForm({ parent, onSent }: { parent: Content; onSent: () => void }) 
     setChecked(false);
     onSent();
   });
+  // Guests log in before they write, so that no text is lost on the way.
+  if (!me)
+    return (
+      <Button size="sm" variant="plain" className="mt-2 self-start justify-self-start" onClick={() => gate(() => {})}>
+        {t.writeReply}
+      </Button>
+    );
   return (
     <form
       noValidate

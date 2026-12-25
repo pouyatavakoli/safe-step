@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
 import { loginPath } from "@/lib/access";
 import { ApiError } from "@/lib/api";
 import { useMessages } from "@/lib/i18n/client";
@@ -21,14 +20,18 @@ export function Loading({ fill = false }: { fill?: boolean }) {
   );
 }
 
-/** Shown when a part of the page could not be read. Sends people whose session has ended to login. */
+/** Shown when a part of the page could not be read. People whose session has ended can log in again. */
 export function LoadError({ error, retry }: { error: unknown; retry: () => void }) {
   const t = useMessages(shared);
   const text = useErrorText();
-  const signedOut = error instanceof ApiError && error.code === "unauthenticated";
-  useEffect(() => {
-    if (signedOut) window.location.replace(loginPath(window.location.pathname + window.location.search));
-  }, [signedOut]);
+  if (error instanceof ApiError && error.code === "unauthenticated")
+    return (
+      <div className="flex flex-col items-start gap-3 py-4">
+        <FormError>{t.loggedOut}</FormError>
+        {/* A full load, because everything on this page still belongs to the old session. */}
+        <Button onClick={() => window.location.assign(loginPath(window.location.pathname + window.location.search))}>{t.login}</Button>
+      </div>
+    );
   return (
     <div className="flex flex-col items-start gap-3 py-4">
       <FormError>{text(error)}</FormError>

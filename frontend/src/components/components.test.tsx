@@ -56,6 +56,12 @@ it("says one short thing while the rosette turns", () => {
 });
 
 describe("load error", () => {
+  it("lets people whose session has ended log in again, without a jump", () => {
+    show(<LoadError error={new ApiError(401, "unauthenticated", "")} retry={vi.fn()} />);
+    expect(screen.getByText("You are no longer logged in.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Log in" })).toBeInTheDocument();
+  });
+
   it("says when to try again, in the chosen language", async () => {
     const retry = vi.fn();
     const { user } = show(<LoadError error={new ApiError(429, "too_many_attempts", "", 90)} retry={retry} />, { locale: "fa" });

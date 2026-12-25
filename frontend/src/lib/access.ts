@@ -9,3 +9,4 @@ export const can = (me: Me | null, key: PermissionKey, city?: string) =>
   me?.permissions.some((p) => p.key === key && (city === undefined || p.city_slug === null || p.city_slug === city)) ?? false;
 
 export const loginPath = (next: string) => `/login?next=${encodeURIComponent(next)}`;
+export const registerPath = (next: string) => `/register?next=${encodeURIComponent(next)}`;

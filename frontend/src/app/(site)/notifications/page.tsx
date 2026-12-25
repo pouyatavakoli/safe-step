@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
+import { LoginNeeded } from "@/components/AskLogin";
 import { Notifications } from "@/features/notifications/Notifications";
 import { notificationMessages } from "@/features/notifications/messages";
-import { requireUser } from "@/lib/auth";
+import { getMe } from "@/lib/auth";
 import { getLocale } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -9,6 +10,6 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function NotificationsPage() {
-  await requireUser("/notifications");
+  if (!(await getMe())) return <LoginNeeded />;
   return <Notifications />;
 }

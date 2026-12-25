@@ -135,7 +135,7 @@ describe("shop", () => {
     await vi.waitFor(() => expect(push).toHaveBeenCalledWith(expect.stringMatching(/^\/cats\/pay\/\d+$/)));
   });
 
-  it("sends a guest to login and keeps the choices in the address", async () => {
+  it("asks a guest to log in and keeps the choices in the address", async () => {
     connectSampleApi();
     address.query = "cat=ibex&name=Kal&city=tehran&place=bazaar&does=play&days=7&unnamed=1";
     const { user } = show(<Shop />);
@@ -144,7 +144,8 @@ describe("shop", () => {
     expect(screen.getByRole("switch", { name: "Do not show my name" })).toBeChecked();
     await user.click(screen.getByRole("button", { name: "Continue to payment" }));
     expect(window.history.replaceState).toHaveBeenCalledWith(null, "", `/cats?${address.query}`);
-    expect(push).toHaveBeenCalledWith(expect.stringMatching(/^\/login/));
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute("href", expect.stringMatching(/^\/login\?next=/));
   });
 
   it("says when the neighbourhood has filled up in the meantime", async () => {

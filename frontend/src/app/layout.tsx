@@ -3,6 +3,7 @@ import "@fontsource-variable/vazirmatn";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { AskLoginProvider } from "@/components/AskLogin";
 import { shared } from "@/components/messages";
 import { ToastProvider } from "@/components/Toast";
 import { Trail } from "@/components/Trail";
@@ -36,12 +37,14 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <LocaleProvider locale={locale}>
           <SessionProvider me={me}>
             <ToastProvider>
-              <Trail />
-              <Pwa />
-              <a href="#main" className="sr-only z-50 rounded-lg bg-ink px-4 py-2 text-white focus:not-sr-only focus:fixed focus:start-3 focus:top-3">
-                {shared[locale].skip}
-              </a>
-              {children}
+              <AskLoginProvider>
+                <Trail />
+                <Pwa />
+                <a href="#main" className="sr-only z-50 rounded-lg bg-ink px-4 py-2 text-white focus:not-sr-only focus:fixed focus:start-3 focus:top-3">
+                  {shared[locale].skip}
+                </a>
+                {children}
+              </AskLoginProvider>
             </ToastProvider>
           </SessionProvider>
         </LocaleProvider>

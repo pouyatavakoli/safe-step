@@ -1,6 +1,7 @@
 import { render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
+import { AskLoginProvider } from "@/components/AskLogin";
 import { ToastProvider } from "@/components/Toast";
 import type { Locale } from "@/lib/i18n";
 import { LocaleProvider } from "@/lib/i18n/client";
@@ -36,7 +37,9 @@ export function show(ui: ReactNode, { me = null, locale = "en" }: { me?: Me | nu
   const wrap = (node: ReactNode) => (
     <LocaleProvider locale={locale}>
       <SessionProvider me={me}>
-        <ToastProvider>{node}</ToastProvider>
+        <ToastProvider>
+          <AskLoginProvider>{node}</AskLoginProvider>
+        </ToastProvider>
       </SessionProvider>
     </LocaleProvider>
   );
