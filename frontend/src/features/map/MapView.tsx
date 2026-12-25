@@ -26,6 +26,7 @@ import type { Cat, MapArea } from "@/lib/types";
 import { can } from "@/lib/access";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
+import { useFilter } from "@/lib/useFilter";
 import { Board } from "./Board";
 import { mapMessages, type Time } from "./messages";
 import { usePlaceName } from "./usePlaceName";
@@ -58,7 +59,9 @@ export function MapView({ city: slug }: { city: string }) {
   // Without cats the map still works, so a failure here stays quiet.
   const { data: cats = noCats } = useApi<Cat[]>(`/cities/${slug}/cats`);
   const here = useSyncExternalStore(hereStore.subscribe, hereStore.get, () => null);
-  const [met, setMet] = useState<Cat | null>(null);
+  const [metId, setMetId] = useFilter("cat", "");
+  const met = cats.find((cat) => String(cat.id) === metId);
+  const setMet = (cat: Cat | null) => setMetId(cat ? String(cat.id) : "");
   const manager = can(useSession(), "neighborhoods.manage", slug);
   const [wantsEdit, setEdit] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);

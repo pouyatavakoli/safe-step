@@ -12,7 +12,8 @@ import { useSession } from "@/lib/session";
 import type { Content } from "@/lib/types";
 import { DeleteDialog, EditDialog, ModerateDialog, ReportDialog } from "./dialogs";
 import { contentMessages } from "./messages";
-import { ShareButton } from "./ShareButton";
+import { shared } from "@/components/messages";
+import { useShare } from "@/components/useShare";
 import { Thread } from "./Thread";
 import { VoteBox } from "./VoteBox";
 
@@ -31,6 +32,8 @@ export function PostCard({ content, onChange, withPlace, expanded = false }: Pro
   const format = useFormat();
   const nameOf = usePlaceName();
   const fullNameOf = useFullPlaceName();
+  const share = useShare();
+  const s = useMessages(shared);
   const [open, setOpen] = useState(expanded);
   const kind = content.kind === "comment" ? "post" : content.kind;
   return (
@@ -53,7 +56,7 @@ export function PostCard({ content, onChange, withPlace, expanded = false }: Pro
             <ActionButton onClick={() => setOpen(!open)} expanded={open}>
               {t.replies(content.reply_count, format.number(content.reply_count))}
             </ActionButton>
-            {content.status === "visible" && <ShareButton path={`/posts/${content.id}`} title={content.title || nameOf(content)} />}
+            {content.status === "visible" && <ActionButton onClick={() => void share(`/posts/${content.id}`, content.title || nameOf(content))}>{s.share}</ActionButton>}
           </>
         }
       />

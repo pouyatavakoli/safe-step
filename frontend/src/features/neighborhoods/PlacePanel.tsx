@@ -1,6 +1,6 @@
 "use client";
 
-import { LockClosedIcon } from "@heroicons/react/24/outline";
+import { LockClosedIcon, ShareIcon } from "@heroicons/react/24/outline";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/Button";
 import { CloseButton } from "@/components/CloseButton";
@@ -8,14 +8,17 @@ import { Sheet } from "@/components/Sheet";
 import { Steps, type Step } from "@/components/Steps";
 import { Loading, LoadError } from "@/components/Status";
 import { Tabs } from "@/components/Tabs";
+import { shared } from "@/components/messages";
+import { useShare } from "@/components/useShare";
 import { useGate } from "@/components/useGate";
-import { placeApi, samePlace } from "@/features/cities/cities";
+import { placeApi, placePath, samePlace } from "@/features/cities/cities";
 import { CatsHere } from "@/features/cats/CatsHere";
 import { contentMessages } from "@/features/content/messages";
 import { PostList } from "@/features/content/PostList";
 import type { CityMap, Landmark, Place } from "@/features/map/city";
 import { landmarkPieces } from "@/features/map/landmarks";
 import { mapMessages } from "@/features/map/messages";
+import { useFullPlaceName } from "@/features/map/usePlaceName";
 import { PlaceShape } from "@/features/map/PlaceShape";
 import { SafetySummary } from "@/features/safety/SafetySummary";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
@@ -115,6 +118,9 @@ function Open({ place, onChanged, cats, landmarks }: { place: PlaceRef; onChange
   const t = useMessages(placeMessages);
   const c = useMessages(contentMessages);
   const gate = useGate();
+  const share = useShare();
+  const s = useMessages(shared);
+  const nameOf = useFullPlaceName();
   const [tab, setTab] = useState<"overview" | "posts">("overview");
   const [rating, setRating] = useState(false);
   const { data, error, reload, setData } = useApi<NeighborhoodDetail>(placeApi(place));
@@ -128,9 +134,13 @@ function Open({ place, onChanged, cats, landmarks }: { place: PlaceRef; onChange
       ) : (
         <div className="grid gap-6">
           <ScoreTable score={data.score} />
-          <Button className="justify-self-start" onClick={() => gate(() => setRating(true))}>
-            {data.my_rating ? t.changeRating : t.rate}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => gate(() => setRating(true))}>{data.my_rating ? t.changeRating : t.rate}</Button>
+            <Button variant="plain" onClick={() => void share(placePath(place), nameOf(place))}>
+              <ShareIcon className="size-5" />
+              {s.share}
+            </Button>
+          </div>
           <SafetySummary lines={data.safety} />
           {cats}
           {landmarks}

@@ -28,7 +28,8 @@ Before the first `make web-e2e`, run `npx playwright install chromium` in `front
 1. Build the endpoints below, with the JSON in `frontend/src/lib/types.ts`. `frontend/src/sample/handler.ts` shows every rule and error.
 2. Errors look like `{"error": {"code": "not_found", "message": "..."}}`. `frontend/src/lib/api.ts` lists the codes.
 3. Keep the login in an `httpOnly` cookie named `session`.
-4. Set `API_URL` to the server, leave out `SAMPLE_API`, then build and start the site.
+4. Set `SITE_URL` to the public address of the site, such as `https://example.org`. Shared links need it to show a picture.
+5. Set `API_URL` to the server, leave out `SAMPLE_API`, then build and start the site.
 
 ## Map shapes
 
@@ -59,7 +60,14 @@ Names and slugs are unique inside one city, so a neighbourhood is always a pair:
 4. Add one line to `maps` in `frontend/src/features/cities/cities.ts`, and the Persian name below it.
 5. Add the city to the API. For the sample, that is `maps` in `sample/store.ts` and `openSlugs` in `sample/data.ts`.
 
+6. Start the site with sample data and run `node scripts/share.mjs http://localhost:3000`. It makes the pictures for shared links.
+
 No page needs a change.
+
+## Sharing
+
+- `lib/share.ts` gives a page its picture. A page sets its own title and sentence, and the root layout has the ones for all others.
+- `components/useShare.ts` opens the share menu of a phone, or copies the link. `/shiraz?cat=12` opens the map with the card of one cat.
 
 ## Phones
 

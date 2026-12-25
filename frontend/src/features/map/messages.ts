@@ -5,6 +5,9 @@ export type Time = "day" | "night";
 export const mapMessages = defineMessages(
   {
     title: (city: string) => `Safety map of ${city}`,
+    lead: (city: string) => `See how safe people find each neighbourhood of ${city}, by day and by night, with tips from people who know it.`,
+    placeIn: (place: string, city: string) => `${place}, ${city}`,
+    placeLead: (place: string) => `How safe people find ${place}, by day and by night, with tips from people who know it.`,
     board: (city: string) => `Map of ${city}`,
     day: "Day",
     night: "Night",
@@ -32,6 +35,9 @@ export const mapMessages = defineMessages(
   {
     fa: {
       title: (city) => `نقشهٔ امنیت ${city}`,
+      lead: (city) => `ببینید مردم هر محلهٔ ${city} را در روز و شب چقدر امن می‌دانند، با نکته‌هایی از کسانی که آن را می‌شناسند.`,
+      placeIn: (place, city) => `${place}، ${city}`,
+      placeLead: (place) => `ببینید مردم ${place} را در روز و شب چقدر امن می‌دانند، با نکته‌هایی از کسانی که آن را می‌شناسند.`,
       board: (city) => `نقشهٔ ${city}`,
       day: "روز",
       night: "شب",
