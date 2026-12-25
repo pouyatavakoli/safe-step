@@ -1,6 +1,6 @@
 # Load .env if it exists
 -include .env
-export DATABASE_URL TEST_DATABASE_URL ADMIN_EMAIL ADMIN_PASSWORD HTTP_ADDR
+export DATABASE_URL TEST_DATABASE_URL ADMIN_EMAIL ADMIN_PASSWORD HTTP_ADDR COOKIE_SECURE
 
 .PHONY: db-up db-down db-reset psql migrate seed api test check
 
