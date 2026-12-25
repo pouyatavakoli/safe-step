@@ -652,7 +652,8 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   ["GET", "/admin/users", (c) => {
     admin(c, "users.view");
     const { limit, offset } = page(c.query);
-    const rows = c.store.users.filter((u) => matches(wanted(c), u.display_name));
+    const status = c.query.has("status") ? oneOf(c.query.get("status"), ["banned", "admins"]) : null;
+    const rows = c.store.users.filter((u) => matches(wanted(c), u.display_name) && (status === null || (status === "banned" ? view.activeBan(u) !== null : view.isAdmin(u))));
     return ok({ items: rows.slice(offset, offset + limit).map((u) => view.adminUser(c.store, u)), total: rows.length });
   }],
   ["POST", "/admin/users/:id/ban", (c) => {

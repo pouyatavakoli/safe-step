@@ -1,15 +1,20 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PostList } from "@/features/content/PostList";
-import type { Content, Page } from "@/lib/types";
+import type { AdminUser, Content, Me, Page } from "@/lib/types";
+import { samplePassword } from "@/sample/data";
 import { signIn } from "@/test/api";
 import { adminWith, show } from "@/test/render";
 import { Overview } from "./Overview";
 import { Reports } from "./Reports";
 import { Users } from "./Users";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin", useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
-afterEach(() => vi.unstubAllGlobals());
+// The address of the test itself, so that a page opens with the filters in it.
+vi.mock("next/navigation", () => ({ usePathname: () => "/admin", useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(window.location.search) }));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
 
 const publicTitles = (call: ReturnType<typeof signIn>["call"]) =>
   (call("GET", "/api/cities/tehran/neighborhoods/bazaar/contents?limit=100").body as Page<Content>).items.map((item) => item.title);
@@ -120,5 +125,117 @@ describe("users", () => {
     const { user } = show(<Users />, { me });
     await user.type(await screen.findByLabelText("Search by name"), "mi");
     expect(await screen.findByText("2 users")).toBeInTheDocument();
+  });
+
+  type Call = ReturnType<typeof signIn>["call"];
+  const found = (call: Call, query: string) => call("GET", `/api/admin/users?${query}`).body as Page<AdminUser>;
+  const namesOf = ({ items }: Page<AdminUser>) => items.map(({ display_name }) => display_name);
+  const rows = async () => (await screen.findAllByRole("rowheader")).map((cell) => within(cell).getByRole("link").querySelector("bdi")!.textContent);
+  const open = (address: string) => window.history.replaceState(null, "", address);
+
+  it("lists only banned people", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() - 5 * 86_400_000 });
+    const { call } = signIn("owner");
+    // This ban lasts one day, so it is over today.
+    expect(call("POST", "/api/admin/users/6/ban", { reason: "Over" }).status).toBe(201);
+    vi.useRealTimers();
+    call("POST", "/api/admin/users/3/ban", { reason: "Lifted" });
+    call("DELETE", "/api/admin/users/3/ban");
+    call("POST", "/api/admin/users/4/ban", { reason: "Active" });
+    // Kian's ban of seven days began five days ago in this sample.
+    expect(found(call, "status=banned")).toMatchObject({ total: 2 });
+    expect(namesOf(found(call, "status=banned"))).toEqual(["Mina", "Kian"]);
+    expect(namesOf(found(call, "status=banned&query=mi"))).toEqual(["Mina"]);
+
+    open("/admin/users?status=banned");
+    show(<Users />, { me: call("GET", "/api/me").body as Me });
+    expect(await rows()).toEqual(["Mina", "Kian"]);
+    expect(screen.getByLabelText("Status")).toHaveDisplayValue("Banned now");
+    expect(screen.getByText("2 users")).toBeInTheDocument();
+  });
+
+  it("lists only admins", async () => {
+    const { me, call } = signIn("owner");
+    expect(found(call, "status=admins")).toMatchObject({ total: 2 });
+    const { user } = show(<Users />, { me });
+    await user.selectOptions(await screen.findByLabelText("Status"), "Admins");
+    await waitFor(async () => expect(await rows()).toEqual(["Parisa", "Arash"]));
+  });
+
+  it("refuses a status it does not know, and people without the permission", async () => {
+    const { me, call } = signIn("owner");
+    for (const status of ["everyone", ""]) expect(call("GET", `/api/admin/users?status=${status}`)).toMatchObject({ status: 400, body: { error: { code: "invalid" } } });
+    open("/admin/users?status=everyone");
+    show(<Users />, { me });
+    expect(await rows()).toHaveLength(7);
+    expect(screen.getByLabelText("Status")).toHaveDisplayValue("Everyone");
+    call("POST", "/api/auth/login", { email: "neda@example.test", password: samplePassword });
+    expect(call("GET", "/api/admin/users?status=banned")).toMatchObject({ status: 403, body: { error: { code: "not_allowed" } } });
+  });
+
+  /** Enough people for two pages. */
+  const crowd = (call: Call) => {
+    for (let i = 0; i < 20; i++) call("POST", "/api/auth/register", { display_name: `Walker ${i}`, email: `walker${i}@example.test`, password: samplePassword });
+    call("POST", "/api/auth/login", { email: "owner@example.test", password: samplePassword });
+  };
+
+  it("keeps the filter in the address", async () => {
+    const { me, call } = signIn("owner");
+    crowd(call);
+    const { user } = show(<Users />, { me });
+    await user.click(await screen.findByRole("button", { name: "Next" }));
+    expect(await screen.findByText("2 of 2")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Status"), "Banned now");
+    expect(window.location.search).toBe("?status=banned");
+    await waitFor(async () => expect(await rows()).toEqual(["Kian"]));
+
+    await user.selectOptions(screen.getByLabelText("Status"), "Everyone");
+    expect(window.location.search).toBe("");
+    expect(await screen.findByText("1 of 2")).toBeInTheDocument();
+  });
+
+  it("goes to the page before when the last one gets empty", async () => {
+    const { me, call } = signIn("owner");
+    crowd(call);
+    const walkers = found(call, "query=walker&limit=100").items;
+    for (const { id } of walkers) call("POST", `/api/admin/users/${id}/ban`, { reason: "Spam" });
+    open("/admin/users?status=banned");
+    const { user } = show(<Users />, { me });
+    await user.click(await screen.findByRole("button", { name: "Next" }));
+    await user.click(await screen.findByRole("button", { name: "Lift ban of Walker 19" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Lift ban" }));
+    expect(await screen.findByText("20 users")).toBeInTheDocument();
+    expect(await rows()).toHaveLength(20);
+  });
+
+  it("offers everyone when nobody matches", async () => {
+    const { me } = signIn("owner");
+    open("/admin/users?status=banned&q=mina");
+    const { user } = show(<Users />, { me });
+    expect(await screen.findByText("Nobody matches.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show everyone" }));
+    await waitFor(async () => expect(await rows()).toHaveLength(7));
+    expect(window.location.search).toBe("");
+    expect(screen.getByLabelText("Search by name")).toHaveValue("");
+  });
+
+  it("opens banned people from the overview", async () => {
+    const { me } = signIn("owner");
+    show(<Overview />, { me });
+    const link = await screen.findByRole("link", { name: /Users banned now\s*1/ });
+    expect(link).toHaveAttribute("href", "/admin/users?status=banned");
+    open(link.getAttribute("href")!);
+    show(<Users />, { me });
+    expect(await rows()).toEqual(["Kian"]);
+  });
+
+  it("shows why somebody is banned", async () => {
+    const { me } = signIn("owner");
+    const { user } = show(<Users />, { me });
+    const reason = await screen.findByText("Reason: Unkind replies");
+    expect(reason).toHaveAttribute("dir", "auto");
+    expect(reason.closest("tr")).toHaveTextContent(/Kian.*Banned until/);
+    await user.click(screen.getByRole("button", { name: "Lift ban of Kian" }));
+    expect(within(screen.getByRole("dialog")).getByText("Reason: Unkind replies")).toHaveAttribute("dir", "auto");
   });
 });
