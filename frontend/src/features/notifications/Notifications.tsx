@@ -1,6 +1,6 @@
 "use client";
 
-import { ChatBubbleLeftRightIcon, CheckBadgeIcon, EnvelopeOpenIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { ChatBubbleLeftRightIcon, CheckBadgeIcon, ClockIcon, EyeSlashIcon, EnvelopeOpenIcon, TrashIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
@@ -60,7 +60,7 @@ export function Notifications() {
   );
 }
 
-const icons = { reply: ChatBubbleLeftRightIcon, post_removed: TrashIcon, application_approved: CheckBadgeIcon, application_rejected: EnvelopeOpenIcon };
+const icons = { reply: ChatBubbleLeftRightIcon, post_removed: TrashIcon, cat_hidden: EyeSlashIcon, cat_leaving: ClockIcon, application_approved: CheckBadgeIcon, application_rejected: EnvelopeOpenIcon };
 
 function Row({ item }: { item: Notification }) {
   const t = useMessages(notificationMessages);
@@ -68,17 +68,17 @@ function Row({ item }: { item: Notification }) {
   const nameOf = usePlaceName();
   const Icon = icons[item.kind];
   const place = item.neighborhood_slug ? nameOf(item.neighborhood_slug) : "";
-  const title = item.kind === "reply" ? t.reply(item.actor?.display_name ?? t.someone, place) : item.kind === "post_removed" ? t.post_removed(place) : t[item.kind];
-  const href = item.kind === "reply" ? `/posts/${item.content_id}` : item.kind === "application_approved" ? "/admin" : item.kind === "application_rejected" ? "/account" : "/rules";
+  const title = item.kind === "reply" ? t.reply(item.actor?.display_name ?? t.someone, place) : item.kind === "post_removed" || item.kind === "cat_hidden" ? t[item.kind](place) : item.kind === "cat_leaving" ? t.cat_leaving(item.text, place) : t[item.kind];
+  const href = item.kind === "reply" ? `/posts/${item.content_id}` : item.kind.startsWith("cat_") ? "/account?tab=cats" : item.kind === "application_approved" ? "/admin" : item.kind === "application_rejected" ? "/account" : "/rules";
   return (
     <li>
       <Link href={href} className={`flex gap-3.5 rounded-xl border bg-paper p-4 hover:border-teal ${item.read ? "border-line" : "border-teal"}`}>
         <Icon className="mt-0.5 size-6 shrink-0 text-teal" />
         <span className="min-w-0 [overflow-wrap:anywhere]">
           <strong className="block">{title}</strong>{" "}
-          {item.text && (
+          {item.text && item.kind !== "cat_leaving" && (
             <span dir="auto" className="block text-[15px] text-muted">
-              {item.kind === "post_removed" ? t.reason(item.text) : item.text}
+              {item.kind === "post_removed" || item.kind === "cat_hidden" ? t.reason(item.text) : item.text}
             </span>
           )}{" "}
           <time dateTime={item.created_at} className="text-sm text-muted">

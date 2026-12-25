@@ -49,7 +49,7 @@ export type StoredArea = {
 
 export type StoredNotification = Omit<Notification, "actor"> & { user_id: number; actor_id: number | null };
 
-export type StoredCat = Omit<Cat, "owner"> & { owner_id: number; anonymous: boolean };
+export type StoredCat = Omit<Cat, "owner"> & { owner_id: number; anonymous: boolean; hidden_reason: string | null; /** The owner heard that it leaves soon. */ warned: boolean };
 export type StoredDonation = Omit<Donation, "cat"> & { user_id: number; cat_id: number | null };
 
 export type Store = {
@@ -141,13 +141,19 @@ export function createStore(): Store {
       content_id: post.id, neighborhood_slug: post.slug, text: reply.body.slice(0, 140),
     }));
 
+  const cats = seed.cats.map((cat): StoredCat => ({
+    id: id(), owner_id: cat.owner, breed: cat.breed, name: cat.name, neighborhood_slug: cat.slug, activity: cat.activity, anonymous: cat.anonymous ?? false,
+    ends_at: new Date(Date.now() + cat.daysLeft * day).toISOString(), hidden_reason: null, warned: false,
+  }));
+  const donations = cats.map((cat, i): StoredDonation => ({
+    id: id(), user_id: cat.owner_id, kind: "cat", status: "paid", amount: seed.catPrices[cat.breed] * 7, days: 90, anonymous: cat.anonymous, cat_id: cat.id, created_at: ago(90 - seed.cats[i]!.daysLeft),
+  }));
+  donations.push({ id: id(), user_id: 4, kind: "gift", status: "paid", amount: 200_000, days: null, anonymous: false, cat_id: null, created_at: ago(3) });
+
   return {
     notifications,
-    cats: seed.cats.map((cat) => ({
-      id: id(), owner_id: cat.owner, breed: cat.breed, name: cat.name, neighborhood_slug: cat.slug, activity: cat.activity, anonymous: cat.anonymous ?? false,
-      ends_at: new Date(Date.now() + cat.daysLeft * day).toISOString(),
-    })),
-    donations: [],
+    cats,
+    donations,
     catPrices: { ...seed.catPrices },
     users: seed.users.map((u) => ({
       id: u.id,

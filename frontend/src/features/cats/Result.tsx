@@ -7,9 +7,11 @@ import { usePlaceName } from "@/features/map/usePlaceName";
 import { useFormat, useMessages } from "@/lib/i18n/client";
 import type { Donation } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
+import { careMessages } from "./careMessages";
 import { CatPicture } from "./CatArt";
 import { CatScene } from "./CatScene";
 import { catMessages } from "./messages";
+import { catLink } from "./rules";
 
 /** Where the payment provider sends people back to. */
 export function Result({ id }: { id: string }) {
@@ -25,18 +27,18 @@ function Outcome({ donation, reload }: { donation: Donation; reload: () => void 
   const t = useMessages(catMessages);
   const format = useFormat();
   const nameOf = usePlaceName();
+  const care = useMessages(careMessages);
   const { cat, status } = donation;
-  const again = cat
-    ? `/cats?${new URLSearchParams({ cat: cat.breed, name: cat.name, place: cat.neighborhood_slug, does: cat.activity, days: String(donation.days), ...(donation.anonymous && { unnamed: "1" }) })}`
-    : "/cats/give";
+  const longer = donation.kind === "extend";
+  const again = !cat ? "/cats/give" : longer ? "/account?tab=cats" : catLink({ ...cat, anonymous: donation.anonymous }, donation.days!);
 
   if (status === "paid" && cat) {
     const place = nameOf(cat.neighborhood_slug);
     return (
       <Message
         picture={<CatScene slug={cat.neighborhood_slug} breed={cat.breed} activity={cat.activity} tag={cat.name} label={t.preview(cat.name, place)} />}
-        title={t.paidCat(cat.name)}
-        text={`${t.paidCatText(place, format.date(cat.ends_at!))}${donation.anonymous ? ` ${t.thanksUnnamed}` : ""}`}
+        title={longer ? care.longer(cat.name) : t.paidCat(cat.name)}
+        text={`${longer ? care.longerText(format.date(cat.ends_at!)) : t.paidCatText(place, format.date(cat.ends_at!))}${donation.anonymous ? ` ${t.thanksUnnamed}` : ""}`}
       >
         <ButtonLink href={`/?place=${cat.neighborhood_slug}`}>{t.seeOnMap}</ButtonLink>
         <ButtonLink href="/cats" variant="plain">

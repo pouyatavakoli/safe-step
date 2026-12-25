@@ -10,6 +10,8 @@ import { StatList } from "@/components/Stats";
 import { Loading, LoadError } from "@/components/Status";
 import { Tabs } from "@/components/Tabs";
 import { EmailStatus } from "@/features/auth/EmailStatus";
+import { careMessages } from "@/features/cats/careMessages";
+import { MyCats } from "@/features/cats/MyCats";
 import { Posts } from "@/features/content/PostList";
 import { PlaceShape } from "@/features/map/PlaceShape";
 import { usePlaceName } from "@/features/map/usePlaceName";
@@ -23,10 +25,13 @@ import { accountMessages } from "./messages";
 
 type RatedPlace = { neighborhood_slug: string; rating: Rating };
 
-export function Dashboard({ me }: { me: Me }) {
+const sections = ["posts", "ratings", "cats"] as const;
+
+export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first?: string }) {
   const t = useMessages(accountMessages);
+  const care = useMessages(careMessages);
   const format = useFormat();
-  const [tab, setTab] = useState<"posts" | "ratings">("posts");
+  const [tab, setTab] = useState(sections.find((one) => one === first) ?? "posts");
   const posts = usePages<Content>(`/users/${me.id}/contents?`);
   const ratings = useApi<RatedPlace[]>("/me/ratings");
 
@@ -66,9 +71,11 @@ export function Dashboard({ me }: { me: Me }) {
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section className="card" aria-label={t.myThings}>
-          <Tabs label={t.myThings} tabs={{ posts: t.posts, ratings: t.ratings }} value={tab} onChange={setTab}>
+          <Tabs label={t.myThings} tabs={{ posts: t.posts, ratings: t.ratings, cats: care.myCats }} value={tab} onChange={setTab}>
             {tab === "posts" ? (
               <Posts pages={posts} empty={t.noPosts} withPlace />
+            ) : tab === "cats" ? (
+              <MyCats />
             ) : ratings.error ? (
               <LoadError error={ratings.error} retry={ratings.reload} />
             ) : !ratings.data ? (

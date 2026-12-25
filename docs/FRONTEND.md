@@ -57,6 +57,8 @@ Before the first `make web-e2e`, run `npx playwright install chromium` in `front
 - `POST /api/donations` answers with `pay_url`, the payment provider's page. The provider sends people back to `/cats/result/{id}`. The site never asks for card details.
 - The server must learn the result from the provider itself, never from the browser. `POST /api/sample/payments/{id}` and `/cats/pay/{id}` stand in for the provider and work only with `SAMPLE_API=1`.
 - The prices in the sample are examples.
+- Cats on the map are small drawings of their own above the board. Do not move them into the board's SVG: a moving part in there makes the browser draw the whole map for every frame.
+- Cats stand still when they are tiny, while the map moves, and for people who prefer less motion.
 
 ## Sample API
 
@@ -101,8 +103,13 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `PUT /api/contents/{id}/vote` | Vote with `1`, `-1`, or `0` to clear |
 | `POST /api/contents/{id}/reports` | Report |
 | `GET /api/cats/shop` | Prices, lengths of stay, limits for gifts, and the places left in each open neighbourhood |
-| `POST /api/donations` | Start a gift (`kind: "gift"`, `amount`) or a cat (`kind: "cat"`, `breed`, `name`, `neighborhood_slug`, `activity`, `days`), with `anonymous`. Answers `{id, pay_url}`, or 409 when the neighbourhood is full |
+| `POST /api/donations` | Start a gift (`kind: "gift"`, `amount`), add time (`kind: "extend"`, `cat_id`, `days`) or a cat (`kind: "cat"`, `breed`, `name`, `neighborhood_slug`, `activity`, `days`), with `anonymous`. Answers `{id, pay_url}`, or 409 when the neighbourhood is full |
 | `GET /api/donations/{id}` | Own donation and its status |
+| `GET /api/cities/{slug}/cats` | Cats that live on the map now |
+| `GET /api/cats/friends` | The same cats, and the people who gave and may be named |
+| `GET /api/me/cats`, `PATCH /api/cats/{id}` | Own cats. Change the name, neighbourhood, activity or `anonymous` |
+| `GET /api/admin/cats`, `PATCH /api/admin/cats/{id}` | All cats. Rename, or hide with a reason |
+| `GET /api/admin/income`, `PUT /api/admin/cats/prices/{breed}` | Money that arrived, and prices |
 | `GET /api/safety/dimensions` | Choices for safety notes |
 | `GET`, `PATCH /api/admin/neighborhoods` | List, open and lock |
 | `POST /api/admin/cities`, `PATCH /api/admin/cities/{id}` | Add, open and lock |

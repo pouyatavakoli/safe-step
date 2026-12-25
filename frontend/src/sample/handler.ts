@@ -2,7 +2,7 @@ import type { Activity, CatActivity, CatBreed, CatShop, PermissionKey, PlaceStat
 import { settingAllows, settingRules } from "@/lib/settings";
 import { catNamePattern, maxCatName } from "@/features/cats/rules";
 import { catStays, sampleToken } from "./data";
-import { getStore, type Store, type StoredContent, type StoredDonation, type StoredNotification, type StoredUser } from "./store";
+import { getStore, type Store, type StoredCat, type StoredContent, type StoredDonation, type StoredNotification, type StoredUser } from "./store";
 import * as view from "./views";
 
 export type SampleRequest = { method: string; path: string; query?: URLSearchParams; body?: Record<string, unknown>; session?: string; store?: string };
@@ -136,6 +136,18 @@ const catName = (value: unknown): string => {
   if (!catNamePattern.test(name)) throw invalid();
   return name;
 };
+const catActivities = ["sleep", "walk", "groom", "play", "guard"] as const satisfies CatActivity[];
+const newCat = (c: Context, user: StoredUser, anonymous: boolean): StoredCat => {
+  const breed = oneOf(c.body.breed, Object.keys(c.store.catPrices) as CatBreed[]);
+  const [name, activity] = [catName(c.body.name), oneOf(c.body.activity, catActivities)];
+  const area = openArea(c, text(c.body.neighborhood_slug, 100));
+  if (view.freePlaces(c.store, area.slug) === 0) throw conflict();
+  const cat: StoredCat = { id: c.store.nextId++, owner_id: user.id, breed, name, neighborhood_slug: area.slug, activity, anonymous, ends_at: null, hidden_reason: null, warned: false };
+  c.store.cats.push(cat);
+  return cat;
+};
+/** A cat of the person who is logged in, while it lives on the map. */
+const ownCat = (c: Context, id: number) => found(view.liveCats(c.store).find((x) => x.id === id && x.owner_id === c.user?.id));
 const contentName = (store: Store, row: StoredContent) => row.title || store.areas.find((a) => a.slug === row.slug)!.name;
 
 const routes: [method: string, pattern: string, handler: Handler][] = [
@@ -366,25 +378,44 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   }],
   ["POST", "/donations", (c) => {
     const user = writer(c);
-    const kind = oneOf(c.body.kind, ["gift", "cat"] as const);
+    const kind = oneOf(c.body.kind, ["gift", "cat", "extend"] as const);
     const row: StoredDonation = {
       id: c.store.nextId++, user_id: user.id, kind, status: "pending", amount: 0, days: null, anonymous: c.body.anonymous === true, cat_id: null, created_at: new Date().toISOString(),
     };
     if (kind === "gift") row.amount = whole(c.body.amount, giftLimits.min_gift, giftLimits.max_gift);
     else {
-      const breed = oneOf(c.body.breed, Object.keys(c.store.catPrices) as CatBreed[]);
-      const name = catName(c.body.name);
-      const activity = oneOf<CatActivity>(c.body.activity, ["sleep", "walk", "groom", "play", "guard"]);
       const stay = catStays.find((s) => s.days === c.body.days);
       if (!stay) throw invalid();
-      const area = openArea(c, text(c.body.neighborhood_slug, 100));
-      if (view.freePlaces(c.store, area.slug) === 0) throw conflict();
-      const cat = { id: c.store.nextId++, owner_id: user.id, breed, name, neighborhood_slug: area.slug, activity, anonymous: row.anonymous, ends_at: null };
-      c.store.cats.push(cat);
-      Object.assign(row, { cat_id: cat.id, days: stay.days, amount: c.store.catPrices[breed] * stay.weeks_paid });
+      const cat = kind === "extend" ? ownCat(c, Number(c.body.cat_id)) : newCat(c, user, row.anonymous);
+      Object.assign(row, { cat_id: cat.id, days: stay.days, amount: c.store.catPrices[cat.breed] * stay.weeks_paid, anonymous: cat.anonymous });
     }
     c.store.donations.push(row);
     return ok({ id: row.id, pay_url: `/cats/pay/${row.id}` }, 201);
+  }],
+  ["GET", "/cities/:slug/cats", (c) => {
+    const city = found(c.store.cities.find((x) => x.slug === c.params[0]));
+    if (city.id !== 1 || city.status !== "open") throw notFound();
+    return ok(view.shownCats(c.store));
+  }],
+  ["GET", "/cats/friends", (c) => ok(cityOpen(c.store) ? view.friends(c.store) : { ...view.friends(c.store), cats: [] })],
+  ["GET", "/me/cats", (c) => {
+    const user = signedIn(c);
+    const rows = c.store.cats.filter((x) => x.owner_id === user.id && x.ends_at !== null);
+    return ok(rows.sort((a, b) => b.ends_at!.localeCompare(a.ends_at!)).map((x) => view.myCat(c.store, x)));
+  }],
+  ["PATCH", "/cats/:id", (c) => {
+    writer(c);
+    const cat = ownCat(c, Number(c.params[0]));
+    const name = catName(c.body.name);
+    const activity = oneOf(c.body.activity, catActivities);
+    const slug = text(c.body.neighborhood_slug, 100);
+    if (typeof c.body.anonymous !== "boolean") throw invalid();
+    if (slug !== cat.neighborhood_slug) {
+      openArea(c, slug);
+      if (view.freePlaces(c.store, slug) === 0) throw conflict();
+    }
+    Object.assign(cat, { name, activity, neighborhood_slug: slug, anonymous: c.body.anonymous });
+    return ok(view.myCat(c.store, cat));
   }],
   ["GET", "/donations/:id", (c) => {
     const user = signedIn(c);
@@ -397,7 +428,10 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     if (row.status !== "pending") throw conflict();
     row.status = oneOf(c.body.result, ["paid", "cancelled", "failed"] as const);
     const cat = c.store.cats.find((x) => x.id === row.cat_id);
-    if (cat && row.status === "paid") cat.ends_at = new Date(Date.now() + row.days! * 86_400_000).toISOString();
+    if (cat && row.status === "paid") {
+      const from = Math.max(Date.now(), cat.ends_at ? new Date(cat.ends_at).getTime() : 0);
+      Object.assign(cat, { ends_at: new Date(from + row.days! * 86_400_000).toISOString(), warned: false });
+    }
     return done;
   }],
 
@@ -515,6 +549,43 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     target.bans.find((b) => b.id === active.id)!.lifted = true;
     log(c.store, user, "unbanned", target.display_name);
     return ok(view.adminUser(c.store, target));
+  }],
+
+  /* Admin: cats */
+  ["GET", "/admin/cats", (c) => {
+    admin(c, "donations.manage");
+    const { limit, offset } = page(c.query);
+    const rows = c.store.cats.filter((x) => x.ends_at !== null).sort((a, b) => b.ends_at!.localeCompare(a.ends_at!) || b.id - a.id);
+    return ok({ items: rows.slice(offset, offset + limit).map((x) => view.adminCat(c.store, x)), total: rows.length });
+  }],
+  ["GET", "/admin/income", (c) => {
+    admin(c, "donations.manage");
+    return ok(view.income(c.store));
+  }],
+  ["PATCH", "/admin/cats/:id", (c) => {
+    const user = admin(c, "donations.manage");
+    const cat = found(c.store.cats.find((x) => x.id === Number(c.params[0]) && x.ends_at !== null));
+    if (c.body.name !== undefined) {
+      cat.name = catName(c.body.name);
+      log(c.store, user, "renamed", cat.name);
+    }
+    if (c.body.hidden === true) {
+      if (cat.hidden_reason !== null) throw conflict();
+      cat.hidden_reason = text(c.body.reason, 300);
+      notify(c, cat.owner_id, "cat_hidden", { neighborhood_slug: cat.neighborhood_slug, text: cat.hidden_reason });
+      log(c.store, user, "hidden", cat.name);
+    } else if (c.body.hidden === false) {
+      if (cat.hidden_reason === null) throw conflict();
+      cat.hidden_reason = null;
+      log(c.store, user, "shown", cat.name);
+    }
+    return ok(view.adminCat(c.store, cat));
+  }],
+  ["PUT", "/admin/cats/prices/:breed", (c) => {
+    admin(c, "donations.manage");
+    const breed = oneOf(c.params[0], Object.keys(c.store.catPrices) as CatBreed[]);
+    c.store.catPrices[breed] = whole(c.body.weekly_price, 1000, giftLimits.max_gift);
+    return done;
   }],
 
   /* Admin: team and settings */

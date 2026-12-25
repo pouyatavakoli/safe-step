@@ -2,14 +2,15 @@
 
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { CatDrawing } from "@/components/Cat";
+import { CatOnTile } from "@/features/cats/CatScene";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
-import type { MapArea } from "@/lib/types";
+import type { Cat as MapCat, MapArea } from "@/lib/types";
 import { findPlace, landmarks, landmarksIn, places, type Place } from "./city";
 import { Piece, PieceDefinitions, Taxi } from "./drawings";
 import { EmblemDefinitions } from "./emblems";
 import { bounds, edgeDistance, liftAt, project, raisedTile, type Point } from "./geometry";
 import { mapMessages, type Time } from "./messages";
-import { carving, confidenceDots, mountains, parkTaxi, scatter, standClear, streets } from "./scenery";
+import { carving, catSpots, confidenceDots, mountains, parkTaxi, scatter, standClear, streets } from "./scenery";
 import { layoutTokens } from "./tokens";
 import { useCamera } from "./useCamera";
 
@@ -24,7 +25,10 @@ const placeZoom = 2.5;
 const detailZoom = 0.62;
 const boxes = new Map(places.map((place) => [place.slug, cornersOf([place], true)]));
 const boxOf = (place: Place) => boxes.get(place.slug)!;
+/** From this zoom on, cats move and people can tap them. Below it they are too small for a finger. */
+const catZoom = 1.3;
 const catHome = "saadat-abad";
+const mascotSpot = (place: Place): Point => [place.centre[0] + 33, place.centre[1] + 16];
 const taxiHome = "vanak";
 const onActivate = (run: () => void) => (event: KeyboardEvent) => {
   if (event.key !== "Enter" && event.key !== " ") return;
@@ -77,8 +81,43 @@ function Cat({ at: [x, y] }: { at: Point }) {
   );
 }
 
+const fingerSize = 44;
+
+/**
+ * A cat that somebody gave a home. It is a small drawing of its own on top of the map.
+ * A moving part inside the large drawing would make the browser draw the whole map again and again.
+ */
+const LivingCat = memo(function LivingCat({ cat, x, y, scale, awake, onChoose }: { cat: MapCat; /** In pixels. */ x: number; y: number; scale: number; awake: boolean; onChoose?: (cat: MapCat) => void }) {
+  const t = useMessages(mapMessages);
+  const drawing = (
+    <svg viewBox="-28 -39 52 43" aria-hidden="true">
+      <CatOnTile breed={cat.breed} activity={cat.activity} />
+    </svg>
+  );
+  const [width, height] = [52 * scale, 43 * scale];
+  // A finger needs room, also when the cat itself is drawn small.
+  const room = (length: number) => (awake ? Math.max(0, fingerSize - length) / 2 : 0);
+  const [padX, padY] = [room(width), room(height)];
+  const style = { left: x - 28 * scale - padX, top: y - 39 * scale - padY, width: width + 2 * padX, height: height + 2 * padY, padding: `${padY}px ${padX}px` };
+  if (!awake || !onChoose) {
+    return (
+      <span className="living-cat is-still" style={style}>
+        {drawing}
+      </span>
+    );
+  }
+  return (
+    <button type="button" className="living-cat" aria-label={t.livingCat(cat.name)} style={style} onClick={() => onChoose(cat)}>
+      {drawing}
+    </button>
+  );
+});
+
 type Props = {
   areas: readonly MapArea[];
+  /** The cats that live on the open tiles. */
+  cats?: readonly MapCat[];
+  onCat?: (cat: MapCat) => void;
   label: string;
   time?: Time;
   selected?: string | null;
@@ -92,7 +131,9 @@ type Props = {
   controls?: (camera: { zoomIn: () => void; zoomOut: () => void; home: () => void }) => ReactNode;
 };
 
-export function Board({ areas, label, time = "day", selected = null, onChoose, managing = false, covered = 0, controls }: Props) {
+const noCats: readonly MapCat[] = [];
+
+export function Board({ areas, cats = noCats, onCat, label, time = "day", selected = null, onChoose, managing = false, covered = 0, controls }: Props) {
   const t = useMessages(mapMessages);
   const format = useFormat();
   const locale = useLocale();
@@ -121,6 +162,19 @@ export function Board({ areas, label, time = "day", selected = null, onChoose, m
     const [right, bottom] = [left + (size.width * (1 + 2 * pad)) / drawn.zoom, top + (size.height * (1 + 2 * pad)) / drawn.zoom];
     return new Set(places.filter((place) => { const box = boxOf(place); return box.left < right && box.right > left && box.top < bottom && box.bottom > top; }).map((place) => place.slug));
   }, [drawn, size, pad]);
+
+  const catHomes = useMemo(
+    () =>
+      openPlaces.flatMap((place) => {
+        const here = cats.filter((one) => one.neighborhood_slug === place.slug);
+        if (!here.length) return [];
+        const taken = landmarksIn(place.slug).map(({ at }) => standClear(at, place));
+        if (place.slug === catHome) taken.push(mascotSpot(place));
+        const spots = catSpots(place, taken, here.length);
+        return here.map((one, i) => ({ cat: one, at: project(spots[i]!.at, liftAt(place.centre, true)), scale: spots[i]!.scale }));
+      }),
+    [cats, openPlaces],
+  );
 
   const areaRef = useRef({ areaOf, onChoose });
   useEffect(() => {
@@ -154,14 +208,16 @@ export function Board({ areas, label, time = "day", selected = null, onChoose, m
 
   return (
     <div className="board" data-time={time} style={{ "--covered": `${covered * 100}%` } as CSSProperties}>
-      <svg
+      <div
         ref={attach}
+        className={`layer ${interactive ? "can-move" : ""}`}
         style={{ inset: `${-pad * 100}%`, width: `${(1 + 2 * pad) * 100}%`, height: `${(1 + 2 * pad) * 100}%`, transformOrigin: `${(pad / (1 + 2 * pad)) * 100}% ${(pad / (1 + 2 * pad)) * 100}%` }}
-        role={interactive && !managing ? "group" : "img"}
-        aria-label={label}
-        className={interactive ? "can-move" : undefined}
         {...handlers}
         onClickCapture={(event) => wasDragged() && event.detail > 0 && event.stopPropagation()}
+      >
+      <svg
+        role={interactive && !managing ? "group" : "img"}
+        aria-label={label}
         onPointerOver={(event) => event.pointerType === "mouse" && setHovered((event.target as Element).closest<SVGGElement>(".tile")?.dataset.slug ?? null)}
         onPointerLeave={() => setHovered(null)}
         onFocus={(event) => reveal(event.target)}
@@ -200,7 +256,7 @@ export function Board({ areas, label, time = "day", selected = null, onChoose, m
                 </g>
               );
             })}
-            {cat && <Cat at={project([cat.centre[0] + 33, cat.centre[1] + 16], liftAt(cat.centre, true))} />}
+            {cat && <Cat at={project(mascotSpot(cat), liftAt(cat.centre, true))} />}
             <g className="tokens" aria-hidden="true">
               {withTokens.map((place) => {
                 const { scale, nameSize, nameShown } = tokenLayout.get(place.slug)!;
@@ -234,6 +290,14 @@ export function Board({ areas, label, time = "day", selected = null, onChoose, m
           </g>
         )}
       </svg>
+      {drawn &&
+        size &&
+        catHomes
+          .filter(({ cat: one }) => inView.has(one.neighborhood_slug))
+          .map(({ cat: one, at: [x, y], scale }) => (
+            <LivingCat key={one.id} cat={one} x={drawn.x + pad * size.width + x * drawn.zoom} y={drawn.y + pad * size.height + y * drawn.zoom} scale={scale * drawn.zoom} awake={drawn.zoom >= catZoom} onChoose={onCat} />
+          ))}
+      </div>
       {controls?.({ zoomIn: () => zoomBy(1.5), zoomOut: () => zoomBy(1 / 1.5), home: goHome })}
       {interactive ? (
         <a href="https://www.openstreetmap.org/copyright" className="credit">

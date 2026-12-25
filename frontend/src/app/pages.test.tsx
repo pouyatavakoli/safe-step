@@ -26,7 +26,7 @@ beforeEach(() => visit.mockReset());
 describe("protected pages", () => {
   it("sends guests to login", async () => {
     visit.mockResolvedValue(null);
-    await expect(AccountPage()).rejects.toThrow("redirect /login?next=%2Faccount");
+    await expect(AccountPage({ params: Promise.resolve({}), searchParams: Promise.resolve({}) })).rejects.toThrow("redirect /login?next=%2Faccount");
     await expect(AdminLayout({ children: "secret" })).rejects.toThrow("redirect /login?next=%2Fadmin");
   });
 

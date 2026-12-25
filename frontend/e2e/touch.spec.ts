@@ -32,7 +32,7 @@ const sizes = [
   [1024, 768],
   [844, 390],
 ] as const;
-const paths = ["/", "/?place=bazaar", "/neighborhoods", "/cities", "/cats", "/cats/give", "/posts/1000", "/account", "/account/settings", "/notifications", "/help", "/admin", "/admin/neighborhoods", "/admin/reports", "/admin/users"];
+const paths = ["/", "/?place=bazaar", "/neighborhoods", "/cities", "/cats", "/cats/give", "/cats/friends", "/account?tab=cats", "/admin/cats", "/posts/1000", "/account", "/account/settings", "/notifications", "/help", "/admin", "/admin/neighborhoods", "/admin/reports", "/admin/users"];
 
 for (const [width, height] of sizes) {
   test(`every page fits ${width} × ${height}, with room for fingers`, async ({ page, logIn, speak }) => {
@@ -71,11 +71,11 @@ test("dragging and pinching only slide the finished picture", async ({ page }) =
   const touch = await fingers(page);
   // Drawing the board again during a drag is what makes phones stutter.
   await page.evaluate(() => {
-    const svg = document.querySelector(".board > svg")!;
+    const svg = document.querySelector(".board .layer > svg")!;
     Object.assign(window, { drawings: 0 });
     new MutationObserver((changes) => ((window as unknown as { drawings: number }).drawings += changes.length)).observe(svg, { subtree: true, childList: true, attributes: true, attributeFilter: ["transform", "d"] });
   });
-  const place = () => page.locator(".board > svg").evaluate((svg) => svg.querySelector(".tile")!.getBoundingClientRect().x);
+  const place = () => page.locator(".board .layer > svg").evaluate((svg) => svg.querySelector(".tile")!.getBoundingClientRect().x);
   const before = await place();
   await touch([[200, 400]], [[260, 420]]);
   expect(await place()).toBeGreaterThan(before + 40);

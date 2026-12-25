@@ -195,13 +195,13 @@ export function CatArt({ breed, activity }: { breed: CatBreed; activity: CatActi
       </g>
       {!asleep && front}
       {asleep && (
-        <g className="cat-dream" fill="#fff" stroke="#17324d" strokeWidth="1.6" paintOrder="stroke" fontWeight="700" aria-hidden="true">
-          <text x="-2" y="-15" fontSize="6">
-            z
-          </text>
-          <text x="2.4" y="-20" fontSize="8">
-            z
-          </text>
+        <g className="cat-dream" fill="none" strokeLinejoin="round" strokeLinecap="round">
+          {["M-2 -18.4h3l-3 3.4h3", "M2.4 -24.4h4l-4 4.4h4"].map((letter) => (
+            <g key={letter}>
+              <path d={letter} stroke="#17324d" strokeWidth="2.6" />
+              <path d={letter} stroke="#fff" strokeWidth="1.1" />
+            </g>
+          ))}
         </g>
       )}
     </g>

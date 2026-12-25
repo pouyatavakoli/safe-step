@@ -1,4 +1,4 @@
-import type { CatShop } from "@/lib/types";
+import type { Cat, CatActivity, CatShop } from "@/lib/types";
 
 export const maxCatName = 20;
 /** Letters in any script, numbers, spaces and a few marks. This keeps out links and codes. */
@@ -6,3 +6,16 @@ export const catNamePattern = /^[\p{L}\p{M}\p{N} '’.\u200c-]+$/u;
 
 export const priceOf = (shop: CatShop, breed: string, days: number) =>
   (shop.cats.find((cat) => cat.breed === breed)?.weekly_price ?? 0) * (shop.stays.find((stay) => stay.days === days)?.weeks_paid ?? 0);
+
+export const activities: CatActivity[] = ["sleep", "walk", "groom", "play", "guard"];
+
+/** Full days until a moment, counting the day that has started. 0 when it has passed. */
+export const daysUntil = (iso: string, now = Date.now()) => Math.max(0, Math.ceil((new Date(iso).getTime() - now) / 86_400_000));
+
+/** The shop, with the choices of a cat filled in. */
+export function catLink(cat: Pick<Cat, "breed" | "name" | "neighborhood_slug" | "activity"> & { anonymous?: boolean }, days?: number): string {
+  const choices = new URLSearchParams({ cat: cat.breed, name: cat.name, place: cat.neighborhood_slug, does: cat.activity });
+  if (days) choices.set("days", String(days));
+  if (cat.anonymous) choices.set("unnamed", "1");
+  return `/cats?${choices}`;
+}

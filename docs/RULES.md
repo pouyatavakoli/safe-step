@@ -62,6 +62,7 @@ A locked city is listed but its neighbourhoods cannot be opened, rated or writte
 | users.ban | no |
 | safety.manage | no |
 | settings.manage | no |
+| donations.manage | no |
 | admins.manage | no |
 
 - The owner has every permission. There is exactly one owner, created by the seed.
@@ -81,4 +82,8 @@ A user may apply when not banned, not already an admin, with karma >= min_karma_
 - Names have 1 to 20 letters, numbers or spaces.
 - Givers may stay unnamed. The API then sends no owner with the cat.
 - A banned user cannot give or name a cat. A deleted account takes its cats along.
+- The owner of a cat may rename it, move it to a neighbourhood with room, and change what it does. Paid days follow after its last day.
+- An admin with donations.manage can rename a cat, or hide it with a reason that its owner sees. A hidden cat keeps its place, and its time keeps running.
+- People hear three days before their cat leaves.
+- Admins with donations.manage see who gave, also when the giver is unnamed in public.
 - Donations never change scores, votes or karma.

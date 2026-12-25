@@ -9,7 +9,7 @@ type Texts = {
   place: string; freeHere: (n: number, shown: string) => string; full: string; placeError: string;
   does: string; activities: Record<CatActivity, string>;
   stay: string; days: (n: string) => string;
-  unnamed: string; unnamedHint: string;
+  unnamed: string; unnamedHint: string; giftHint: string;
   preview: (name: string, place: string) => string; noName: string;
   total: string; leaves: (date: string) => string; once: string; pay: string; payNote: string;
   tooLate: string;
@@ -54,7 +54,8 @@ export const catMessages = defineMessages<Texts>(
     stay: "How long it stays",
     days: (n) => `${n} days`,
     unnamed: "Do not show my name",
-    unnamedHint: "The cat stays visible. People just will not see who it belongs to.",
+    giftHint: "Otherwise your name joins the list of people who gave, without the amount.",
+    unnamedHint: "The cat stays visible, but people do not see who it belongs to. Only admins who look after donations do.",
     preview: (name, place) => `${name} in ${place}`,
     noName: "Your cat",
     total: "Total",
@@ -134,7 +135,8 @@ export const catMessages = defineMessages<Texts>(
       stay: "چند روز می‌ماند",
       days: (n) => `${n} روز`,
       unnamed: "نام مرا نشان ندهید",
-      unnamedHint: "گربه دیده می‌شود، اما کسی نمی‌بیند مال کیست.",
+      giftHint: "وگرنه نامتان بدون مبلغ در فهرست کسانی می‌آید که کمک کرده‌اند.",
+      unnamedHint: "گربه دیده می‌شود، اما دیگران نمی‌بینند مال کیست. فقط مدیران کمک‌های مالی می‌بینند.",
       preview: (name, place) => `${name} در ${place}`,
       noName: "گربهٔ شما",
       total: "جمع",
