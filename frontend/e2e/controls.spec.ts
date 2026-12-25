@@ -20,8 +20,11 @@ test("search hints and filters fit the smallest phones", async ({ page, speak })
     }
   }
   await page.goto("/neighborhoods");
+  // Side by side where both fit. On the narrowest phones each has its own line, so that no words are cut.
+  await page.setViewportSize({ width: 360, height: 740 });
   const [district, sort] = await page.locator("main select").evaluateAll((fields) => fields.map((field) => field.getBoundingClientRect().top));
   expect(district).toBe(sort);
+  await page.setViewportSize({ width: 320, height: 568 });
   // The page clips what is too wide, so a list has to be measured itself.
   const edges = await page.locator("main li").evaluateAll((rows) => rows.map((row) => Math.round(row.getBoundingClientRect().right)));
   expect(Math.max(...edges)).toBeLessThanOrEqual(320);

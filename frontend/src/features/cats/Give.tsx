@@ -27,9 +27,13 @@ export function Give() {
   return (
     <main id="main" className="page max-w-[640px]">
       <BackButton to="/cats" />
-      <CatPicture breed="scribe" activity="groom" className="h-32" />
-      <h1 className="text-3xl">{t.give}</h1>
-      <p className="mt-2 text-lg text-muted">{t.giveLead}</p>
+      <div className="flex items-end gap-4">
+        <div>
+          <h1 className="text-3xl">{t.give}</h1>
+          <p className="mt-2 text-lg text-muted">{t.giveLead}</p>
+        </div>
+        <CatPicture breed="scribe" activity="groom" className="-me-2 -mb-1 h-24 shrink-0 sm:h-32" />
+      </div>
       {error ? <LoadError error={error} retry={reload} /> : !shop ? <Loading /> : <GiveForm shop={shop} />}
     </main>
   );

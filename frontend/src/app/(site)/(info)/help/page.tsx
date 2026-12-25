@@ -18,12 +18,12 @@ export default async function HelpPage() {
       <section className="rounded-xl bg-accent-soft p-5">
         <h2 className="text-xl">{emergency}</h2>
         <p className="mt-1">{emergencyLead}</p>
-        <ul className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        <ul className="mt-4 grid grid-cols-2 gap-2.5 max-sm:*:first:col-span-2 sm:grid-cols-6 sm:*:col-span-2 sm:*:nth-[-n+2]:col-span-3">
           {Object.entries(numbers).map(([number, name]) => {
             const shown = createFormat(locale).number(Number(number));
             return (
               <li key={number}>
-                <a href={`tel:${number}`} className="flex min-h-14 items-center gap-3 rounded-lg bg-paper px-3.5 py-2 hover:bg-wash">
+                <a href={`tel:${number}`} className="flex h-full min-h-14 items-center gap-3 rounded-lg bg-paper px-3.5 py-2 hover:bg-wash">
                   <PhoneIcon className="size-5 shrink-0 text-accent" />
                   <span>
                     <span className="block text-sm text-muted">{name}</span>{" "}

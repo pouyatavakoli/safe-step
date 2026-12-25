@@ -60,14 +60,13 @@ function AllPosts() {
     set(value);
     setPage(0);
   };
-  const select = "max-sm:flex-1";
   const titleOf = (post: Content) => post.title || list.format(describe(post.option_ids)) || post.body || c.kinds.photo;
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap gap-2.5">
-        <SearchField label={t.searchPosts} value={query} onChange={filter(setQuery)} className="w-full sm:max-w-80" />
-        <Select aria-label={c.filter} value={kind} onChange={(event) => filter(setKind)(event.target.value)} className={select}>
+      <div className="mb-4 grid gap-2.5 min-[360px]:grid-cols-2 sm:flex sm:flex-wrap">
+        <SearchField label={t.searchPosts} value={query} onChange={filter(setQuery)} className="w-full min-[360px]:max-sm:col-span-2 sm:max-w-80" />
+        <Select aria-label={c.filter} value={kind} onChange={(event) => filter(setKind)(event.target.value)} className="min-[360px]:max-sm:col-span-2">
           <option value="">{c.all}</option>
           {Object.entries({ ...c.kinds, comment: t.reply }).map(([key, label]) => (
             <option key={key} value={key}>
@@ -75,13 +74,13 @@ function AllPosts() {
             </option>
           ))}
         </Select>
-        <Select aria-label={t.status} value={status} onChange={(event) => filter(setStatus)(event.target.value)} className={select}>
+        <Select aria-label={t.status} value={status} onChange={(event) => filter(setStatus)(event.target.value)} className={cities.length > 1 ? "" : "min-[360px]:max-sm:col-span-2"}>
           <option value="">{t.everyStatus}</option>
           <option value="visible">{t.visible}</option>
           <option value="removed">{t.hiddenPost}</option>
         </Select>
         {cities.length > 1 && (
-          <Select aria-label={t.place} value={city} onChange={(event) => filter(setCity)(event.target.value)} className={select}>
+          <Select aria-label={t.place} value={city} onChange={(event) => filter(setCity)(event.target.value)}>
             <option value="">{t.everyCity}</option>
             {cities.map((one) => (
               <option key={one.slug} value={one.slug}>

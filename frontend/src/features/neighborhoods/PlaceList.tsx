@@ -68,8 +68,8 @@ function CityPlaces({ slug, onCity }: { slug: string; onCity: (city: string) => 
       <h1 className="text-3xl">{t.title}</h1>
       <p className="mt-1 text-lg text-muted">{t.lead(cityName)}</p>
       <CityTabs value={slug} onChange={onCity} />
-      <div className={`mt-6 grid grid-cols-2 gap-3 ${city.districts.length ? "lg:grid-cols-[2fr_1fr_1fr]" : "max-lg:*:col-span-2 lg:grid-cols-[2fr_1fr]"}`}>
-        <div className="self-end max-lg:col-span-2">
+      <div className={`mt-6 grid gap-3 min-[360px]:grid-cols-2 ${city.districts.length ? "lg:grid-cols-[2fr_1fr_1fr]" : "min-[360px]:max-lg:*:col-span-2 lg:grid-cols-[2fr_1fr]"}`}>
+        <div className="self-end min-[360px]:max-lg:col-span-2">
           <SearchField label={m.search} value={query} onChange={change(setQuery)} />
         </div>
         {city.districts.length > 0 && <SelectField label={t.district} value={district} onChange={(event) => change(setDistrict)(event.target.value)}>
@@ -130,7 +130,7 @@ function PlaceRow({ city, place, name, area, sort, query }: ListedPlace & { city
       <Link href={placePath({ city_slug: city, neighborhood_slug: place.slug })} className="flex min-h-18 items-center gap-4 rounded-xl border border-line bg-paper px-4 py-2.5 hover:border-teal">
         <PlaceShape place={place} className="h-11 w-14 shrink-0" />
         <span className="min-w-0">
-          <strong className="block truncate">
+          <strong className="block">
             <Marked text={name} query={query} />
           </strong>{" "}
           <span className="block text-sm text-muted">

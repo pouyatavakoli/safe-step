@@ -67,7 +67,7 @@ export function TextArea({ label, hint, error, className = "", ...rest }: TextPr
 export function Select({ className = "", ...rest }: ComponentProps<"select">) {
   return (
     <span className={`relative block ${className}`}>
-      <select className={`${inputClass} cursor-pointer appearance-none truncate !pe-10`} {...rest} />
+      <select className={`${inputClass} cursor-pointer appearance-none truncate !pe-9`} {...rest} />
       <ChevronDownIcon className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
     </span>
   );
