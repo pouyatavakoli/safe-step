@@ -65,6 +65,8 @@ export type Ridge = {
   to: number;
   /** 1 for the Alborz above Tehran. */
   height: number;
+  /** Which edge of the city the mountains follow. Those in the south stand in front of it, and cover no neighbourhood. */
+  side: "north" | "south";
 };
 
 type Source = {

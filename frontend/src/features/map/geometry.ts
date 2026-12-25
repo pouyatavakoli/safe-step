@@ -44,7 +44,7 @@ export function bounds(points: Iterable<Point>) {
   return box;
 }
 
-/* The board is seen from the south and rises towards the mountains in the north. */
+/* The board is seen from the south and rises towards the north. */
 const squash = 0.76;
 const slope = 0.11;
 const flatFrom = 560;

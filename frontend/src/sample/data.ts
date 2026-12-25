@@ -38,6 +38,7 @@ export const adminGrants: { admin: number; key: PermissionKey; city: number | nu
 
 export const cities: Omit<City, "open_count" | "total_count">[] = [
   { id: 1, name: "Tehran", slug: "tehran", status: "open" },
+  { id: 6, name: "Hamedan", slug: "hamedan", status: "open" },
   { id: 2, name: "Isfahan", slug: "isfahan", status: "locked" },
   { id: 3, name: "Shiraz", slug: "shiraz", status: "locked" },
   { id: 4, name: "Tabriz", slug: "tabriz", status: "locked" },
@@ -60,6 +61,9 @@ export const cats: { owner: number; breed: CatBreed; name: string; city: string;
   { owner: 1, breed: "scribe", name: "دبیر", city: "tehran", slug: "tehran-university", activity: "sleep", anonymous: true, daysLeft: 5 },
   { owner: 2, breed: "lotus", name: "Atossa", city: "tehran", slug: "keshavarz-park-laleh", activity: "groom", daysLeft: 64 },
   { owner: 6, breed: "courier", name: "Chapar", city: "tehran", slug: "saadat-abad", activity: "walk", daysLeft: 30 },
+  { owner: 4, breed: "immortal", name: "Arash", city: "hamedan", slug: "hegmataneh", activity: "guard", daysLeft: 52 },
+  { owner: 2, breed: "lion", name: "Alvand", city: "hamedan", slug: "sang-e-shir", activity: "sleep", daysLeft: 18 },
+  { owner: 6, breed: "scribe", name: "Shirin", city: "hamedan", slug: "ganjnameh", activity: "groom", daysLeft: 27 },
 ];
 
 /** The neighbourhoods that are open, for each city. */
@@ -69,6 +73,11 @@ export const openSlugs: Record<string, Set<string>> = {
   jordan-park-melat yusef-abad amir-abad keshavarz-park-laleh valiasr tehran-university iranshahr behjat-abad
   abbas-abad arazi-abas-abad baharestan bazaar sanglaj ferdowsi monirieh emamzadeh-yahya pamenar darakeh
   bagh-ferdous kaveh saeei nezami-ganjavi fatemi sanaei shahrak-e-ghods saadat-abad valfajr jahad`.split(/\s+/),
+  ),
+  hamedan: new Set(
+    `hegmataneh hegmataneh-boulevard bu-ali-tomb baba-taher emamzadeh-abdollah sang-e-shir ganjnameh abbas-abad abbas-abad-hill eram-park eram-boulevard
+  shohada-street ekbatan-street shariati-street takhti-street mosalla-hill jolan hammam-e-ghaleh shahnaz pardis ostadan etemadieh kuche-meshki
+  upper-saidieh lower-saidieh jahad-square bu-ali-sina-university darreh-morad-beyg honarestan farhang`.split(/\s+/),
   ),
 };
 

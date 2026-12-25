@@ -1,7 +1,7 @@
 import type { CityMap, Feature, Land, Place } from "./city";
 import type { PieceName } from "./drawings";
 import { emblemNames, type EmblemName } from "./emblems";
-import { area, bounds, contains, edgeDistance, liftAt, project, type Point, type Ring } from "./geometry";
+import { area, bounds, contains, edgeDistance, liftAt, outline, project, type Point, type Ring } from "./geometry";
 
 const mix: Record<Land, PieceName[]> = {
   forest: ["tree", "cypress", "tree", "tree", "pomegranate", "cypress"],
@@ -145,21 +145,34 @@ export function carving(place: Place): { name: EmblemName; x: number; y: number;
   return { name: emblemNames[Math.floor(steadyRandom(place.slug)() * emblemNames.length)]!, x, y, scale: Math.min(2.1, (room * 0.8) / 12) };
 }
 
+/** How far the side of a tile reaches below it, with a little room. */
+const tileSide = 17;
+/** The most that a peak rises above its foot, for a ridge of height 1. */
+const tallest = 96 * 1.25 + 32;
+
 export type Peak = { front: string; shade: string; snow: string | null; near: boolean };
 
-/** The mountains, which follow the northern edge of the city. */
-export function mountains({ places, ridge }: Pick<CityMap, "places" | "ridge">): Peak[] {
+/** The mountains, which follow the northern or the southern edge of the city. */
+export function mountains({ places, ridge }: Pick<CityMap, "places" | "ridge">): { peaks: Peak[]; /** What mountains in the south stand on. */ ground: { top: string; side: string } | null } {
   const random = steadyRandom(ridge.name);
   const edge = places.flatMap((place) => place.rings.flatMap((ring) => ring.map((point) => project(point, liftAt(place.centre, false)))));
+  const lowest = (x: number, reach: number) => Math.max(...edge.filter((point) => Math.abs(point[0] - x) < reach).map((point) => point[1]));
+  // A calm line below the city. Every tile near x is part of every number in this average, so the line never crosses a tile.
+  const calm = (x: number) => {
+    const around = Array.from({ length: 13 }, (_, i) => lowest(x + (i - 6) * 16, 100)).filter(Number.isFinite);
+    return around.reduce((sum, y) => sum + y, 0) / around.length;
+  };
+  /** Where southern mountains touch the ground: low enough that the highest peak stays below the city. */
+  const foot = (x: number) => calm(x) + tileSide + tallest * ridge.height;
   const row = (step: number, height: number, down: number, near: boolean) => {
     const peaks: Peak[] = [];
     for (let x = ridge.from; x < ridge.to; x += step) {
       const ys = edge.filter((point) => Math.abs(point[0] - x) < 34).map((point) => point[1]);
-      if (!ys.length) continue;
+      if (ridge.side === "north" && !ys.length) continue;
       const size = Math.min(1, (x - ridge.from + 80) / 330, (ridge.to + 110 - x) / 260);
       const w = step * (0.95 + random() * 0.35);
       const h = ridge.height * height * size * (0.7 + random() * 0.55);
-      const base = Math.min(...ys) + down;
+      const base = ridge.side === "north" ? Math.min(...ys) + down : foot(x) - 40 + down;
       const n = (value: number) => value.toFixed(1);
       peaks.push({
         near,
@@ -173,7 +186,21 @@ export function mountains({ places, ridge }: Pick<CityMap, "places" | "ridge">):
     }
     return peaks;
   };
-  return [...row(74, 96, 8, false), ...row(52, 52, 16, true)];
+  const peaks = [...row(74, 96, 8, false), ...row(52, 52, ridge.side === "north" ? 16 : 22, true)];
+  if (ridge.side === "north") return { peaks, ground: null };
+
+  // A long tile of rock, pointed at both ends.
+  const [start, end] = [ridge.from - 120, ridge.to + 110];
+  const upper: Point[] = [];
+  const lower: Point[] = [];
+  for (let i = 0; i <= 16; i++) {
+    const x = start + ((end - start) * i) / 16;
+    const half = 34 * Math.sin((Math.PI * i) / 16) ** 0.6;
+    upper.push([x, foot(x) + 6 - half * (0.8 + random() * 0.4)]);
+    lower.unshift([x, foot(x) + 14 + half * (0.7 + random() * 0.6)]);
+  }
+  const ring = [...upper, ...lower.slice(1, -1)];
+  return { peaks, ground: { top: outline([ring]), side: outline([[...upper, ...lower.map(([x, y]): Point => [x, y + 13])]]) } };
 }
 
 /** Finds a parking spot beside a token where the taxi covers no score. */

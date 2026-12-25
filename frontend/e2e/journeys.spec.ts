@@ -239,3 +239,13 @@ test("lists of neighbourhoods do not load any map before they need it", async ({
   await expect(page.locator(".tile").first()).toBeAttached();
   await expect.poll(() => maps.length).toBe(1);
 });
+
+test("a visitor changes the city, and the site remembers it", async ({ page }) => {
+  await page.goto("/cities");
+  await page.getByRole("link", { name: /Hamedan/ }).click();
+  await expect(page).toHaveURL(/\/hamedan$/);
+  const panel = await findPlace(page, "Hegmataneh");
+  await expect(panel.getByText(/capital of the Medes/)).toBeVisible();
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/hamedan$/);
+});

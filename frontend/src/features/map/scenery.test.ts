@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { centreOn, fit, keepNear, zoomAt } from "./camera";
+import hamedan from "@/features/cities/maps/hamedan";
 import tehran from "@/features/cities/maps/tehran";
 import { emblemNames } from "./emblems";
 import { contains, edgeDistance, liftAt, project } from "./geometry";
@@ -45,7 +46,19 @@ describe("scenery", () => {
     expect(standClear([0, 0], bazaar)).toEqual([0, 0]);
   });
 
-  it("draws mountains with snow", () => expect(mountains(tehran).some((peak) => peak.snow)).toBe(true));
+  it("draws mountains with snow", () => expect(mountains(tehran).peaks.some((peak) => peak.snow)).toBe(true));
+
+  it("keeps mountains in the south clear of every neighbourhood", () => {
+    const { peaks, ground } = mountains(hamedan);
+    expect(ground).not.toBeNull();
+    const tiles = hamedan.places.flatMap((place) => place.rings.map((ring) => ring.map((point) => project(point, liftAt(place.centre, false)))));
+    for (const { front } of peaks) {
+      const summit = front.split("L")[1]!.split(" ").map(Number) as [number, number];
+      expect(tiles.some((ring) => contains(ring, summit))).toBe(false);
+      // Nothing of the city lies below a summit.
+      for (const ring of tiles) for (const [x, y] of ring) if (Math.abs(x - summit[0]) < 20) expect(y).toBeLessThan(summit[1]);
+    }
+  });
 
   it("parks the taxi away from other scores", () => {
     expect(parkTaxi([0, 0], [[0, 0]])).toEqual([-30, 8]);

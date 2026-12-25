@@ -24,12 +24,12 @@ describe("help", () => {
 });
 
 describe("cities", () => {
-  it("links to the open city only", async () => {
+  it("links to the open cities only", async () => {
     connectSampleApi();
     show(<CityList />);
     expect(await screen.findByRole("link", { name: /Tehran.*40 neighbourhoods open/ })).toHaveAttribute("href", "/tehran");
     expect(screen.getByRole("heading", { name: "Isfahan" }).closest("li")).toHaveTextContent("Not open yet");
-    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tehran", "/hamedan"]);
   });
 
   it("uses Persian names", async () => {
