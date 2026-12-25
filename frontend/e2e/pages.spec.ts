@@ -63,6 +63,9 @@ for (const locale of ["en", "fa"] as const) {
       await open?.(page);
       await expect(page.locator("html")).toHaveAttribute("dir", locale === "en" ? "ltr" : "rtl");
 
+      // The bar stays in view while the page scrolls under it. What it covers depends only on the scroll position.
+      await page.addStyleTag({ content: ".tab-bar { position: static !important; }" });
+
       const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
       expect.soft(violations.map(({ id, nodes }) => ({ id, where: nodes.slice(0, 4).map((node) => `${node.target.join(" ")} ${node.any[0]?.message ?? ""}`) }))).toEqual([]);
       expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

@@ -20,6 +20,7 @@ Before the first `make web-e2e`, run `npx playwright install chromium` in `front
 - Unit tests stand beside the code in `src/`. They use the sample API through `src/test/api.ts`.
 - `e2e/journeys.spec.ts` follows people through the site: exploring, voting, rating, writing, reporting and running it as an admin.
 - `e2e/pages.spec.ts` opens every page in English and Persian, on a desktop and a phone. It fails on accessibility problems that WCAG 2.2 AA tools can find, and on pages wider than the screen. Add new pages to its list.
+- `e2e/touch.spec.ts` uses real touches. It checks seven sizes of phones and tablets for sideways scrolling, buttons lower than 44 px and letters that make a phone zoom in.
 - Each browser test gets its own data through the `sample_store` cookie, so tests run at the same time without disturbing each other.
 
 ## Connect the Go server
@@ -42,6 +43,13 @@ Before the first `make web-e2e`, run `npx playwright install chromium` in `front
 - Points are already projected to board units, with north at the top. They are not latitude and longitude.
 - `slug` joins a shape to a neighbourhood in the API. When two places share a name, the slug ends with the district number.
 - `land` only chooses the colour and drawings of a tile. It says nothing about safety.
+
+## Phones
+
+- `useCamera.ts` moves the map. While fingers move, only a CSS transform changes, and the browser slides a picture that is already drawn. React draws a sharp one when they stop. Do not set React state for every move.
+- Tiles outside the view, and tiles too small to see, have no small drawings.
+- `Sheet.tsx` is a panel beside the page on wide screens and a sheet to drag on phones. `TabBar.tsx` is the bar at the bottom of phones.
+- `--head` and `--bar` in `globals.css` are the heights of the header and the bar, with room for the notch.
 
 ## Sample API
 

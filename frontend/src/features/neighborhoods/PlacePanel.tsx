@@ -4,6 +4,7 @@ import { LockClosedIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/Button";
 import { shared } from "@/components/messages";
+import { Sheet } from "@/components/Sheet";
 import { Loading, LoadError } from "@/components/Status";
 import { Tabs } from "@/components/Tabs";
 import { useGate } from "@/components/useGate";
@@ -38,32 +39,28 @@ function Frame({ place, onClose, children }: { place: Place; onClose: () => void
   const fa = useLocale() === "fa";
   const name = fa ? place.fa : place.en;
   return (
-    <section
-      aria-label={name}
-      onKeyDown={(event) => event.key === "Escape" && !(event.target as Element).closest("dialog, [role=menu]") && onClose()}
-      className="flex min-h-0 flex-col bg-paper max-md:h-[58%] max-md:border-t max-md:border-line md:w-[420px] md:shrink-0 md:border-e md:border-line"
+    <Sheet
+      label={name}
+      onClose={onClose}
+      header={
+        <header className="flex items-center gap-3.5 px-5 md:pt-4">
+          <PlaceShape slug={place.slug} />
+          <div className="min-w-0">
+            <h2 className="text-xl">{name}</h2>
+            <p className="text-sm text-muted">
+              <bdi lang={fa ? "en" : "fa"}>{fa ? place.en : place.fa}</bdi>
+              {" · "}
+              {t.district(format.number(place.district))}
+            </p>
+          </div>
+          <button type="button" aria-label={s.close} onClick={onClose} className="ms-auto grid size-11 shrink-0 place-items-center self-start rounded-lg hover:bg-wash">
+            <XMarkIcon className="size-5" />
+          </button>
+        </header>
+      }
     >
-      <header className="flex items-center gap-3.5 px-5 pt-4">
-        <PlaceShape slug={place.slug} />
-        <div className="min-w-0">
-          <h2 className="text-xl">{name}</h2>
-          <p className="text-sm text-muted">
-            <bdi lang={fa ? "en" : "fa"}>{fa ? place.en : place.fa}</bdi>
-            {" · "}
-            {t.district(format.number(place.district))}
-          </p>
-        </div>
-        <button
-          type="button"
-          aria-label={s.close}
-          onClick={onClose}
-          className="ms-auto grid size-11 shrink-0 place-items-center self-start rounded-lg hover:bg-wash"
-        >
-          <XMarkIcon className="size-5" />
-        </button>
-      </header>
-      <div className="min-h-0 flex-1 overflow-auto overscroll-contain px-5 pb-8 pt-4">{children}</div>
-    </section>
+      {children}
+    </Sheet>
   );
 }
 

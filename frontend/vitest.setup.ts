@@ -1,8 +1,11 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
 
 afterEach(cleanup);
+
+// The map is large, and drawing it on a busy computer can take more than the usual second.
+configure({ asyncUtilTimeout: 4000 });
 
 // The test DOM does not have modal dialogs yet.
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {

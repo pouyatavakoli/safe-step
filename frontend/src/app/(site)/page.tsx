@@ -11,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function HomePage() {
   const t = mapMessages[await getLocale()];
   return (
-    <main id="main" className="relative h-[calc(100dvh-64px)] overflow-hidden">
+    <main id="main" className="relative h-[calc(100dvh-var(--head)-var(--bar))] overflow-hidden">
       <h1 className="sr-only">{t.title}</h1>
       <Suspense>
         <MapView />

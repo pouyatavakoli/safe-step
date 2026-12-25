@@ -4,9 +4,11 @@ import { MoonIcon, SunIcon } from "@heroicons/react/24/outline";
 import { useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { Loading, LoadError } from "@/components/Status";
+import { halfSheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { ApiError } from "@/lib/api";
 import { PlacePanel } from "@/features/neighborhoods/PlacePanel";
+import { usePhone } from "@/lib/useMediaQuery";
 import { useFormat, useMessages } from "@/lib/i18n/client";
 import type { MapArea } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
@@ -26,6 +28,7 @@ export function MapView() {
   const toast = useToast();
   const [time, setTime] = useState<Time>("day");
   const place = useSelectedPlace();
+  const phone = usePhone();
   const { data: areas, error, reload } = useApi<MapArea[]>("/cities/tehran/map");
 
   function choose(slug: string, open: boolean) {
@@ -47,9 +50,11 @@ export function MapView() {
     );
   }
 
+  // Beside an open sheet there is little map left, so the buttons shrink to their icons.
+  const small = place ? "max-md:sr-only" : "";
   const status = areas.find((area) => area.slug === place?.slug)?.status;
   return (
-    <div className="flex h-full flex-col-reverse md:flex-row">
+    <div className="relative flex h-full">
       {place && <PlacePanel key={place.slug} place={place} locked={status !== "open"} onClose={() => showPlace(null)} onChanged={reload} />}
       <div className="relative min-w-0 flex-1">
         <Board
@@ -58,18 +63,19 @@ export function MapView() {
           time={time}
           selected={place?.slug ?? null}
           onChoose={choose}
+          covered={place && phone ? halfSheet : 0}
           controls={(camera) => (
             <>
               <Legend time={time} hidden={place !== null} />
-              <div className="absolute bottom-7 end-3 flex flex-wrap items-end justify-end gap-2 md:end-5">
+              <div className="absolute bottom-[calc(var(--covered)+28px)] end-3 flex flex-wrap items-end justify-end gap-2 md:end-5">
                 <div role="group" aria-label={t.time} className={`flex p-1 ${box}`}>
                   <button type="button" aria-pressed={time === "day"} onClick={() => setTime("day")} className={control}>
                     <SunIcon className="size-5" />
-                    {t.day}
+                    <span className={small}>{t.day}</span>
                   </button>
                   <button type="button" aria-pressed={time === "night"} onClick={() => setTime("night")} className={control}>
                     <MoonIcon className="size-5" />
-                    {t.night}
+                    <span className={small}>{t.night}</span>
                   </button>
                 </div>
                 <ZoomButtons camera={camera} />
@@ -87,7 +93,7 @@ function Legend({ time, hidden }: { time: Time; hidden: boolean }) {
   const format = useFormat();
   return (
     <div
-      className={`absolute start-3 flex items-center gap-5 px-3.5 py-2 text-sm text-muted max-md:top-3 md:bottom-7 md:start-5 ${box} ${hidden ? "max-lg:hidden" : ""}`}
+      className={`absolute start-3 flex items-center gap-5 px-3.5 py-2 text-sm text-muted max-lg:top-3 lg:bottom-7 lg:start-5 ${box} ${hidden ? "max-lg:hidden" : ""}`}
     >
       <span className="flex items-center gap-2">
         <svg viewBox="-13 -13 26 28" className="h-7 w-6" aria-hidden="true">

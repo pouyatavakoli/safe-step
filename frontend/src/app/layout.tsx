@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: { default: "SafeStep", template: "%s · SafeStep" }, description: shared[await getLocale()].description };
 }
 
-export const viewport: Viewport = { themeColor: "#ffffff" };
+export const viewport: Viewport = { themeColor: "#ffffff", viewportFit: "cover" };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const [locale, me] = await Promise.all([getLocale(), getMe()]);
