@@ -4,7 +4,7 @@ import { Suspense, useMemo } from "react";
 import { useCity } from "@/features/cities/useCity";
 import { Piece, PieceDefinitions } from "@/features/map/drawings";
 import { liftAt, project, raisedTile } from "@/features/map/geometry";
-import { scatter, standClear, streets } from "@/features/map/scenery";
+import { scatter, streets } from "@/features/map/scenery";
 import type { CatActivity, CatBreed, PlaceRef } from "@/lib/types";
 import { CatArt } from "./CatArt";
 
@@ -24,14 +24,13 @@ function Scene({ place: { city_slug, neighborhood_slug: slug }, breed, activity,
   const place = city.find(slug)!;
   const drawn = useMemo(() => {
     const [x, y] = project(place.centre, liftAt(place.centre, true));
-    const landmarks = city.landmarksIn(slug);
     return {
       at: [x, y] as const,
       tile: raisedTile(place.rings, place.centre, true),
       road: streets(place).path,
-      pieces: scatter(place, [...landmarks.map(({ at }) => standClear(at, place)), place.centre]).filter((piece) => Math.abs(piece.x - x) > 24 || piece.y < y - 26 || piece.y > y + 12),
+      pieces: scatter(place, [place.centre]).filter((piece) => Math.abs(piece.x - x) > 24 || piece.y < y - 26 || piece.y > y + 12),
     };
-  }, [city, place, slug]);
+  }, [place]);
   const [x, y] = drawn.at;
   return (
     <svg viewBox={`${x - 48} ${y - 42} 96 66`} role="img" aria-label={label} className="cat-scene block w-full rounded-xl">

@@ -9,6 +9,7 @@ import { useToast } from "@/components/Toast";
 import { ApiError } from "@/lib/api";
 import { CatDialog } from "@/features/cats/CatCard";
 import { cityCookie } from "@/features/cities/cities";
+import { CityMenu } from "@/features/cities/CityMenu";
 import { useCity } from "@/features/cities/useCity";
 import { useCityName } from "@/features/cities/useCityName";
 import { PlacePanel } from "@/features/neighborhoods/PlacePanel";
@@ -85,6 +86,9 @@ export function MapView({ city: slug }: { city: string }) {
           covered={place && phone ? halfSheet : 0}
           controls={(camera) => (
             <>
+              <div className="absolute start-3 top-3 z-10 md:start-5 md:top-5">
+                <CityMenu city={slug} />
+              </div>
               <Legend time={time} hidden={place !== null} />
               <div className="absolute bottom-[calc(var(--covered)+28px)] end-3 flex flex-wrap items-end justify-end gap-2 md:end-5">
                 <div role="group" aria-label={t.time} className={`flex p-1 ${box}`}>
@@ -112,7 +116,7 @@ function Legend({ time, hidden }: { time: Time; hidden: boolean }) {
   const format = useFormat();
   return (
     <div
-      className={`absolute start-3 flex items-center gap-5 px-3.5 py-2 text-sm text-muted max-lg:top-3 lg:bottom-7 lg:start-5 ${box} ${hidden ? "max-xl:hidden" : ""}`}
+      className={`absolute start-3 flex items-center gap-5 px-3.5 py-2 text-sm text-muted max-lg:top-[68px] md:max-lg:top-[76px] lg:bottom-7 lg:start-5 ${box} ${hidden ? "max-xl:hidden" : ""}`}
     >
       <span className="flex items-center gap-2">
         <svg viewBox="-13 -13 26 28" className="h-7 w-6" aria-hidden="true">

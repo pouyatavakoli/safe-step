@@ -82,14 +82,12 @@ type Source = {
   horizon?: Horizon[];
   /** The neighbourhood where the sleeping cat lives, and what it says when it wakes up. */
   mascot: { home: string; says: { en: string; fa: string } };
-  /** Where the taxi waits until a visitor chooses a place. */
-  taxi: string;
 };
 
 export type CityMap = ReturnType<typeof makeCity>;
 
 /** Everything that the map needs to know about one city. */
-export function makeCity({ slug, places, landmarks: known, ridge, horizon = [], mascot, taxi }: Source) {
+export function makeCity({ slug, places, landmarks: known, ridge, horizon = [], mascot }: Source) {
   const bySlug = new Map(places.map((place) => [place.slug, place]));
   /** The landmarks, each with the neighbourhood it stands in. */
   const landmarks = known.map((landmark) => ({ ...landmark, slug: landmark.slug ?? places.find((place) => place.rings.some((ring) => contains(ring, landmark.at)))?.slug }));
@@ -100,7 +98,6 @@ export function makeCity({ slug, places, landmarks: known, ridge, horizon = [], 
     ridge,
     horizon,
     mascot,
-    taxi,
     /** Its districts in order. Empty when the map data has none. */
     districts: [...new Set(places.flatMap((place) => place.district ?? []))].sort((a, b) => a - b),
     find: (place: string) => bySlug.get(place),

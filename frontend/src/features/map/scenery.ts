@@ -1,6 +1,5 @@
 import type { CityMap, Feature, Land, Place } from "./city";
 import type { PieceName } from "./drawings";
-import { emblemNames, type EmblemName } from "./emblems";
 import { area, bounds, contains, edgeDistance, liftAt, outline, project, type Point, type Ring } from "./geometry";
 
 const mix: Record<Land, PieceName[]> = {
@@ -108,17 +107,6 @@ export function scatter(place: Place, landmarks: readonly Point[] = []): PlacedP
     .sort((a, b) => a.y - b.y);
 }
 
-/** Moves a landmark aside when it would stand behind the score of its tile. */
-export function standClear(at: Point, place: Place | undefined): Point {
-  if (!place) return at;
-  const [dx, dy] = [at[0] - place.centre[0], at[1] - place.centre[1]];
-  if (Math.abs(dx) > 24 || dy < -20 || dy > 44) return at;
-  const inside = [Math.sign(dx) || 1, -(Math.sign(dx) || 1)]
-    .map((side): Point => [place.centre[0] + side * 26, place.centre[1] + Math.max(-4, Math.min(12, dy))])
-    .find((spot) => contains(place.rings[0]!, spot));
-  return inside ?? at;
-}
-
 const beside: Point[] = [[21, 10], [-21, 10], [0, 31], [23, -9], [-23, -9], [36, 6], [-36, 6]];
 
 /** Where cats live on a tile, and how large they are: beside the score, never on it, and clear of landmarks and each other. */
@@ -136,13 +124,6 @@ export function catSpots(place: Place, landmarks: readonly Point[], count: numbe
     }
   }
   return spots;
-}
-
-/** The carving on the back of a locked tile: always the same one for the same place. */
-export function carving(place: Place): { name: EmblemName; x: number; y: number; scale: number } {
-  const [x, y] = project(place.centre, liftAt(place.centre, false));
-  const room = edgeDistance(place.rings[0]!, place.centre);
-  return { name: emblemNames[Math.floor(steadyRandom(place.slug)() * emblemNames.length)]!, x, y, scale: Math.min(2.1, (room * 0.8) / 12) };
 }
 
 /** How far the side of a tile reaches below it, with a little room. */
@@ -203,14 +184,6 @@ export function mountains({ places, ridge }: Pick<CityMap, "places" | "ridge">):
   }
   const ring = [...upper, ...lower.slice(1, -1)];
   return { peaks, ground: { top: outline([ring]), side: outline([[...upper, ...lower.map(([x, y]): Point => [x, y + 13])]]) } };
-}
-
-/** Finds a parking spot beside a token where the taxi covers no score. */
-export function parkTaxi([x, y]: Point, tokens: readonly Point[]): Point {
-  const beside: Point[] = [[-30, 8], [30, 8], [-24, -18], [24, -18], [0, -26], [-40, 12], [40, 12], [0, 38]];
-  const free = ([dx, dy]: Point) => tokens.every((token) => Math.hypot(token[0] - x - dx, (token[1] - y - dy) * 1.2) > 25);
-  const [dx, dy] = beside.find(free) ?? [-44, 14];
-  return [x + dx, y + dy];
 }
 
 /** One to five dots under a score. More ratings give more dots. */

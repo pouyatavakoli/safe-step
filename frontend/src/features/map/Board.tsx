@@ -6,16 +6,14 @@ import { CatOnTile } from "@/features/cats/CatScene";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
 import type { Cat as MapCat, MapArea } from "@/lib/types";
 import type { CityMap, Place } from "./city";
-import { Piece, PieceDefinitions, Taxi } from "./drawings";
-import { EmblemDefinitions } from "./emblems";
+import { Piece, PieceDefinitions } from "./drawings";
 import { bounds, edgeDistance, liftAt, project, raisedTile, type Point } from "./geometry";
 import { mapMessages, type Time } from "./messages";
-import { carving, catSpots, confidenceDots, mountains, parkTaxi, scatter, standClear, streets } from "./scenery";
-import { layoutTokens } from "./tokens";
+import { arrange, landmarkScale, placeLandmarks, tokenPoint } from "./placing";
+import { catSpots, confidenceDots, mountains, scatter, streets } from "./scenery";
 import { useCamera } from "./useCamera";
 import type { CameraButtons } from "./ZoomButtons";
 
-const tokenPoint = (place: Place) => project(place.centre, liftAt(place.centre, true));
 const cornersOf = (list: readonly Place[], open: boolean) =>
   bounds(list.flatMap((place) => place.rings[0]!.map((point) => project(point, liftAt(place.centre, open)))));
 const placeZoom = 2.5;
@@ -40,20 +38,19 @@ function layoutOf(city: CityMap) {
 
 /** From this zoom on, cats move and people can tap them. Below it they are too small for a finger. */
 const catZoom = 1.3;
-const mascotSpot = (place: Place): Point => [place.centre[0] + 33, place.centre[1] + 16];
+const noSpots: readonly Point[] = [];
 const onActivate = (run: () => void) => (event: KeyboardEvent) => {
   if (event.key !== "Enter" && event.key !== " ") return;
   event.preventDefault();
   run();
 };
 
-type TileProps = { city: CityMap; place: Place; open: boolean; selected: boolean; shaking: boolean; /** Small drawings are left out when nobody could see them. */ detailed: boolean; label?: string; choose?: (slug: string) => void };
+type TileProps = { place: Place; /** Where landmarks stand, so that nothing else is drawn there. */ taken: readonly Point[]; open: boolean; selected: boolean; shaking: boolean; /** Small drawings are left out when nobody could see them. */ detailed: boolean; label?: string; choose?: (slug: string) => void };
 
-const Tile = memo(function Tile({ city, place, open, selected, shaking, detailed, label, choose }: TileProps) {
+const Tile = memo(function Tile({ place, taken, open, selected, shaking, detailed, label, choose }: TileProps) {
   const { top, side } = useMemo(() => raisedTile(place.rings, place.centre, open), [place, open]);
-  const pieces = useMemo(() => (open && detailed ? scatter(place, city.landmarksIn(place.slug).map(({ at }) => standClear(at, place))) : []), [city, place, open, detailed]);
+  const pieces = useMemo(() => (open && detailed ? scatter(place, taken) : []), [place, taken, open, detailed]);
   const roads = useMemo(() => (open && detailed ? streets(place).path : ""), [place, open, detailed]);
-  const emblem = open || !detailed ? null : carving(place);
   return (
     <g
       className={`tile ${choose ? "can-choose" : ""} ${open ? "is-open" : ""} ${selected ? "is-selected" : ""} ${shaking ? "is-shaking" : ""}`}
@@ -68,7 +65,6 @@ const Tile = memo(function Tile({ city, place, open, selected, shaking, detailed
         {pieces.map((piece, i) => (
           <Piece key={i} {...piece} />
         ))}
-        {emblem && <use className="emblem" href={`#emblem-${emblem.name}`} transform={`translate(${emblem.x.toFixed(1)} ${emblem.y.toFixed(1)}) scale(${emblem.scale.toFixed(2)})`} />}
       </g>
     </g>
   );
@@ -136,7 +132,7 @@ type Props = {
   selected?: string | null;
   /** Called with a tile that the visitor chooses. Without it the board is a picture. */
   onChoose?: (slug: string, open: boolean) => void;
-  /** Admins see every tile the same way, without scores, taxi or cat. */
+  /** Admins see every tile the same way, without scores or cats. */
   managing?: boolean;
   /** The part of the board, from the bottom, that something else covers. From 0 to 1. */
   covered?: number;
@@ -177,17 +173,25 @@ export function Board({ city, areas, cats = noCats, onCat, label, time = "day", 
     return new Set(city.places.filter((place) => { const box = layout.boxes.get(place.slug)!; return box.left < right && box.right > left && box.top < bottom && box.bottom > top; }).map((place) => place.slug));
   }, [drawn, size, pad, city, layout]);
 
+  const standing = useMemo(() => placeLandmarks(city, openPlaces), [city, openPlaces]);
+  /** What stands on each tile, for the small drawings and the cats. */
+  const takenOn = useMemo(() => {
+    const spots = new Map<string, Point[]>();
+    const add = (slug: string | undefined, spot: Point) => slug && spots.set(slug, [...(spots.get(slug) ?? []), spot]);
+    for (const { slug, en } of city.landmarks) add(slug, standing.landmarks.get(en)!.spot);
+    if (standing.mascot) add(city.mascot.home, standing.mascot.spot);
+    return spots;
+  }, [city, standing]);
+
   const catHomes = useMemo(
     () =>
       openPlaces.flatMap((place) => {
         const here = cats.filter((one) => one.neighborhood_slug === place.slug);
         if (!here.length) return [];
-        const taken = city.landmarksIn(place.slug).map(({ at }) => standClear(at, place));
-        if (place.slug === city.mascot.home) taken.push(mascotSpot(place));
-        const spots = catSpots(place, taken, here.length);
-        return here.map((one, i) => ({ cat: one, at: project(spots[i]!.at, liftAt(place.centre, true)), scale: spots[i]!.scale }));
+        const spots = catSpots(place, takenOn.get(place.slug) ?? noSpots, here.length);
+        return here.map((one, i) => ({ cat: one, centre: tokenPoint(place), at: project(spots[i]!.at, liftAt(place.centre, true)), scale: spots[i]!.scale }));
       }),
-    [cats, openPlaces, city],
+    [cats, openPlaces, takenOn],
   );
 
   const areaRef = useRef({ areaOf, onChoose });
@@ -203,15 +207,18 @@ export function Board({ city, areas, cats = noCats, onCat, label, time = "day", 
 
   const nameOf = (place: Place) => place[locale === "fa" ? "fa" : "en"];
   const scoreOf = (slug: string) => areaOf.get(slug)?.score?.[time] ?? null;
-  const withTokens = managing ? [] : [...openPlaces].sort((a, b) => Number(b.slug === selected) - Number(a.slug === selected));
-  const tokenLayout = layoutTokens(
-    withTokens.map((place) => ({ slug: place.slug, at: tokenPoint(place), name: nameOf(place), room: layout.rooms.get(place.slug)! })),
+  const ratingsOf = (slug: string) => areaOf.get(slug)?.score?.rating_count ?? 0;
+  /** The chosen place first, then the ones that most people rated. */
+  const withTokens = managing ? [] : [...openPlaces].sort((a, b) => Number(b.slug === selected) - Number(a.slug === selected) || ratingsOf(b.slug) - ratingsOf(a.slug));
+  const arrangement = arrange({
+    tokens: withTokens.map((place) => ({ slug: place.slug, at: tokenPoint(place), name: nameOf(place), room: layout.rooms.get(place.slug)!, pin: interactive && place.slug === selected })),
+    landmarks: standing.landmarks,
+    mascot: interactive && !managing ? standing.mascot : null,
+    cats: managing ? [] : catHomes.map(({ cat, centre, at, scale }) => ({ id: cat.id, centre, at, scale })),
     zoom,
-  );
+    closeUp: catZoom,
+  });
   const openNames = new Set(openPlaces.map((place) => place.slug));
-  const cat = interactive && !managing && openNames.has(city.mascot.home) ? city.find(city.mascot.home)! : null;
-  const taxiAt = !interactive || managing || !openPlaces.length ? null : (openPlaces.find((p) => p.slug === selected) ?? openPlaces.find((p) => p.slug === city.taxi) ?? openPlaces[0]!);
-  const taxi = taxiAt && parkTaxi(tokenPoint(taxiAt), [...openPlaces.map(tokenPoint), ...city.landmarksIn(taxiAt.slug).map(({ at }) => project(standClear(at, taxiAt), liftAt(taxiAt.centre, true)))]);
 
   /** Brings a tile into view when the keyboard reaches one outside it. */
   const reveal = (target: EventTarget) => {
@@ -239,7 +246,6 @@ export function Board({ city, areas, cats = noCats, onCat, label, time = "day", 
       >
         <defs>
           <PieceDefinitions time={time} />
-          <EmblemDefinitions />
         </defs>
         {drawn && size && (
           <g transform={`translate(${drawn.x + pad * size.width} ${drawn.y + pad * size.height}) scale(${drawn.zoom})`}>
@@ -266,8 +272,8 @@ export function Board({ city, areas, cats = noCats, onCat, label, time = "day", 
               return (
                 <Tile
                   key={place.slug}
-                  city={city}
                   place={place}
+                  taken={takenOn.get(place.slug) ?? noSpots}
                   open={open}
                   selected={place.slug === selected}
                   shaking={place.slug === shaking}
@@ -277,35 +283,42 @@ export function Board({ city, areas, cats = noCats, onCat, label, time = "day", 
                 />
               );
             })}
-            {city.landmarks.map(({ kind, at, en, slug }) => {
-              const under = slug && city.find(slug);
-              const [x, y] = project(standClear(at, under || undefined), under ? liftAt(under.centre, openNames.has(under.slug)) : 0);
+            {city.landmarks.map(({ kind, en }) => {
+              const [x, y] = standing.landmarks.get(en)!.at;
               return (
-                <g key={en} className="landmark">
-                  <Piece name={kind} x={x} y={y} scale={0.8} />
+                <g key={en} className={`landmark ${arrangement.hidden.has(en) ? "is-away" : ""}`}>
+                  <Piece name={kind} x={x} y={y} scale={landmarkScale} />
                 </g>
               );
             })}
             {city.ridge.side === "south" && <Mountains {...layout.mountains} />}
-            {cat && <Cat at={project(mascotSpot(cat), liftAt(cat.centre, true))} says={city.mascot.says} />}
+            {arrangement.mascot && <Cat at={standing.mascot!.at} says={city.mascot.says} />}
             <g className="tokens" aria-hidden="true">
-              {withTokens.map((place) => {
-                const { scale, nameSize, nameShown } = tokenLayout.get(place.slug)!;
+              {/* The last one is on top, so the chosen place comes last. */}
+              {[...withTokens].reverse().map((place) => {
+                const room = arrangement.tokens.get(place.slug);
+                if (!room) return null;
+                const { scale, dot, name } = room;
+                const pinned = interactive && place.slug === selected;
                 const [x, y] = tokenPoint(place);
-                const scored = scoreOf(place.slug) !== null;
-                const dots = confidenceDots(areaOf.get(place.slug)?.score?.rating_count ?? 0);
+                const scored = !dot && scoreOf(place.slug) !== null;
+                const dots = confidenceDots(ratingsOf(place.slug));
                 return (
-                  <g key={place.slug} transform={`translate(${x} ${y}) scale(${scale})`} className={hovered === place.slug ? "is-raised" : ""}>
+                  <g key={place.slug} transform={`translate(${x} ${y}) scale(${scale})`} className={`${hovered === place.slug ? "is-raised" : ""} ${pinned ? "is-pinned" : ""}`}>
                     <g className="token">
-                      <circle cy={scored ? 2.4 : 1.2} r={scored ? 12.6 : 4.6} fill="var(--token-rim)" />
-                      <circle className="disc" r={scored ? 12.6 : 4.6} />
+                      {pinned ? (
+                        <path className="token-pin" d="M0 21C-3.5 14.5-14 9.5-14 0A14 14 0 0 1 14 0C14 9.5 3.5 14.5 0 21Z" />
+                      ) : (
+                        <circle cy={scored ? 2.4 : 1.2} r={scored ? 12.6 : 4.6} fill="var(--token-rim)" />
+                      )}
+                      <circle className="disc" r={pinned && scored ? 11.4 : scored ? 12.6 : 4.6} />
                       {scored && <text y="3.4">{format.score(scoreOf(place.slug))}</text>}
                       {scored && Array.from({ length: dots }, (_, i) => (
                         <circle key={i} cx={(i - (dots - 1) / 2) * 3.7} cy="7.4" r="1.25" fill="var(--color-accent)" />
                       ))}
                     </g>
-                    {interactive && nameShown && (
-                      <text className="name" y={scored ? 24 : 14} style={{ fontSize: nameSize }}>
+                    {interactive && name && (
+                      <text className="name" y={name.y} style={{ fontSize: name.size }}>
                         {nameOf(place)}
                       </text>
                     )}
@@ -313,21 +326,17 @@ export function Board({ city, areas, cats = noCats, onCat, label, time = "day", 
                 );
               })}
             </g>
-            {taxi && (
-              <g className="taxi" style={{ transform: `translate(${taxi[0]}px, ${taxi[1]}px) scale(.72)` }}>
-                <Taxi />
-              </g>
-            )}
           </g>
         )}
       </svg>
       {drawn &&
         size &&
         catHomes
-          .filter(({ cat: one }) => inView.has(one.neighborhood_slug))
-          .map(({ cat: one, at: [x, y], scale }) => (
-            <LivingCat key={one.id} cat={one} x={drawn.x + pad * size.width + x * drawn.zoom} y={drawn.y + pad * size.height + y * drawn.zoom} scale={scale * drawn.zoom} awake={drawn.zoom >= catZoom} onChoose={onCat} />
-          ))}
+          .filter(({ cat: one }) => inView.has(one.neighborhood_slug) && arrangement.cats.has(one.id))
+          .map(({ cat: one, scale }) => {
+            const [x, y] = arrangement.cats.get(one.id)!;
+            return <LivingCat key={one.id} cat={one} x={drawn.x + pad * size.width + x * drawn.zoom} y={drawn.y + pad * size.height + y * drawn.zoom} scale={scale * drawn.zoom} awake={drawn.zoom >= catZoom} onChoose={onCat} />;
+          })}
       </div>
       {controls?.({ zoomIn: () => zoomBy(1.5), zoomOut: () => zoomBy(1 / 1.5), home: goHome, closest, furthest })}
       {interactive ? (

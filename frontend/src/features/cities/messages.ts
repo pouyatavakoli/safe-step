@@ -8,6 +8,8 @@ export const cityMessages = defineMessages(
     open: (n: string) => `${n} neighbourhoods open`,
     visit: "Explore the map",
     locked: "Not open yet",
+    change: (city: string) => `${city}, change city`,
+    all: "See all cities",
   },
   {
     fa: {
@@ -17,6 +19,8 @@ export const cityMessages = defineMessages(
       open: (n) => `${n} محلهٔ باز`,
       visit: "گشت در نقشه",
       locked: "هنوز باز نشده",
+      change: (city) => `${city}، تغییر شهر`,
+      all: "دیدن همهٔ شهرها",
     },
   },
 );

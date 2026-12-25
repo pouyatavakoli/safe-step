@@ -212,16 +212,3 @@ export const PieceDefinitions = memo(function PieceDefinitions({ time }: { time:
 export function Piece({ name, x, y, scale }: { name: PieceName; x: number; y: number; scale: number }) {
   return <use href={`#piece-${name}`} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${scale.toFixed(2)})`} />;
 }
-
-export function Taxi() {
-  return (
-    <>
-      <ellipse cy="1" rx="13" ry="3" fill="#0003" />
-      <path d="M-12-2v-4l3-1 3-5H5l4 5 3 1v4Z" fill="#f2b632" />
-      <path d="M-5-10.6-7-7H-.5v-3.6zM.8-10.6V-7H7L4.4-10.6z" fill="#17324d" />
-      <path d="M-2.5-14.5h5v2.6h-5z" fill="#fff" />
-      <circle cx="-7" cy="-1.4" r="2.6" fill="#17324d" />
-      <circle cx="7" cy="-1.4" r="2.6" fill="#17324d" />
-    </>
-  );
-}
