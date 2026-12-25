@@ -1,4 +1,5 @@
 import hamedan from "@/features/cities/maps/hamedan";
+import shiraz from "@/features/cities/maps/shiraz";
 import tehran from "@/features/cities/maps/tehran";
 import type { CityMap } from "@/features/map/city";
 import type { Activity, ApplicationStatus, Ban, Cat, CatBreed, City, Donation, Notification, PermissionKey, PlaceStatus, Rating, Relationship, Role, SafetyDimension } from "@/lib/types";
@@ -103,7 +104,7 @@ function sampleRatings(slug: string): StoredArea["base"] {
 }
 
 /** The cities whose shapes are ready. */
-const maps: CityMap[] = [tehran, hamedan];
+const maps: CityMap[] = [tehran, hamedan, shiraz];
 
 export function createStore(): Store {
   let nextId = 1000;

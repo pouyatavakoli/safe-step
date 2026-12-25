@@ -56,6 +56,9 @@ export function searchIn<T extends { en: string; fa: string }>(places: readonly 
   };
 }
 
+/** A famous place far outside the city. It stands in its real direction, but closer than it is. */
+export type Horizon = { kind: LandmarkName; at: Point; en: string; fa: string; /** The real distance from the middle of the city, in a straight line. */ kilometres: number };
+
 /** The mountains behind a city. */
 export type Ridge = {
   /** Any word. The same word always draws the same peaks. */
@@ -67,6 +70,8 @@ export type Ridge = {
   height: number;
   /** Which edge of the city the mountains follow. Those in the south stand in front of it, and cover no neighbourhood. */
   side: "north" | "south";
+  /** Puts the mountains on a long rock of their own, for cities with open space at that edge. */
+  rock?: boolean;
 };
 
 type Source = {
@@ -74,6 +79,7 @@ type Source = {
   places: Place[];
   landmarks: Landmark[];
   ridge: Ridge;
+  horizon?: Horizon[];
   /** The neighbourhood where the sleeping cat lives, and what it says when it wakes up. */
   mascot: { home: string; says: { en: string; fa: string } };
   /** Where the taxi waits until a visitor chooses a place. */
@@ -83,7 +89,7 @@ type Source = {
 export type CityMap = ReturnType<typeof makeCity>;
 
 /** Everything that the map needs to know about one city. */
-export function makeCity({ slug, places, landmarks: known, ridge, mascot, taxi }: Source) {
+export function makeCity({ slug, places, landmarks: known, ridge, horizon = [], mascot, taxi }: Source) {
   const bySlug = new Map(places.map((place) => [place.slug, place]));
   /** The landmarks, each with the neighbourhood it stands in. */
   const landmarks = known.map((landmark) => ({ ...landmark, slug: landmark.slug ?? places.find((place) => place.rings.some((ring) => contains(ring, landmark.at)))?.slug }));
@@ -92,6 +98,7 @@ export function makeCity({ slug, places, landmarks: known, ridge, mascot, taxi }
     places,
     landmarks,
     ridge,
+    horizon,
     mascot,
     taxi,
     /** Its districts in order. Empty when the map data has none. */

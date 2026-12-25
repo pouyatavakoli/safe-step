@@ -153,31 +153,33 @@ const tallest = 96 * 1.25 + 32;
 export type Peak = { front: string; shade: string; snow: string | null; near: boolean };
 
 /** The mountains, which follow the northern or the southern edge of the city. */
-export function mountains({ places, ridge }: Pick<CityMap, "places" | "ridge">): { peaks: Peak[]; /** What mountains in the south stand on. */ ground: { top: string; side: string } | null } {
+export function mountains({ places, ridge }: Pick<CityMap, "places" | "ridge">): { peaks: Peak[]; /** The rock below them. */ ground: { top: string; side: string } | null } {
   const random = steadyRandom(ridge.name);
   const edge = places.flatMap((place) => place.rings.flatMap((ring) => ring.map((point) => project(point, liftAt(place.centre, false)))));
-  const lowest = (x: number, reach: number) => Math.max(...edge.filter((point) => Math.abs(point[0] - x) < reach).map((point) => point[1]));
-  // A calm line below the city. Every tile near x is part of every number in this average, so the line never crosses a tile.
+  const north = ridge.side === "north";
+  const last = (x: number, reach: number) => (north ? Math.min : Math.max)(...edge.filter((point) => Math.abs(point[0] - x) < reach).map((point) => point[1]));
+  // A calm line along the city. In the south, every tile near x is part of every number in this average, so the line never crosses one.
   const calm = (x: number) => {
-    const around = Array.from({ length: 13 }, (_, i) => lowest(x + (i - 6) * 16, 100)).filter(Number.isFinite);
+    const around = Array.from({ length: 13 }, (_, i) => last(x + (i - 6) * 16, 100)).filter(Number.isFinite);
     return around.reduce((sum, y) => sum + y, 0) / around.length;
   };
-  /** Where southern mountains touch the ground: low enough that the highest peak stays below the city. */
-  const foot = (x: number) => calm(x) + tileSide + tallest * ridge.height;
+  /** Where the mountains touch their rock. In the south it is low enough that the highest peak stays below the city. */
+  const foot = (x: number) => calm(x) + (north ? 20 : tileSide + tallest * ridge.height);
   const row = (step: number, height: number, down: number, near: boolean) => {
     const peaks: Peak[] = [];
     for (let x = ridge.from; x < ridge.to; x += step) {
       const ys = edge.filter((point) => Math.abs(point[0] - x) < 34).map((point) => point[1]);
-      if (ridge.side === "north" && !ys.length) continue;
+      if (!ridge.rock && !ys.length) continue;
       const size = Math.min(1, (x - ridge.from + 80) / 330, (ridge.to + 110 - x) / 260);
       const w = step * (0.95 + random() * 0.35);
       const h = ridge.height * height * size * (0.7 + random() * 0.55);
-      const base = ridge.side === "north" ? Math.min(...ys) + down : foot(x) - 40 + down;
+      const base = ridge.rock ? foot(x) - 40 + down : Math.min(...ys) + down;
       const n = (value: number) => value.toFixed(1);
+      const bottom = (at: number) => `${n(at)} ${n(ridge.rock ? foot(at) + down : base + 40)}`;
       peaks.push({
         near,
-        front: `M${n(x - w)} ${n(base + 40)}L${n(x)} ${n(base - h)}L${n(x + w)} ${n(base + 40)}Z`,
-        shade: `M${n(x)} ${n(base - h)}L${n(x + w)} ${n(base + 40)}H${n(x + w * 0.2)}L${n(x - w * 0.1)} ${n(base - h * 0.42)}Z`,
+        front: `M${bottom(x - w)}L${n(x)} ${n(base - h)}L${bottom(x + w)}Z`,
+        shade: `M${n(x)} ${n(base - h)}L${bottom(x + w)}L${bottom(x + w * 0.2)}L${n(x - w * 0.1)} ${n(base - h * 0.42)}Z`,
         snow:
           size > 0.55
             ? `M${n(x)} ${n(base - h)}l${n(-w * 0.24)} ${n((h + 40) * 0.24)}l${n(w * 0.13)} ${n(-h * 0.03)}l${n(w * 0.1)} ${n(h * 0.1)}l${n(w * 0.12)} ${n(-h * 0.1)}l${n(w * 0.13)} ${n(h * 0.03)}Z`
@@ -186,8 +188,8 @@ export function mountains({ places, ridge }: Pick<CityMap, "places" | "ridge">):
     }
     return peaks;
   };
-  const peaks = [...row(74, 96, 8, false), ...row(52, 52, ridge.side === "north" ? 16 : 22, true)];
-  if (ridge.side === "north") return { peaks, ground: null };
+  const peaks = [...row(74, 96, 8, false), ...row(52, 52, ridge.rock ? 22 : 16, true)];
+  if (!ridge.rock) return { peaks, ground: null };
 
   // A long tile of rock, pointed at both ends.
   const [start, end] = [ridge.from - 120, ridge.to + 110];

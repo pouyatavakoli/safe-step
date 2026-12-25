@@ -112,7 +112,7 @@ function Legend({ time, hidden }: { time: Time; hidden: boolean }) {
   const format = useFormat();
   return (
     <div
-      className={`absolute start-3 flex items-center gap-5 px-3.5 py-2 text-sm text-muted max-lg:top-3 lg:bottom-7 lg:start-5 ${box} ${hidden ? "max-lg:hidden" : ""}`}
+      className={`absolute start-3 flex items-center gap-5 px-3.5 py-2 text-sm text-muted max-lg:top-3 lg:bottom-7 lg:start-5 ${box} ${hidden ? "max-xl:hidden" : ""}`}
     >
       <span className="flex items-center gap-2">
         <svg viewBox="-13 -13 26 28" className="h-7 w-6" aria-hidden="true">

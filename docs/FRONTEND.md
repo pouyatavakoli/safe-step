@@ -51,7 +51,7 @@ Names and slugs are unique inside one city, so a neighbourhood is always a pair:
 
 1. Write `frontend/scripts/city/<city>.mjs`. `settings.d.ts` beside it explains every setting. Tehran is older than the script and has no settings file.
 2. Run `node scripts/city/build.mjs <city>` in `frontend/`. It downloads the shapes, says which names are missing, and writes the shapes and `names.json`. It fetches `osmtogeojson` and `mapshaper` with `npx`.
-3. Write `maps/<city>Landmarks.ts` with real positions, and `maps/<city>.ts` with its mountains, sleeping cat and taxi.
+3. Write `maps/<city>Landmarks.ts` with real positions, and `horizon` for famous places far outside the city, and `maps/<city>.ts` with its mountains, sleeping cat and taxi.
 4. Add one line to `maps` in `frontend/src/features/cities/cities.ts`, and the Persian name below it.
 5. Add the city to the API. For the sample, that is `maps` in `sample/store.ts` and `openSlugs` in `sample/data.ts`.
 

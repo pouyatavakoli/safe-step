@@ -7,7 +7,7 @@ export default makeCity({
   slug: "hamedan",
   places: (data as unknown as { neighborhoods: Place[] }).neighborhoods,
   landmarks: hamedanLandmarks,
-  ridge: { name: "alvand", from: 60, to: 800, height: 0.75, side: "south" },
+  ridge: { name: "alvand", from: 60, to: 800, height: 0.75, side: "south", rock: true },
   mascot: { home: "pardis", says: { en: "Mrrow", fa: "میاو" } },
   taxi: "bu-ali-tomb",
 });

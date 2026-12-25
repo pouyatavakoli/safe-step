@@ -6,10 +6,8 @@ type Settings = {
   width: number;
   /** Bends smaller than this many metres disappear. */
   detail: number;
-  /** Better names, by the number of the OpenStreetMap relation. Names must be unique inside a city. */
+  /** Better names, by the number of the OpenStreetMap relation. Two places in one district cannot share a name. */
   names: Record<number, [en: string, fa: string]>;
-  /** Latin names for Persian names that have none in OpenStreetMap. */
-  latin?: Record<string, string>;
   /** Relations that are not neighbourhoods. */
   skip?: number[];
   /** Slugs of tiles in the old town, on a mountain, and over an ancient city. */

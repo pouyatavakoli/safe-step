@@ -14,7 +14,7 @@ const data = join(here, "data");
 const [slug, option] = process.argv.slice(2);
 if (!slug) throw new Error("Name a city, such as: node scripts/city/build.mjs hamedan");
 /** See scripts/city/settings.d.ts for what each setting means. */
-const { box, width, detail, names, skip = [], old = [], hills = [], ruins = [], land = {}, latin = {} } = (await import(`./${slug}.mjs`)).default;
+const { box, width, detail, names, skip = [], old = [], hills = [], ruins = [], land = {} } = (await import(`./${slug}.mjs`)).default;
 const [west, south, east, north] = box;
 
 /* Download */
@@ -41,14 +41,14 @@ if (option === "--list") {
   process.exit();
 }
 
-/* Shapes. Neighbours share their borders, so all of them are simplified together. */
+/* Shapes. Neighbours share their borders, so all of them are simplified together. Where shapes overlap, the smallest one wins. */
 const run = (tool, args) => execFileSync("npx", ["--yes", tool, ...args], { stdio: ["ignore", "pipe", "inherit"], maxBuffer: 1e9 });
 const file = (name) => join(data, `${slug}-${name}`);
 writeFileSync(file("in.json"), JSON.stringify({ elements: [...wanted, ...relations.filter((relation) => relation.tags.admin_level === "9")] }));
 writeFileSync(file("in.geojson"), run("osmtogeojson", ["-m", file("in.json")]));
 const converted = JSON.parse(readFileSync(file("in.geojson"), "utf8")).features.filter(({ geometry }) => geometry.type.includes("Polygon"));
 writeFileSync(file("places.geojson"), JSON.stringify({ type: "FeatureCollection", features: converted.filter(({ properties }) => properties.admin_level === "11") }));
-run("mapshaper", [file("places.geojson"), "-snap", "-clean", "-simplify", `interval=${detail}`, "keep-shapes", "-filter-slivers", "-o", file("out.geojson"), "force"]);
+run("mapshaper", [file("places.geojson"), "-snap", "-clean", "overlap-rule=min-area", "-simplify", `interval=${detail}`, "keep-shapes", "-filter-slivers", "-o", file("out.geojson"), "force"]);
 run("mapshaper", [file("out.geojson"), "-points", "inner", "-o", file("points.geojson"), "force"]);
 const read = (name) => JSON.parse(readFileSync(file(name), "utf8")).features.filter(({ geometry }) => geometry);
 const idOf = ({ id, properties }) => Number(String(properties.id ?? properties["@id"] ?? id).split("/").pop());
@@ -78,7 +78,7 @@ const tiles = read("out.geojson").map((feature) => {
   const id = idOf(feature);
   const { type, coordinates } = feature.geometry;
   const point = inner.get(id);
-  const [en, fa] = names[id] ?? [latin[feature.properties.name] ?? feature.properties["name:en"], feature.properties.name];
+  const [en, fa] = names[id] ?? [feature.properties["name:en"], feature.properties.name];
   if (!en || !fa) missing.push(`${id} ${fa ?? "?"} | ${en ?? "?"}`);
   const district = districts.find(({ polygons }) => polygons.some(([outer]) => contains(outer, point)))?.number;
   return {
@@ -91,6 +91,9 @@ const tiles = read("out.geojson").map((feature) => {
   };
 });
 if (missing.length) throw new Error(`Add these names to scripts/city/${slug}.mjs, or skip them:\n${missing.join("\n")}`);
+// Places with the same name get the number of their district in the address.
+const shared = tiles.filter((tile) => tile.district && tiles.some((other) => other !== tile && other.slug === tile.slug));
+for (const tile of shared) tile.slug += `-${tile.district}`;
 const twice = tiles.filter((tile) => tiles.some((other) => other !== tile && other.slug === tile.slug));
 if (twice.length) throw new Error(`These names are used twice:\n${twice.map((tile) => `${tile.slug} ${tile.fa} at ${tile.centre}`).join("\n")}`);
 
