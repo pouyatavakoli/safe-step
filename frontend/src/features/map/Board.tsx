@@ -108,7 +108,7 @@ function Cat({ at: [x, y], says }: { at: Point; says: CityMap["mascot"]["says"] 
 const tagRoom = { side: 130, top: 64 };
 
 /** The name of the place under the pointer, large and clear. It moves away from the edges of the map. */
-function PlaceTag({ at: [x, y], gap, size, origin, dir, name, score, note }: { at: Point; /** Between the point and the tag. */ gap: number; size: Size; /** Where the visible map starts in its layer. */ origin: Point; dir: "ltr" | "rtl"; name: string; score: string | null; note: string }) {
+function PlaceTag({ at: [x, y], gap, size, origin, dir, name, score, note }: { at: Point; /** Between the point and the tag. */ gap: number; size: Size; /** Where the visible map starts in its layer. */ origin: Point; dir: "ltr" | "rtl"; name: string; score: string | null; note: string | null }) {
   const within = (value: number, low: number, high: number) => Math.max(low, Math.min(Math.max(low, high), value));
   const [left, middle] = [within(x, 8, size.width - 8), within(y, 8, size.height - 8)];
   const below = middle - gap < tagRoom.top;
@@ -117,10 +117,12 @@ function PlaceTag({ at: [x, y], gap, size, origin, dir, name, score, note }: { a
   return (
     <div className="place-tag" dir={dir} aria-hidden="true" style={{ left: origin[0] + left, top: origin[1] + middle + (below ? gap : -gap), transform: `translate(${-share * 100}%, ${below ? 0 : -100}%)` }}>
       <strong>{name}</strong>
-      <span>
-        {score === null ? null : <b>{score}</b>}
-        {note}
-      </span>
+      {note && (
+        <span>
+          {score && <b>{score}</b>}
+          {note}
+        </span>
+      )}
     </div>
   );
 }
@@ -270,6 +272,8 @@ export function Board({ city, areas, cats = noCats, onCat, here = null, label, t
     const score = scoreOf(pointed.slug);
     const [x, y] = open ? tokenPoint(pointed) : project(pointed.centre, liftAt(pointed.centre, false));
     const token = arrangement.tokens.get(pointed.slug);
+    // The tile shows its score by itself, unless it only has room for a dot.
+    const written = open && score !== null && token !== undefined && !token.dot;
     return (
       <PlaceTag
         at={[drawn.x + x * drawn.zoom, drawn.y + y * drawn.zoom]}
@@ -279,7 +283,7 @@ export function Board({ city, areas, cats = noCats, onCat, here = null, label, t
         dir={locale === "fa" ? "rtl" : "ltr"}
         name={nameOf(pointed)}
         score={open && score !== null ? format.score(score) : null}
-        note={!open ? t.notOpen : managing ? t.isOpen : score === null ? t.noScore : t.safety[time]}
+        note={!open ? t.notOpen : managing ? t.isOpen : score === null ? t.noScore : written ? null : t.safety[time]}
       />
     );
   };

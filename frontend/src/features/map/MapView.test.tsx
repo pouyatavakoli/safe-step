@@ -47,12 +47,12 @@ describe("map", () => {
     point("tajrish", "touch");
     expect(tag()).toBeNull();
     point("tajrish", "mouse");
-    expect(tag()).toHaveTextContent(/^Tajrish\d\.\dDaytime safety$/);
+    expect(tag()).toHaveTextContent(/^Tajrish$/);
     point("punak", "mouse");
     expect(tag()).toHaveTextContent("PunakNot open yet");
-    fireEvent.click(screen.getByRole("button", { name: "Night" }));
-    point("tajrish", "mouse");
-    expect(tag()).toHaveTextContent("Night safety");
+    // The tile of this place has no score yet, so the name says why.
+    point("jahad", "mouse");
+    expect(tag()).toHaveTextContent("JahadNot enough ratings yet");
   });
 
   it("opens a tile with the keyboard", async () => {
