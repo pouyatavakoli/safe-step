@@ -30,6 +30,7 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
     { href: "/", label: t.map },
     { href: "/cities", label: t.cities },
     { href: "/neighborhoods", label: t.neighborhoods },
+    { href: "/cats", label: t.cats },
   ];
 
   async function logOut() {

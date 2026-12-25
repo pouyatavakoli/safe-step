@@ -1,7 +1,8 @@
-import type { Activity, PermissionKey, PlaceStatus, Rating, Relationship } from "@/lib/types";
+import type { Activity, CatActivity, CatBreed, CatShop, PermissionKey, PlaceStatus, Rating, Relationship } from "@/lib/types";
 import { settingAllows, settingRules } from "@/lib/settings";
-import { sampleToken } from "./data";
-import { getStore, type Store, type StoredContent, type StoredNotification, type StoredUser } from "./store";
+import { catNamePattern, maxCatName } from "@/features/cats/rules";
+import { catStays, sampleToken } from "./data";
+import { getStore, type Store, type StoredContent, type StoredDonation, type StoredNotification, type StoredUser } from "./store";
 import * as view from "./views";
 
 export type SampleRequest = { method: string; path: string; query?: URLSearchParams; body?: Record<string, unknown>; session?: string; store?: string };
@@ -129,6 +130,12 @@ const notify = (c: Context, userId: number, kind: StoredNotification["kind"], ab
   c.store.notifications.unshift({
     id: c.store.nextId++, user_id: userId, actor_id: null, kind, read: false, created_at: new Date().toISOString(), content_id: null, neighborhood_slug: null, text: "", ...about,
   });
+const giftLimits = { min_gift: 20_000, max_gift: 50_000_000 };
+const catName = (value: unknown): string => {
+  const name = text(value, maxCatName);
+  if (!catNamePattern.test(name)) throw invalid();
+  return name;
+};
 const contentName = (store: Store, row: StoredContent) => row.title || store.areas.find((a) => a.slug === row.slug)!.name;
 
 const routes: [method: string, pattern: string, handler: Handler][] = [
@@ -201,6 +208,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     for (const [id, session] of c.store.sessions) if (session.userId === user.id) c.store.sessions.delete(id);
     for (const area of c.store.areas) area.ratings.delete(user.id);
     c.store.users = c.store.users.filter((u) => u !== user);
+    c.store.cats = c.store.cats.filter((x) => x.owner_id !== user.id);
     c.store.applications = c.store.applications.filter((a) => a.user_id !== user.id);
     c.store.grants = c.store.grants.filter((g) => g.admin_id !== user.id);
     return { status: 204, session: null };
@@ -348,6 +356,49 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     if (c.store.reports.some((r) => r.content_id === row.id && r.reporter_id === user.id && r.status === "open")) throw conflict();
     c.store.reports.unshift({ id: c.store.nextId++, content_id: row.id, reporter_id: user.id, reason, details, status: "open", created_at: new Date().toISOString() });
     return { status: 201, body: {} };
+  }],
+
+  /* Cats and donations */
+  ["GET", "/cats/shop", (c) => {
+    const homes = cityOpen(c.store) ? c.store.areas.filter((a) => a.status === "open").map((a) => ({ slug: a.slug, free: view.freePlaces(c.store, a.slug) })) : [];
+    const cats = Object.entries(c.store.catPrices).map(([breed, weekly_price]) => ({ breed: breed as CatBreed, weekly_price }));
+    return ok({ cats, stays: catStays, ...giftLimits, homes } satisfies CatShop);
+  }],
+  ["POST", "/donations", (c) => {
+    const user = writer(c);
+    const kind = oneOf(c.body.kind, ["gift", "cat"] as const);
+    const row: StoredDonation = {
+      id: c.store.nextId++, user_id: user.id, kind, status: "pending", amount: 0, days: null, anonymous: c.body.anonymous === true, cat_id: null, created_at: new Date().toISOString(),
+    };
+    if (kind === "gift") row.amount = whole(c.body.amount, giftLimits.min_gift, giftLimits.max_gift);
+    else {
+      const breed = oneOf(c.body.breed, Object.keys(c.store.catPrices) as CatBreed[]);
+      const name = catName(c.body.name);
+      const activity = oneOf<CatActivity>(c.body.activity, ["sleep", "walk", "groom", "play", "guard"]);
+      const stay = catStays.find((s) => s.days === c.body.days);
+      if (!stay) throw invalid();
+      const area = openArea(c, text(c.body.neighborhood_slug, 100));
+      if (view.freePlaces(c.store, area.slug) === 0) throw conflict();
+      const cat = { id: c.store.nextId++, owner_id: user.id, breed, name, neighborhood_slug: area.slug, activity, anonymous: row.anonymous, ends_at: null };
+      c.store.cats.push(cat);
+      Object.assign(row, { cat_id: cat.id, days: stay.days, amount: c.store.catPrices[breed] * stay.weeks_paid });
+    }
+    c.store.donations.push(row);
+    return ok({ id: row.id, pay_url: `/cats/pay/${row.id}` }, 201);
+  }],
+  ["GET", "/donations/:id", (c) => {
+    const user = signedIn(c);
+    return ok(view.donation(c.store, found(c.store.donations.find((d) => d.id === Number(c.params[0]) && d.user_id === user.id))));
+  }],
+  // Stands in for the payment provider. The Go server hears from the real one instead.
+  ["POST", "/sample/payments/:id", (c) => {
+    const user = signedIn(c);
+    const row = found(c.store.donations.find((d) => d.id === Number(c.params[0]) && d.user_id === user.id));
+    if (row.status !== "pending") throw conflict();
+    row.status = oneOf(c.body.result, ["paid", "cancelled", "failed"] as const);
+    const cat = c.store.cats.find((x) => x.id === row.cat_id);
+    if (cat && row.status === "paid") cat.ends_at = new Date(Date.now() + row.days! * 86_400_000).toISOString();
+    return done;
   }],
 
   /* Admin: places */

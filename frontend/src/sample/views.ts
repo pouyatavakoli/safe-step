@@ -1,5 +1,5 @@
-import type { AdminUser, Ban, Content, MapArea, Me, NeighborhoodDetail, Notification, Permission, PermissionKey, PublicUser, SafetyLine, Score } from "@/lib/types";
-import type { Store, StoredArea, StoredContent, StoredNotification, StoredUser } from "./store";
+import type { AdminUser, Ban, Content, MapArea, Me, NeighborhoodDetail, Notification, Permission, PermissionKey, PublicUser, SafetyLine, Score, Cat, Donation } from "@/lib/types";
+import type { Store, StoredArea, StoredContent, StoredNotification, StoredUser, StoredCat, StoredDonation } from "./store";
 
 export const everyPermission: PermissionKey[] = [
   "neighborhoods.manage", "content.moderate", "reports.review", "stats.view", "cities.manage",
@@ -133,4 +133,28 @@ export const detail = (store: Store, a: StoredArea, viewer?: StoredUser): Neighb
 export function notification(store: Store, { id, kind, read, created_at, content_id, neighborhood_slug, text, actor_id }: StoredNotification): Notification {
   const actor = store.users.find((u) => u.id === actor_id);
   return { id, kind, read, created_at, content_id, neighborhood_slug, text, actor: actor ? { id: actor.id, display_name: actor.display_name } : null };
+}
+
+/** Cats that live on the map now. */
+export const liveCats = (store: Store) => store.cats.filter((cat) => cat.ends_at !== null && new Date(cat.ends_at) > new Date());
+
+export function cat(store: Store, { owner_id, anonymous, ...row }: StoredCat): Cat {
+  const owner = anonymous ? undefined : store.users.find((u) => u.id === owner_id);
+  return { ...row, owner: owner ? { id: owner.id, display_name: owner.display_name } : null };
+}
+
+export function donation(store: Store, { id, kind, status, amount, days, anonymous, created_at, cat_id }: StoredDonation): Donation {
+  const found = store.cats.find((x) => x.id === cat_id);
+  return { id, kind, status, amount, days, anonymous, created_at, cat: found ? cat(store, found) : null };
+}
+
+/** A payment that has started keeps its place on the map for this long. */
+const holdFor = 15 * 60_000;
+export const catsPerPlace = 3;
+
+/** How many more cats fit in a neighbourhood. */
+export function freePlaces(store: Store, slug: string): number {
+  const held = store.donations.filter((d) => d.status === "pending" && Date.now() - new Date(d.created_at).getTime() < holdFor).map((d) => d.cat_id);
+  const taken = [...liveCats(store), ...store.cats.filter((x) => held.includes(x.id))].filter((x) => x.neighborhood_slug === slug).length;
+  return Math.max(0, catsPerPlace - taken);
 }

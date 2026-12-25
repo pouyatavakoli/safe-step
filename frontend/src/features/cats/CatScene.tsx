@@ -1,0 +1,53 @@
+"use client";
+
+import { useMemo } from "react";
+import { findPlace, landmarksIn } from "@/features/map/city";
+import { Piece, PieceDefinitions } from "@/features/map/drawings";
+import { liftAt, project, raisedTile } from "@/features/map/geometry";
+import { scatter, standClear, streets } from "@/features/map/scenery";
+import type { CatActivity, CatBreed } from "@/lib/types";
+import { CatArt } from "./CatArt";
+
+/** One neighbourhood, close up, with a cat in it. */
+export function CatScene({ slug, breed, activity, label, tag }: { slug: string; breed: CatBreed; activity: CatActivity; label: string; tag: string }) {
+  const place = findPlace(slug)!;
+  const drawn = useMemo(() => {
+    const [x, y] = project(place.centre, liftAt(place.centre, true));
+    const landmarks = landmarksIn(slug);
+    return {
+      at: [x, y] as const,
+      tile: raisedTile(place.rings, place.centre, true),
+      road: streets(place).path,
+      pieces: scatter(place, [...landmarks.map(({ at }) => standClear(at, place)), place.centre]).filter((piece) => Math.abs(piece.x - x) > 24 || piece.y < y - 26 || piece.y > y + 12),
+    };
+  }, [place, slug]);
+  const [x, y] = drawn.at;
+  return (
+    <svg viewBox={`${x - 48} ${y - 42} 96 66`} role="img" aria-label={label} className="cat-scene block w-full rounded-xl">
+      <defs>
+        <PieceDefinitions time="day" />
+      </defs>
+      <path d={drawn.tile.side} fill={`var(--${place.land}-side)`} />
+      <path d={drawn.tile.top} fill={`var(--${place.land})`} stroke="#fff" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d={drawn.road} fill="none" stroke="#fff8e580" strokeWidth="2.4" strokeLinecap="round" />
+      {drawn.pieces.map((piece, i) => (
+        <Piece key={i} {...piece} />
+      ))}
+      <g transform={`translate(${x} ${y + 5})`}>
+        <CatOnTile breed={breed} activity={activity} />
+        <text className="cat-tag" y="10" fontSize="6">
+          {tag}
+        </text>
+      </g>
+    </svg>
+  );
+}
+
+/** A cat that also wanders when it walks. */
+export function CatOnTile({ breed, activity }: { breed: CatBreed; activity: CatActivity }) {
+  return (
+    <g className={activity === "walk" ? "cat-stroll" : undefined}>
+      <CatArt breed={breed} activity={activity} />
+    </g>
+  );
+}

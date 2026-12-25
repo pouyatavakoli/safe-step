@@ -173,3 +173,35 @@ test("every link in the footer and the menu leads to a finished page", async ({ 
   expect(paths.size).toBeGreaterThan(7);
   for (const path of paths) expect((await page.request.get(path)).status(), path).toBe(200);
 });
+
+test("a guest chooses a cat, logs in, cancels once, pays, and finds the cat a home", async ({ page }) => {
+  await page.goto("/cats");
+  await page.getByRole("radio", { name: /^Griffin/ }).check({ force: true });
+  await page.getByLabel("Its name").fill("Simorgh");
+  await page.getByLabel("Its neighbourhood").selectOption("tajrish");
+  await page.getByRole("radio", { name: "Guards" }).check({ force: true });
+  await page.getByRole("radio", { name: /^90 days/ }).check({ force: true });
+  await expect(page.getByRole("img", { name: "Simorgh in Tajrish" })).toBeVisible();
+  await page.getByRole("button", { name: "Continue to payment" }).click();
+
+  // The choices survive the login.
+  await expect(page).toHaveURL(/\/login/);
+  await page.getByLabel("Email").fill("neda@example.test");
+  await page.getByLabel("Password").fill(samplePassword);
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await expect(page.getByLabel("Its name")).toHaveValue("Simorgh");
+  await page.getByRole("button", { name: "Continue to payment" }).click();
+
+  await expect(page.getByRole("heading", { name: "Test payment" })).toBeVisible();
+  await expect(page.getByText("630,000 toman")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("heading", { name: "You cancelled the payment" })).toBeVisible();
+  await page.getByRole("link", { name: "Try again" }).click();
+  await expect(page.getByLabel("Its name")).toHaveValue("Simorgh");
+  await expect(page.getByLabel("Its neighbourhood")).toHaveValue("tajrish");
+  await page.getByRole("button", { name: "Continue to payment" }).click();
+  await page.getByRole("button", { name: "Pay", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Simorgh has moved in" })).toBeVisible();
+  await page.getByRole("link", { name: "See it on the map" }).click();
+  await expect(page).toHaveURL(/\/\?place=tajrish$/);
+});

@@ -51,6 +51,13 @@ Before the first `make web-e2e`, run `npx playwright install chromium` in `front
 - `Sheet.tsx` is a panel beside the page on wide screens and a sheet to drag on phones. `TabBar.tsx` is the bar at the bottom of phones.
 - `--head` and `--bar` in `globals.css` are the heights of the header and the bar, with room for the notch.
 
+## Cats and donations
+
+- `features/cats/costumes.tsx` holds what each cat wears, and `CatArt.tsx` holds the five poses. A new cat needs a costume, a name with a story, and a price.
+- `POST /api/donations` answers with `pay_url`, the payment provider's page. The provider sends people back to `/cats/result/{id}`. The site never asks for card details.
+- The server must learn the result from the provider itself, never from the browser. `POST /api/sample/payments/{id}` and `/cats/pay/{id}` stand in for the provider and work only with `SAMPLE_API=1`.
+- The prices in the sample are examples.
+
 ## Sample API
 
 `frontend/src/sample/` answers `/api/*` in memory, with the rules in [RULES.md](RULES.md). Pages do not know which API they use, so connecting the Go server means starting the site without `SAMPLE_API=1`.
@@ -93,6 +100,9 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `PATCH`, `DELETE /api/contents/{id}` | Edit or delete own content |
 | `PUT /api/contents/{id}/vote` | Vote with `1`, `-1`, or `0` to clear |
 | `POST /api/contents/{id}/reports` | Report |
+| `GET /api/cats/shop` | Prices, lengths of stay, limits for gifts, and the places left in each open neighbourhood |
+| `POST /api/donations` | Start a gift (`kind: "gift"`, `amount`) or a cat (`kind: "cat"`, `breed`, `name`, `neighborhood_slug`, `activity`, `days`), with `anonymous`. Answers `{id, pay_url}`, or 409 when the neighbourhood is full |
+| `GET /api/donations/{id}` | Own donation and its status |
 | `GET /api/safety/dimensions` | Choices for safety notes |
 | `GET`, `PATCH /api/admin/neighborhoods` | List, open and lock |
 | `POST /api/admin/cities`, `PATCH /api/admin/cities/{id}` | Add, open and lock |
