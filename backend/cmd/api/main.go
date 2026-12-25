@@ -13,6 +13,7 @@ import (
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/config"
 	"github.com/pouyatavakoli/safe-step/backend/internal/database"
+	"github.com/pouyatavakoli/safe-step/backend/internal/mail"
 	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 	httpapi "github.com/pouyatavakoli/safe-step/backend/internal/transport/http"
 )
@@ -33,6 +34,13 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
+
+	mailer, err := setupMailer(cfg, logger)
+	if err != nil {
+		return err
+	}
+	// Auth handlers will take this mail.Mailer when reset/verification endpoints land.
+	var _ mail.Mailer = mailer
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -70,6 +78,17 @@ func run(logger *slog.Logger) error {
 
 	server := httpapi.NewServer(httpapi.NewHandler(logger, svc, cfg.CookieSecure), logger)
 	return httpapi.Serve(ctx, server, listener)
+}
+
+func setupMailer(cfg config.Config, logger *slog.Logger) (mail.Mailer, error) {
+	mailer, err := mail.FromConfig(cfg.Mailer, logger)
+	if err != nil {
+		return nil, fmt.Errorf("mail: %w", err)
+	}
+	if cfg.Mailer == "log" {
+		logger.Warn("log mailer is for development only: logged links give access to accounts")
+	}
+	return mailer, nil
 }
 
 // cleanSessions deletes expired sessions at once and then every interval,
