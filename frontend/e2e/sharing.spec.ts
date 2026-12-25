@@ -11,7 +11,7 @@ test("a shared link shows the city or neighbourhood, a sentence and a picture", 
   expect(meta(await read("/shiraz"), "og:title")).toBe("Safety map of Shiraz · SafeStep");
   // Nobody can put their own words into the title of a link.
   expect(meta(await read("/tehran?place=free-money"), "og:title")).toBe("Safety map of Tehran · SafeStep");
-  expect(meta(await read("/posts/1000"), "og:title")).toBe("Nice, but no parking at all · SafeStep");
+  expect(meta(await read("/posts/1000"), "og:title")).toBe("Lovely after sunset, bring a coat · SafeStep");
 
   for (const [path, language] of [["/tehran", "en"], ["/hamedan", "en"], ["/shiraz", "fa"], ["/about", "fa"]] as const) {
     const picture = new URL(meta(await read(path, language), "og:image")!);
