@@ -5,7 +5,7 @@ type AccountMessages = {
   karma: string; trust: string; trustHint: string; posts: string; ratings: string; noPosts: string; noRatings: string; myThings: string;
   settings: string; profile: string; toMap: string; since: (date: string) => string; bannedUntil: (date: string) => string; banned: string;
   helpTitle: string; helpProgress: (karma: string, needed: string) => string; helpLead: string; applyLabel: string; applyHint: string; apply: string; applied: string;
-  pending: string; rejected: string; messageError: string; change: string;
+  pending: string; rejected: string; messageError: string; change: string; notOpen: string;
   profileEmpty: string; noUser: string;
   settingsTitle: string; publicPart: string; name: string; nameHint: string; nameError: string; bio: string; bioHint: string; bioError: string;
   tellCities: string; cities: string; citiesLead: string; relationship: Record<Relationship, string>; cityKept: (city: string, how: string) => string; cityForgotten: (city: string) => string;
@@ -38,6 +38,7 @@ export const accountMessages = defineMessages<AccountMessages>(
     rejected: "Your last application was not accepted. You can apply again.",
     messageError: "Write a message of 1 to 1000 characters.",
     change: "Change",
+    notOpen: "Not open now",
     profileEmpty: "Nothing here yet.",
     noUser: "There is no one here with this address.",
     settingsTitle: "Settings",
@@ -82,6 +83,7 @@ export const accountMessages = defineMessages<AccountMessages>(
       rejected: "درخواست پیشین شما پذیرفته نشد. می‌توانید دوباره درخواست بدهید.",
       messageError: "پیامی بین ۱ تا ۱۰۰۰ نویسه بنویسید.",
       change: "تغییر",
+      notOpen: "اکنون باز نیست",
       profileEmpty: "هنوز چیزی اینجا نیست.",
       noUser: "کسی با این نشانی پیدا نشد.",
       settingsTitle: "تنظیمات",

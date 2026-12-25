@@ -118,7 +118,7 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `POST /api/me/delete` | Delete the account. Needs the password. Posts stay with an empty `author` |
 | `PUT /api/me/cities/{id}` | Link to a city |
 | `GET /api/notifications?limit&offset`, `POST /api/notifications/read` | Replies, removed posts and application answers. The second marks all as read. `GET /api/me` holds `unread_count` |
-| `GET /api/me/ratings` | Own ratings |
+| `GET /api/me/ratings` | Own ratings. `open` is false while the neighbourhood or its city is locked |
 | `POST /api/me/application` | Apply to become an admin |
 | `GET /api/users/{id}`, `GET /api/users/{id}/contents` | Public profile |
 | `GET /api/cities`, `GET /api/cities/{slug}/map` | Cities, and the status and scores of all tiles |
