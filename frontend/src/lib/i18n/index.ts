@@ -32,6 +32,8 @@ export function defineMessages<T extends object>(en: T, others: Record<Exclude<L
 
 export type Format = {
   number: (value: number) => string;
+  /** The number of a thing, such as a donation: digits of the language and no commas. */
+  id: (value: number | string) => string;
   /** A score out of 5, or a dash when there are too few ratings. */
   score: (value: number | null | undefined) => string;
   date: (iso: string) => string;
@@ -45,6 +47,7 @@ export function createFormat(locale: Locale): Format {
   const date = new Intl.DateTimeFormat(tag, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Tehran" });
   return {
     number: (value) => whole.format(value),
+    id: (value) => String(value).replace(/\d/g, (digit) => whole.format(Number(digit))),
     score: (value) => (value === null || value === undefined ? "–" : score.format(value)),
     date: (iso) => date.format(new Date(iso)),
   };

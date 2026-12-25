@@ -64,8 +64,8 @@ export function DonationsList() {
             {data.items.map((donation) => (
               <tr key={donation.id}>
                 <th scope="row">
-                  <Link href={`/admin/cats/donations/${donation.id}`} aria-label={t.donation(String(donation.id))} className="link inline-flex min-h-9 items-center">
-                    <bdi>{donation.id}</bdi>
+                  <Link href={`/admin/cats/donations/${donation.id}`} aria-label={t.donation(format.id(donation.id))} className="link inline-flex min-h-9 items-center">
+                    <bdi>{format.id(donation.id)}</bdi>
                   </Link>
                 </th>
                 <td data-label={t.person}>

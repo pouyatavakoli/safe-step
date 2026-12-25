@@ -28,9 +28,10 @@ import { CatActionDialog, ReasonDialog, type CatAction } from "./catDialogs";
 /** One donation: who gave, what for, and everything that happened to it. */
 export function DonationAdmin({ id }: { id: string }) {
   const t = useMessages(donationMessages);
+  const format = useFormat();
   const allowed = can(useSession(), "donations.manage");
   return (
-    <AdminPage title={t.donation(id)} needs="donations.manage">
+    <AdminPage title={t.donation(format.id(id))} needs="donations.manage">
       <BackButton to="/admin/cats?tab=donations" />
       {allowed && <Details id={id} />}
     </AdminPage>
@@ -82,7 +83,7 @@ function Details({ id }: { id: string }) {
       <Story events={data.events} />
       {removing && (
         <ReasonDialog
-          title={t.removeTitle(id)}
+          title={t.removeTitle(format.id(id))}
           action={t.remove}
           onClose={() => setRemoving(false)}
           onConfirm={async (reason) => {
