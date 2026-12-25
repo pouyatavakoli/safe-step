@@ -8,6 +8,7 @@ import { BoardPicture } from "@/features/map/BoardPicture";
 import { useFormat, useMessages } from "@/lib/i18n/client";
 import type { City } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
+import { cityPath } from "./cities";
 import { cityMessages } from "./messages";
 import { useCityName } from "./useCityName";
 
@@ -24,9 +25,9 @@ export function CityList() {
       {cities.map((city) =>
         city.status === "open" ? (
           <li key={city.id} className="col-span-full">
-            <Link href="/" className={`group block ${frame} hover:border-teal`}>
+            <Link href={cityPath(city.slug)} className={`group block ${frame} hover:border-teal`}>
               <div className="relative h-60 md:h-96">
-                <BoardPicture />
+                <BoardPicture city={city.slug} />
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 p-4">
                 <h2 className="text-xl">{nameOf(city)}</h2>

@@ -5,7 +5,7 @@ import { CatDrawing } from "@/components/Cat";
 import { CatOnTile } from "@/features/cats/CatScene";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
 import type { Cat as MapCat, MapArea } from "@/lib/types";
-import { findPlace, landmarks, landmarksIn, places, type Place } from "./city";
+import type { CityMap, Place } from "./city";
 import { Piece, PieceDefinitions, Taxi } from "./drawings";
 import { EmblemDefinitions } from "./emblems";
 import { bounds, edgeDistance, liftAt, project, raisedTile, type Point } from "./geometry";
@@ -14,33 +14,43 @@ import { carving, catSpots, confidenceDots, mountains, parkTaxi, scatter, standC
 import { layoutTokens } from "./tokens";
 import { useCamera } from "./useCamera";
 
-const northToSouth = [...places].sort((a, b) => a.centre[1] - b.centre[1]);
-const peaks = mountains(places);
 const tokenPoint = (place: Place) => project(place.centre, liftAt(place.centre, true));
 const cornersOf = (list: readonly Place[], open: boolean) =>
   bounds(list.flatMap((place) => place.rings[0]!.map((point) => project(point, liftAt(place.centre, open)))));
-const wholeBoard = cornersOf(places, true);
 const placeZoom = 2.5;
 /** Below this zoom a house is smaller than a few pixels. */
 const detailZoom = 0.62;
-const boxes = new Map(places.map((place) => [place.slug, cornersOf([place], true)]));
-const boxOf = (place: Place) => boxes.get(place.slug)!;
+
+const layouts = new WeakMap<CityMap, ReturnType<typeof layOut>>();
+const layOut = (city: CityMap) => ({
+  northToSouth: [...city.places].sort((a, b) => a.centre[1] - b.centre[1]),
+  peaks: mountains(city),
+  /** The whole board, open and closed. */
+  open: cornersOf(city.places, true),
+  closed: cornersOf(city.places, false),
+  boxes: new Map(city.places.map((place) => [place.slug, cornersOf([place], true)])),
+  rooms: new Map(city.places.map((place) => [place.slug, edgeDistance(place.rings[0]!, place.centre)])),
+});
+/** What stays the same for a city, worked out once. */
+function layoutOf(city: CityMap) {
+  if (!layouts.has(city)) layouts.set(city, layOut(city));
+  return layouts.get(city)!;
+}
+
 /** From this zoom on, cats move and people can tap them. Below it they are too small for a finger. */
 const catZoom = 1.3;
-const catHome = "saadat-abad";
 const mascotSpot = (place: Place): Point => [place.centre[0] + 33, place.centre[1] + 16];
-const taxiHome = "vanak";
 const onActivate = (run: () => void) => (event: KeyboardEvent) => {
   if (event.key !== "Enter" && event.key !== " ") return;
   event.preventDefault();
   run();
 };
 
-type TileProps = { place: Place; open: boolean; selected: boolean; shaking: boolean; /** Small drawings are left out when nobody could see them. */ detailed: boolean; label?: string; choose?: (slug: string) => void };
+type TileProps = { city: CityMap; place: Place; open: boolean; selected: boolean; shaking: boolean; /** Small drawings are left out when nobody could see them. */ detailed: boolean; label?: string; choose?: (slug: string) => void };
 
-const Tile = memo(function Tile({ place, open, selected, shaking, detailed, label, choose }: TileProps) {
+const Tile = memo(function Tile({ city, place, open, selected, shaking, detailed, label, choose }: TileProps) {
   const { top, side } = useMemo(() => raisedTile(place.rings, place.centre, open), [place, open]);
-  const pieces = useMemo(() => (open && detailed ? scatter(place, landmarksIn(place.slug).map(({ at }) => standClear(at, place))) : []), [place, open, detailed]);
+  const pieces = useMemo(() => (open && detailed ? scatter(place, city.landmarksIn(place.slug).map(({ at }) => standClear(at, place))) : []), [city, place, open, detailed]);
   const roads = useMemo(() => (open && detailed ? streets(place).path : ""), [place, open, detailed]);
   const emblem = open || !detailed ? null : carving(place);
   return (
@@ -63,7 +73,8 @@ const Tile = memo(function Tile({ place, open, selected, shaking, detailed, labe
   );
 });
 
-function Cat({ at: [x, y] }: { at: Point }) {
+function Cat({ at: [x, y], says }: { at: Point; says: CityMap["mascot"]["says"] }) {
+  const language = useLocale() === "fa" ? "fa" : "en";
   const t = useMessages(mapMessages);
   const [awake, setAwake] = useState(false);
   useEffect(() => {
@@ -76,7 +87,7 @@ function Cat({ at: [x, y] }: { at: Point }) {
     <g className="cat" role="button" tabIndex={0} aria-label={t.cat} transform={`translate(${x} ${y}) scale(.8)`} onClick={wake} onKeyDown={onActivate(wake)}>
       <rect x="-16" y="-18" width="32" height="22" fill="transparent" />
       <CatDrawing awake={awake} />
-      <text x="8" y="-11">{awake ? t.meow : "z"}</text>
+      <text x="8" y="-11">{awake ? says[language] : "z"}</text>
     </g>
   );
 }
@@ -114,6 +125,7 @@ const LivingCat = memo(function LivingCat({ cat, x, y, scale, awake, onChoose }:
 });
 
 type Props = {
+  city: CityMap;
   areas: readonly MapArea[];
   /** The cats that live on the open tiles. */
   cats?: readonly MapCat[];
@@ -133,23 +145,24 @@ type Props = {
 
 const noCats: readonly MapCat[] = [];
 
-export function Board({ areas, cats = noCats, onCat, label, time = "day", selected = null, onChoose, managing = false, covered = 0, controls }: Props) {
+export function Board({ city, areas, cats = noCats, onCat, label, time = "day", selected = null, onChoose, managing = false, covered = 0, controls }: Props) {
   const t = useMessages(mapMessages);
   const format = useFormat();
   const locale = useLocale();
   const interactive = Boolean(onChoose);
+  const layout = layoutOf(city);
   const [hovered, setHovered] = useState<string | null>(null);
   const [shaking, setShaking] = useState<string | null>(null);
 
   const areaOf = useMemo(() => new Map(areas.map((area) => [area.slug, area])), [areas]);
-  const openPlaces = useMemo(() => northToSouth.filter((place) => areaOf.get(place.slug)?.status === "open"), [areaOf]);
-  const homeBox = useMemo(() => (managing || !openPlaces.length ? cornersOf(places, false) : cornersOf(openPlaces, true)), [managing, openPlaces]);
+  const openPlaces = useMemo(() => layout.northToSouth.filter((place) => areaOf.get(place.slug)?.status === "open"), [areaOf, layout]);
+  const homeBox = useMemo(() => (managing || !openPlaces.length ? layout.closed : cornersOf(openPlaces, true)), [managing, openPlaces, layout]);
 
-  const chosen = selected && !managing ? findPlace(selected) : undefined;
+  const chosen = selected && !managing ? city.find(selected) : undefined;
   const { attach, drawn, size, pad, handlers, wasDragged, zoomBy, goHome, reveal: bringIntoView } = useCamera({
     interactive,
     home: homeBox,
-    limits: wholeBoard,
+    limits: layout.open,
     margin: managing ? { width: 80, height: 160 } : { width: 80, height: 90 },
     target: chosen ? tokenPoint(chosen) : null,
     targetZoom: placeZoom,
@@ -160,20 +173,20 @@ export function Board({ areas, cats = noCats, onCat, label, time = "day", select
     if (!drawn || !size) return new Set<string>();
     const [left, top] = [-pad * size.width - drawn.x, -pad * size.height - drawn.y].map((edge) => edge / drawn.zoom) as [number, number];
     const [right, bottom] = [left + (size.width * (1 + 2 * pad)) / drawn.zoom, top + (size.height * (1 + 2 * pad)) / drawn.zoom];
-    return new Set(places.filter((place) => { const box = boxOf(place); return box.left < right && box.right > left && box.top < bottom && box.bottom > top; }).map((place) => place.slug));
-  }, [drawn, size, pad]);
+    return new Set(city.places.filter((place) => { const box = layout.boxes.get(place.slug)!; return box.left < right && box.right > left && box.top < bottom && box.bottom > top; }).map((place) => place.slug));
+  }, [drawn, size, pad, city, layout]);
 
   const catHomes = useMemo(
     () =>
       openPlaces.flatMap((place) => {
         const here = cats.filter((one) => one.neighborhood_slug === place.slug);
         if (!here.length) return [];
-        const taken = landmarksIn(place.slug).map(({ at }) => standClear(at, place));
-        if (place.slug === catHome) taken.push(mascotSpot(place));
+        const taken = city.landmarksIn(place.slug).map(({ at }) => standClear(at, place));
+        if (place.slug === city.mascot.home) taken.push(mascotSpot(place));
         const spots = catSpots(place, taken, here.length);
         return here.map((one, i) => ({ cat: one, at: project(spots[i]!.at, liftAt(place.centre, true)), scale: spots[i]!.scale }));
       }),
-    [cats, openPlaces],
+    [cats, openPlaces, city],
   );
 
   const areaRef = useRef({ areaOf, onChoose });
@@ -191,18 +204,18 @@ export function Board({ areas, cats = noCats, onCat, label, time = "day", select
   const scoreOf = (slug: string) => areaOf.get(slug)?.score?.[time] ?? null;
   const withTokens = managing ? [] : [...openPlaces].sort((a, b) => Number(b.slug === selected) - Number(a.slug === selected));
   const tokenLayout = layoutTokens(
-    withTokens.map((place) => ({ slug: place.slug, at: tokenPoint(place), name: nameOf(place), room: roomOf(place) })),
+    withTokens.map((place) => ({ slug: place.slug, at: tokenPoint(place), name: nameOf(place), room: layout.rooms.get(place.slug)! })),
     zoom,
   );
   const openNames = new Set(openPlaces.map((place) => place.slug));
-  const cat = interactive && !managing && openNames.has(catHome) ? findPlace(catHome)! : null;
-  const taxiAt = !interactive || managing || !openPlaces.length ? null : (openPlaces.find((p) => p.slug === selected) ?? openPlaces.find((p) => p.slug === taxiHome) ?? openPlaces[0]!);
-  const taxi = taxiAt && parkTaxi(tokenPoint(taxiAt), [...openPlaces.map(tokenPoint), ...landmarksIn(taxiAt.slug).map(({ at }) => project(standClear(at, taxiAt), liftAt(taxiAt.centre, true)))]);
+  const cat = interactive && !managing && openNames.has(city.mascot.home) ? city.find(city.mascot.home)! : null;
+  const taxiAt = !interactive || managing || !openPlaces.length ? null : (openPlaces.find((p) => p.slug === selected) ?? openPlaces.find((p) => p.slug === city.taxi) ?? openPlaces[0]!);
+  const taxi = taxiAt && parkTaxi(tokenPoint(taxiAt), [...openPlaces.map(tokenPoint), ...city.landmarksIn(taxiAt.slug).map(({ at }) => project(standClear(at, taxiAt), liftAt(taxiAt.centre, true)))]);
 
   /** Brings a tile into view when the keyboard reaches one outside it. */
   const reveal = (target: EventTarget) => {
     const element = (target as Element).closest?.<SVGGElement>(".tile");
-    const place = element?.matches(":focus-visible") && findPlace(element.dataset.slug!);
+    const place = element?.matches(":focus-visible") && city.find(element.dataset.slug!);
     if (place) bringIntoView(tokenPoint(place));
   };
 
@@ -229,14 +242,15 @@ export function Board({ areas, cats = noCats, onCat, label, time = "day", select
         </defs>
         {drawn && size && (
           <g transform={`translate(${drawn.x + pad * size.width} ${drawn.y + pad * size.height}) scale(${drawn.zoom})`}>
-            <Mountains />
-            {northToSouth.map((place) => {
+            <Mountains peaks={layout.peaks} />
+            {layout.northToSouth.map((place) => {
               const open = openNames.has(place.slug);
               const score = scoreOf(place.slug);
               const name = nameOf(place);
               return (
                 <Tile
                   key={place.slug}
+                  city={city}
                   place={place}
                   open={open}
                   selected={place.slug === selected}
@@ -247,8 +261,8 @@ export function Board({ areas, cats = noCats, onCat, label, time = "day", select
                 />
               );
             })}
-            {landmarks.map(({ kind, at, en, slug }) => {
-              const under = slug && findPlace(slug);
+            {city.landmarks.map(({ kind, at, en, slug }) => {
+              const under = slug && city.find(slug);
               const [x, y] = project(standClear(at, under || undefined), under ? liftAt(under.centre, openNames.has(under.slug)) : 0);
               return (
                 <g key={en} className="landmark">
@@ -256,7 +270,7 @@ export function Board({ areas, cats = noCats, onCat, label, time = "day", select
                 </g>
               );
             })}
-            {cat && <Cat at={project(mascotSpot(cat), liftAt(cat.centre, true))} />}
+            {cat && <Cat at={project(mascotSpot(cat), liftAt(cat.centre, true))} says={city.mascot.says} />}
             <g className="tokens" aria-hidden="true">
               {withTokens.map((place) => {
                 const { scale, nameSize, nameShown } = tokenLayout.get(place.slug)!;
@@ -310,13 +324,7 @@ export function Board({ areas, cats = noCats, onCat, label, time = "day", select
   );
 }
 
-const rooms = new Map<string, number>();
-function roomOf(place: Place) {
-  if (!rooms.has(place.slug)) rooms.set(place.slug, edgeDistance(place.rings[0]!, place.centre));
-  return rooms.get(place.slug)!;
-}
-
-const Mountains = memo(function Mountains() {
+const Mountains = memo(function Mountains({ peaks }: { peaks: ReturnType<typeof mountains> }) {
   return (
     <g className="mountains">
       {peaks.map(({ front, shade, snow, near }) => (

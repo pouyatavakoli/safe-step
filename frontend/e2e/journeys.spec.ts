@@ -13,7 +13,7 @@ test("a guest explores, logs in to vote, and lands back in the same place", asyn
   await page.getByLabel("Password").fill(samplePassword);
   await page.getByRole("button", { name: "Log in", exact: true }).click();
 
-  await expect(page).toHaveURL(/\/\?place=bazaar$/);
+  await expect(page).toHaveURL(/\/tehran\?place=bazaar$/);
   await panel.getByRole("tab", { name: "Reviews and posts" }).click();
   const post = panel.getByRole("article").filter({ hasText: "Agree the taxi fare first" });
   await expect(post.getByText("86", { exact: true })).toBeVisible();
@@ -33,7 +33,7 @@ test("a tile on the map opens its neighbourhood, and a locked one stays shut", a
   await expect(page.getByRole("region", { name: "Bazaar", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("region", { name: "Bazaar", exact: true }).getByRole("button", { name: "Close" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/tehran$/);
 
   const panel = await findPlace(page, "Punak");
   await expect(panel.getByText("This tile is still face down")).toBeVisible();
@@ -46,7 +46,7 @@ test("a new person signs up and rates a neighbourhood", async ({ page }) => {
   await page.getByLabel("Email").fill("lale@example.test");
   await page.getByLabel("Password").fill("a-long-password");
   await page.getByRole("button", { name: "Create an account" }).click();
-  await expect(page).toHaveURL(/\/\?place=tajrish$/);
+  await expect(page).toHaveURL(/\/tehran\?place=tajrish$/);
 
   await page.getByRole("button", { name: "Rate it" }).click();
   const dialog = page.getByRole("dialog", { name: "Rate Tajrish" });
@@ -63,7 +63,7 @@ test("a new person signs up and rates a neighbourhood", async ({ page }) => {
 
 test("somebody writes a safety note and another person replies", async ({ page, logIn }) => {
   await logIn("neda");
-  await page.goto("/?place=tajrish");
+  await page.goto("/tehran?place=tajrish");
   await page.getByRole("tab", { name: "Reviews and posts" }).click();
   await page.getByRole("button", { name: "Write" }).click();
   const dialog = page.getByRole("dialog");
@@ -99,7 +99,7 @@ test("an admin opens a neighbourhood and visitors can see it", async ({ page, lo
 
 test("a report reaches an admin, who removes the post", async ({ page, logIn }) => {
   await logIn("omid");
-  await page.goto("/?place=bazaar");
+  await page.goto("/tehran?place=bazaar");
   await page.getByRole("tab", { name: "Reviews and posts" }).click();
   const post = page.getByRole("article").filter({ hasText: "Where is the best tea near here?" });
   await post.getByRole("button", { name: "Report" }).click();
@@ -114,7 +114,7 @@ test("a report reaches an admin, who removes the post", async ({ page, logIn }) 
   await page.getByRole("dialog").getByRole("button", { name: "Remove post" }).click();
   await expect(page.getByRole("button", { name: /Where is the best tea/ })).toHaveCount(0);
 
-  await page.goto("/?place=bazaar");
+  await page.goto("/tehran?place=bazaar");
   await page.getByRole("tab", { name: "Reviews and posts" }).click();
   await expect(page.getByRole("article").first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Where is the best tea near here?" })).toHaveCount(0);
@@ -157,7 +157,7 @@ test.describe("access", () => {
 
   test("a banned user can read but not write", async ({ page, logIn }) => {
     await logIn("kian");
-    await page.goto("/?place=bazaar");
+    await page.goto("/tehran?place=bazaar");
     await page.getByRole("tab", { name: "Reviews and posts" }).click();
     await page.getByRole("button", { name: "Write" }).click();
     await expect(page.getByText(/^Your account is banned until/)).toBeVisible();
@@ -178,7 +178,7 @@ test("a guest chooses a cat, logs in, cancels once, pays, and finds the cat a ho
   await page.goto("/cats");
   await page.getByRole("radio", { name: /^Griffin/ }).check({ force: true });
   await page.getByLabel("Its name").fill("Simorgh");
-  await page.getByLabel("Its neighbourhood").selectOption("tajrish");
+  await page.getByLabel("Its neighbourhood").selectOption("tehran/tajrish");
   await page.getByRole("radio", { name: "Guards" }).check({ force: true });
   await page.getByRole("radio", { name: /^90 days/ }).check({ force: true });
   await expect(page.getByRole("img", { name: "Simorgh in Tajrish" })).toBeVisible();
@@ -198,12 +198,12 @@ test("a guest chooses a cat, logs in, cancels once, pays, and finds the cat a ho
   await expect(page.getByRole("heading", { name: "You cancelled the payment" })).toBeVisible();
   await page.getByRole("link", { name: "Try again" }).click();
   await expect(page.getByLabel("Its name")).toHaveValue("Simorgh");
-  await expect(page.getByLabel("Its neighbourhood")).toHaveValue("tajrish");
+  await expect(page.getByLabel("Its neighbourhood")).toHaveValue("tehran/tajrish");
   await page.getByRole("button", { name: "Continue to payment" }).click();
   await page.getByRole("button", { name: "Pay", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Simorgh has moved in" })).toBeVisible();
   await page.getByRole("link", { name: "See it on the map" }).click();
-  await expect(page).toHaveURL(/\/\?place=tajrish$/);
+  await expect(page).toHaveURL(/\/tehran\?place=tajrish$/);
   await page.getByRole("button", { name: "Simorgh, a cat" }).click();
   await expect(page.getByRole("dialog", { name: "Simorgh" }).getByRole("link", { name: "Neda" })).toBeVisible();
 });
@@ -218,4 +218,24 @@ test("an admin hides a cat, and it leaves the map", async ({ page, logIn }) => {
   await page.goto("/cats/friends");
   await expect(page.getByText("Kourosh")).toBeVisible();
   await expect(page.getByText("Anar", { exact: true })).toHaveCount(0);
+});
+
+test("an old link still opens its neighbourhood", async ({ page }) => {
+  await page.goto("/?place=bazaar");
+  await expect(page).toHaveURL(/\/tehran\?place=bazaar$/);
+  await expect(page.getByRole("region", { name: "Bazaar" })).toBeVisible();
+});
+
+test("lists of neighbourhoods do not load any map before they need it", async ({ page }) => {
+  const maps: string[] = [];
+  page.on("response", async (response) => {
+    if (response.request().resourceType() === "script" && (await response.text().catch(() => "")).includes('"rings"')) maps.push(response.url());
+  });
+  await page.goto("/cats/friends");
+  await expect(page.getByText("Kourosh")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(maps).toEqual([]);
+  await page.goto("/tehran");
+  await expect(page.locator(".tile").first()).toBeAttached();
+  await expect.poll(() => maps.length).toBe(1);
 });

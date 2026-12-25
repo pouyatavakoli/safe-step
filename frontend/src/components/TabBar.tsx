@@ -3,6 +3,7 @@
 import { BuildingOffice2Icon, HeartIcon, ListBulletIcon, MapIcon, UserCircleIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { cityOnMap } from "@/features/cities/cities";
 import { useMessages } from "@/lib/i18n/client";
 import { useSession } from "@/lib/session";
 import { shared } from "./messages";
@@ -13,7 +14,7 @@ export function TabBar() {
   const path = usePathname();
   const me = useSession();
   const tabs = [
-    { href: "/", label: t.map, icon: MapIcon, here: path === "/" },
+    { href: "/", label: t.map, icon: MapIcon, here: path === "/" || cityOnMap(path) !== null },
     { href: "/neighborhoods", label: t.areas, icon: ListBulletIcon, here: path === "/neighborhoods" },
     { href: "/cities", label: t.cities, icon: BuildingOffice2Icon, here: path === "/cities" },
     { href: "/cats", label: t.cats, icon: HeartIcon, here: path.startsWith("/cats") },

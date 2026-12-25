@@ -19,7 +19,7 @@ import { careMessages } from "@/features/cats/careMessages";
 import { CatPicture } from "@/features/cats/CatArt";
 import { catMessages } from "@/features/cats/messages";
 import { catNamePattern, daysUntil, maxCatName } from "@/features/cats/rules";
-import { usePlaceName } from "@/features/map/usePlaceName";
+import { useFullPlaceName } from "@/features/map/usePlaceName";
 import { can } from "@/lib/access";
 import { api } from "@/lib/api";
 import { useFormat, useMessages } from "@/lib/i18n/client";
@@ -72,7 +72,7 @@ function Money() {
 function AllCats() {
   const t = useMessages(careMessages);
   const format = useFormat();
-  const nameOf = usePlaceName();
+  const nameOf = useFullPlaceName();
   const toast = useToast();
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState<{ cat: AdminCat; what: "rename" | "hide" | "unhide" } | null>(null);
@@ -117,7 +117,7 @@ function AllCats() {
                 <bdi>{cat.name}</bdi>
               </span>
             </th>
-            <td>{nameOf(cat.neighborhood_slug)}</td>
+            <td>{nameOf(cat)}</td>
             <td>
               <bdi>{cat.owner?.display_name ?? "–"}</bdi>
               {cat.anonymous && <span className="block text-sm text-muted">{t.asksUnnamed}</span>}

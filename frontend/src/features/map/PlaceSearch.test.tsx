@@ -1,15 +1,17 @@
-import { screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LocaleProvider } from "@/lib/i18n/client";
 import { connectSampleApi } from "@/test/api";
 import { show } from "@/test/render";
 import { PlaceSearch } from "./PlaceSearch";
 
-const path = vi.hoisted(() => ({ now: "/" }));
+const path = vi.hoisted(() => ({ now: "/tehran" }));
 vi.mock("next/navigation", () => ({ usePathname: () => path.now }));
 
 let pushState: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
-  path.now = "/";
+  path.now = "/tehran";
   connectSampleApi();
   pushState = vi.spyOn(window.history, "pushState").mockImplementation(() => {});
 });
@@ -27,7 +29,7 @@ describe("search", () => {
     await user.type(screen.getByRole("combobox"), text);
     expect(screen.getByRole("option", { name: new RegExp(name) })).toHaveAttribute("aria-selected", "true");
     await user.keyboard("{Enter}");
-    expect(pushState).toHaveBeenCalledWith(null, "", "/?place=tajrish");
+    expect(pushState).toHaveBeenCalledWith(null, "", "/tehran?place=tajrish");
     expect(screen.queryByRole("option")).not.toBeInTheDocument();
   });
 
@@ -42,6 +44,21 @@ describe("search", () => {
     const { user } = show(<PlaceSearch />);
     await user.type(screen.getByRole("combobox"), "zzz");
     expect(screen.getByText("No neighbourhood has this name.")).toBeInTheDocument();
+  });
+
+  it("picks up what somebody typed before the page was ready", async () => {
+    const page = (
+      <LocaleProvider locale="en">
+        <PlaceSearch />
+      </LocaleProvider>
+    );
+    const container = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = renderToString(page);
+    const field = container.querySelector("input")!;
+    field.value = "tajr";
+    field.focus();
+    render(page, { container, hydrate: true });
+    expect(await screen.findByRole("option", { name: /Tajrish/ })).toBeInTheDocument();
   });
 
   it("stays off other pages", () => {

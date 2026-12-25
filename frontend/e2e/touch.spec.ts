@@ -32,7 +32,7 @@ const sizes = [
   [1024, 768],
   [844, 390],
 ] as const;
-const paths = ["/", "/?place=bazaar", "/neighborhoods", "/cities", "/cats", "/cats/give", "/cats/friends", "/account?tab=cats", "/admin/cats", "/posts/1000", "/account", "/account/settings", "/notifications", "/help", "/admin", "/admin/neighborhoods", "/admin/reports", "/admin/users"];
+const paths = ["/", "/tehran?place=bazaar", "/neighborhoods", "/cities", "/cats", "/cats/give", "/cats/friends", "/account?tab=cats", "/admin/cats", "/posts/1000", "/account", "/account/settings", "/notifications", "/help", "/admin", "/admin/neighborhoods", "/admin/reports", "/admin/users"];
 
 for (const [width, height] of sizes) {
   test(`every page fits ${width} × ${height}, with room for fingers`, async ({ page, logIn, speak }) => {
@@ -101,7 +101,7 @@ test("the sheet follows the finger up, down and away", async ({ page }) => {
   await expect.poll(async () => Math.abs((await top()) - half)).toBeLessThan(4);
   await touch([[200, half + 14]], [[200, half + 330]]);
   await expect(panel).toHaveCount(0);
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/tehran$/);
 });
 
 test("the bottom bar never hides what the keyboard reaches", async ({ page }) => {

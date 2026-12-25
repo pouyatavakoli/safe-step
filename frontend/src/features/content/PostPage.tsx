@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ButtonLink } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { Loading, LoadError } from "@/components/Status";
+import { placePath } from "@/features/cities/cities";
 import { usePlaceName } from "@/features/map/usePlaceName";
 import { ApiError } from "@/lib/api";
 import { useMessages } from "@/lib/i18n/client";
@@ -25,11 +26,11 @@ export function PostPage({ id }: { id: string }) {
     );
   if (error) return <LoadError error={error} retry={reload} />;
   if (!post) return <Loading />;
-  const place = nameOf(post.neighborhood_slug);
+  const place = nameOf(post);
   return (
     <>
       <h1 className="text-2xl">{t.postIn(place)}</h1>
-      <Link href={`/?place=${post.neighborhood_slug}`} className="link inline-flex min-h-11 items-center">
+      <Link href={placePath(post)} className="link inline-flex min-h-11 items-center">
         {t.seePlace(place)}
       </Link>
       <div className="card mt-2 py-1 [&>article]:border-0">

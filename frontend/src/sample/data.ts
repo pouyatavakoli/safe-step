@@ -36,7 +36,7 @@ export const adminGrants: { admin: number; key: PermissionKey; city: number | nu
   { admin: 2, key: "users.ban", city: null },
 ];
 
-export const cities: Omit<City, "open_count">[] = [
+export const cities: Omit<City, "open_count" | "total_count">[] = [
   { id: 1, name: "Tehran", slug: "tehran", status: "open" },
   { id: 2, name: "Isfahan", slug: "isfahan", status: "locked" },
   { id: 3, name: "Shiraz", slug: "shiraz", status: "locked" },
@@ -53,21 +53,24 @@ export const catStays: CatShop["stays"] = [
 ];
 
 /** Cats that already live on the map. */
-export const cats: { owner: number; breed: CatBreed; name: string; slug: string; activity: CatActivity; anonymous?: boolean; daysLeft: number }[] = [
-  { owner: 4, breed: "lion", name: "Kourosh", slug: "tajrish", activity: "guard", daysLeft: 41 },
-  { owner: 3, breed: "gardener", name: "Anar", slug: "bazaar", activity: "play", daysLeft: 12 },
-  { owner: 6, breed: "griffin", name: "Homa", slug: "vanak", activity: "walk", daysLeft: 23 },
-  { owner: 1, breed: "scribe", name: "دبیر", slug: "tehran-university", activity: "sleep", anonymous: true, daysLeft: 5 },
-  { owner: 2, breed: "lotus", name: "Atossa", slug: "keshavarz-park-laleh", activity: "groom", daysLeft: 64 },
-  { owner: 6, breed: "courier", name: "Chapar", slug: "saadat-abad", activity: "walk", daysLeft: 30 },
+export const cats: { owner: number; breed: CatBreed; name: string; city: string; slug: string; activity: CatActivity; anonymous?: boolean; daysLeft: number }[] = [
+  { owner: 4, breed: "lion", name: "Kourosh", city: "tehran", slug: "tajrish", activity: "guard", daysLeft: 41 },
+  { owner: 3, breed: "gardener", name: "Anar", city: "tehran", slug: "bazaar", activity: "play", daysLeft: 12 },
+  { owner: 6, breed: "griffin", name: "Homa", city: "tehran", slug: "vanak", activity: "walk", daysLeft: 23 },
+  { owner: 1, breed: "scribe", name: "دبیر", city: "tehran", slug: "tehran-university", activity: "sleep", anonymous: true, daysLeft: 5 },
+  { owner: 2, breed: "lotus", name: "Atossa", city: "tehran", slug: "keshavarz-park-laleh", activity: "groom", daysLeft: 64 },
+  { owner: 6, breed: "courier", name: "Chapar", city: "tehran", slug: "saadat-abad", activity: "walk", daysLeft: 30 },
 ];
 
-export const openSlugs = new Set(
-  `tajrish zaferanieh niavaran darband elahieh gheytarieh velenjak evin gholhak vanak mirdamad mahmudieh
+/** The neighbourhoods that are open, for each city. */
+export const openSlugs: Record<string, Set<string>> = {
+  tehran: new Set(
+    `tajrish zaferanieh niavaran darband elahieh gheytarieh velenjak evin gholhak vanak mirdamad mahmudieh
   jordan-park-melat yusef-abad amir-abad keshavarz-park-laleh valiasr tehran-university iranshahr behjat-abad
   abbas-abad arazi-abas-abad baharestan bazaar sanglaj ferdowsi monirieh emamzadeh-yahya pamenar darakeh
   bagh-ferdous kaveh saeei nezami-ganjavi fatemi sanaei shahrak-e-ghods saadat-abad valfajr jahad`.split(/\s+/),
-);
+  ),
+};
 
 /** Open, but with too few ratings to have scores yet. */
 export const unratedSlugs = new Set(["jahad", "kaveh"]);

@@ -1,7 +1,5 @@
 import type { LandmarkName } from "./drawings";
 import { contains, type Point, type Ring } from "./geometry";
-import data from "./tehran.json";
-import { tehranLandmarks } from "./tehranLandmarks";
 
 export type Land = "forest" | "meadow" | "wheat" | "brick" | "stone" | "sand";
 
@@ -11,7 +9,8 @@ export type Place = {
   slug: string;
   en: string;
   fa: string;
-  district: number;
+  /** Not every city has districts in its map data. */
+  district?: number;
   /** A point well inside the shape, where the score token stands. */
   centre: Point;
   land: Land;
@@ -32,12 +31,6 @@ export type Landmark = {
   ancient?: { en: string; fa: string };
 };
 
-/** Tehran, from OpenStreetMap (ODbL). Every map must show the credit. See docs/FRONTEND.md. */
-export const places = (data as unknown as { neighborhoods: Place[] }).neighborhoods;
-
-const bySlug = new Map(places.map((place) => [place.slug, place]));
-export const findPlace = (slug: string) => bySlug.get(slug);
-
 /** Makes names easy to search: no case, no marks, and one form of the letters that Arabic and Persian keyboards type differently. */
 export const searchable = (text: string) =>
   text
@@ -49,18 +42,60 @@ export const searchable = (text: string) =>
     .replace(/[\s\u200c-]+/g, " ")
     .trim();
 
-const index = places.map((place) => ({ place, text: searchable(`${place.en} ${place.fa}`) }));
-
-export function searchPlaces(query: string): Place[] {
-  const wanted = searchable(query);
-  if (!wanted) return [];
-  const rank = (text: string) => (` ${text}`.includes(` ${wanted}`) ? 0 : 1);
-  return index
-    .filter(({ text }) => text.includes(wanted))
-    .sort((a, b) => rank(a.text) - rank(b.text))
-    .map(({ place }) => place);
+/** Prepares a search by name in every language. Names that start with the text come first. */
+export function searchIn<T extends { en: string; fa: string }>(places: readonly T[]) {
+  const index = places.map((place) => ({ place, text: searchable(`${place.en} ${place.fa}`) }));
+  return (query: string): T[] => {
+    const wanted = searchable(query);
+    if (!wanted) return [];
+    const rank = (text: string) => (` ${text}`.includes(` ${wanted}`) ? 0 : 1);
+    return index
+      .filter(({ text }) => text.includes(wanted))
+      .sort((a, b) => rank(a.text) - rank(b.text))
+      .map(({ place }) => place);
+  };
 }
 
-/** The landmarks, each with the neighbourhood it stands in. */
-export const landmarks = tehranLandmarks.map((landmark) => ({ ...landmark, slug: landmark.slug ?? places.find((place) => place.rings.some((ring) => contains(ring, landmark.at)))?.slug }));
-export const landmarksIn = (slug: string) => landmarks.filter((landmark) => landmark.slug === slug);
+/** The mountains behind a city. */
+export type Ridge = {
+  /** Any word. The same word always draws the same peaks. */
+  name: string;
+  /** Where the row starts and ends, from left to right. */
+  from: number;
+  to: number;
+  /** 1 for the Alborz above Tehran. */
+  height: number;
+};
+
+type Source = {
+  slug: string;
+  places: Place[];
+  landmarks: Landmark[];
+  ridge: Ridge;
+  /** The neighbourhood where the sleeping cat lives, and what it says when it wakes up. */
+  mascot: { home: string; says: { en: string; fa: string } };
+  /** Where the taxi waits until a visitor chooses a place. */
+  taxi: string;
+};
+
+export type CityMap = ReturnType<typeof makeCity>;
+
+/** Everything that the map needs to know about one city. */
+export function makeCity({ slug, places, landmarks: known, ridge, mascot, taxi }: Source) {
+  const bySlug = new Map(places.map((place) => [place.slug, place]));
+  /** The landmarks, each with the neighbourhood it stands in. */
+  const landmarks = known.map((landmark) => ({ ...landmark, slug: landmark.slug ?? places.find((place) => place.rings.some((ring) => contains(ring, landmark.at)))?.slug }));
+  return {
+    slug,
+    places,
+    landmarks,
+    ridge,
+    mascot,
+    taxi,
+    /** Its districts in order. Empty when the map data has none. */
+    districts: [...new Set(places.flatMap((place) => place.district ?? []))].sort((a, b) => a - b),
+    find: (place: string) => bySlug.get(place),
+    landmarksIn: (place: string) => landmarks.filter((landmark) => landmark.slug === place),
+    search: searchIn(places),
+  };
+}

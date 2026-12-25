@@ -4,8 +4,8 @@ export type Time = "day" | "night";
 
 export const mapMessages = defineMessages(
   {
-    title: "Safety map of Tehran",
-    board: "Map of Tehran",
+    title: (city: string) => `Safety map of ${city}`,
+    board: (city: string) => `Map of ${city}`,
     day: "Day",
     night: "Night",
     time: "Time of day",
@@ -18,9 +18,8 @@ export const mapMessages = defineMessages(
     unrated: (name: string) => `${name}, not enough ratings yet`,
     locked: (name: string) => `${name} is not open yet`,
     cat: "Sleeping cat",
-    meow: "Meow",
     livingCat: (name: string) => `${name}, a cat`,
-    closed: "Tehran is not open yet. Come back soon.",
+    closed: (city: string) => `${city} is not open yet. Come back soon.`,
     search: "Search a neighbourhood",
     noResults: "No neighbourhood has this name.",
     notOpen: "Not open yet",
@@ -28,8 +27,8 @@ export const mapMessages = defineMessages(
   },
   {
     fa: {
-      title: "نقشهٔ امنیت تهران",
-      board: "نقشهٔ تهران",
+      title: (city) => `نقشهٔ امنیت ${city}`,
+      board: (city) => `نقشهٔ ${city}`,
       day: "روز",
       night: "شب",
       time: "زمان روز",
@@ -42,9 +41,8 @@ export const mapMessages = defineMessages(
       unrated: (name) => `${name}، هنوز امتیاز کافی ندارد`,
       locked: (name) => `${name} هنوز باز نشده است`,
       cat: "گربهٔ خوابیده",
-      meow: "میو",
       livingCat: (name) => `گربه‌ای به نام ${name}`,
-      closed: "تهران هنوز باز نشده است. به‌زودی برگردید.",
+      closed: (city) => `${city} هنوز باز نشده است. به‌زودی برگردید.`,
       search: "جست‌وجوی محله",
       noResults: "محله‌ای با این نام پیدا نشد.",
       notOpen: "هنوز باز نشده",

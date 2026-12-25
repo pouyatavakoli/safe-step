@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useGate } from "@/components/useGate";
-import { usePlaceName } from "@/features/map/usePlaceName";
+import { placePath } from "@/features/cities/cities";
+import { useFullPlaceName, usePlaceName } from "@/features/map/usePlaceName";
 import { useSafety } from "@/features/safety/useSafety";
 import { can } from "@/lib/access";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
@@ -29,6 +30,7 @@ export function PostCard({ content, onChange, withPlace, expanded = false }: Pro
   const t = useMessages(contentMessages);
   const format = useFormat();
   const nameOf = usePlaceName();
+  const fullNameOf = useFullPlaceName();
   const [open, setOpen] = useState(expanded);
   const kind = content.kind === "comment" ? "post" : content.kind;
   return (
@@ -40,8 +42,8 @@ export function PostCard({ content, onChange, withPlace, expanded = false }: Pro
           <>
             <span>{t.kinds[kind]}</span>
             {withPlace && (
-              <Link href={`/?place=${content.neighborhood_slug}`} className="link inline-flex min-h-6 items-center">
-                {nameOf(content.neighborhood_slug)}
+              <Link href={placePath(content)} className="link inline-flex min-h-6 items-center">
+                {fullNameOf(content)}
               </Link>
             )}
           </>
@@ -51,7 +53,7 @@ export function PostCard({ content, onChange, withPlace, expanded = false }: Pro
             <ActionButton onClick={() => setOpen(!open)} expanded={open}>
               {t.replies(content.reply_count, format.number(content.reply_count))}
             </ActionButton>
-            {content.status === "visible" && <ShareButton path={`/posts/${content.id}`} title={content.title || nameOf(content.neighborhood_slug)} />}
+            {content.status === "visible" && <ShareButton path={`/posts/${content.id}`} title={content.title || nameOf(content)} />}
           </>
         }
       />
@@ -78,7 +80,7 @@ export function Entry({ content, onChange, details, actions }: { content: Conten
   const close = () => setDialog(null);
   const mine = me !== null && content.author?.id === me.id;
 
-  const moderator = can(me, "content.moderate");
+  const moderator = can(me, "content.moderate", content.city_slug);
   const moderate = dialog === "moderate" && <ModerateDialog content={content} onClose={close} onSaved={onChange} />;
 
   if (content.status !== "visible") {

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { findPlace } from "@/features/map/city";
+import tehran from "@/features/cities/maps/tehran";
 import { connectSampleApi } from "@/test/api";
 import { person, show } from "@/test/render";
 import { PlacePanel } from "./PlacePanel";
@@ -16,11 +16,11 @@ afterEach(() => {
 
 it("tells the story of an ancient place, also while its tile is locked", () => {
   connectSampleApi();
-  show(<PlacePanel place={findPlace("safayieh")!} locked onClose={vi.fn()} onChanged={vi.fn()} />);
+  show(<PlacePanel city={tehran} place={tehran.find("safayieh")!} locked onClose={vi.fn()} onChanged={vi.fn()} />);
   expect(screen.getByRole("region")).toHaveTextContent(/Cheshmeh Ali.*more than 7,000 years/);
 });
 
-const panel = (slug: string, onChanged = vi.fn()) => <PlacePanel place={findPlace(slug)!} locked={false} onClose={vi.fn()} onChanged={onChanged} />;
+const panel = (slug: string, onChanged = vi.fn()) => <PlacePanel city={tehran} place={tehran.find(slug)!} locked={false} onClose={vi.fn()} onChanged={onChanged} />;
 
 describe("neighbourhood panel", () => {
   it("shows the scores and what people noticed", async () => {
@@ -43,7 +43,7 @@ describe("neighbourhood panel", () => {
 
   it("sends guests to login and back", async () => {
     connectSampleApi();
-    window.history.replaceState(null, "", "/?place=tajrish");
+    window.history.replaceState(null, "", "/tehran?place=tajrish");
     const { user } = show(panel("tajrish"));
     await user.click(await screen.findByRole("button", { name: "Rate it" }));
     expect(push).toHaveBeenCalledWith("/login?next=%2F%3Fplace%3Dtajrish");

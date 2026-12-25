@@ -1,4 +1,5 @@
-import { places } from "@/features/map/city";
+import tehran from "@/features/cities/maps/tehran";
+import type { CityMap } from "@/features/map/city";
 import type { Activity, ApplicationStatus, Ban, Cat, CatBreed, City, Donation, Notification, PermissionKey, PlaceStatus, Rating, Relationship, Role, SafetyDimension } from "@/lib/types";
 import * as seed from "./data";
 
@@ -21,7 +22,8 @@ export type StoredContent = {
   id: number;
   kind: "post" | "review" | "tip" | "note" | "photo" | "comment";
   author_id: number;
-  slug: string;
+  city_slug: string;
+  neighborhood_slug: string;
   parent_id: number | null;
   root_id: number | null;
   depth: number;
@@ -39,6 +41,7 @@ export type StoredContent = {
 
 export type StoredArea = {
   id: number;
+  city_slug: string;
   slug: string;
   name: string;
   status: PlaceStatus;
@@ -56,7 +59,7 @@ export type Store = {
   nextId: number;
   users: StoredUser[];
   sessions: Map<string, { userId: number; days: number }>;
-  cities: Omit<City, "open_count">[];
+  cities: Omit<City, "open_count" | "total_count">[];
   areas: StoredArea[];
   contents: StoredContent[];
   dimensions: SafetyDimension[];
@@ -98,51 +101,56 @@ function sampleRatings(slug: string): StoredArea["base"] {
   };
 }
 
+/** The cities whose shapes are ready. */
+const maps: CityMap[] = [tehran];
+
 export function createStore(): Store {
   let nextId = 1000;
   const id = () => nextId++;
 
-  const areas = places.map((n, i): StoredArea => ({
+  const areas = maps.flatMap((city) => city.places.map((n) => ({ city: city.slug, ...n }))).map((n, i): StoredArea => ({
     id: i + 1,
+    city_slug: n.city,
     slug: n.slug,
     name: n.en,
-    status: seed.openSlugs.has(n.slug) ? "open" : "locked",
-    base: seed.openSlugs.has(n.slug) ? sampleRatings(n.slug) : { count: 0, mean: { overall: 0, day_safety: 0, night_safety: 0, theft_risk: 0, solo_comfort: 0, familiarity: 0 } },
+    status: seed.openSlugs[n.city]?.has(n.slug) ? "open" : "locked",
+    base: seed.openSlugs[n.city]?.has(n.slug) ? sampleRatings(n.slug) : { count: 0, mean: { overall: 0, day_safety: 0, night_safety: 0, theft_risk: 0, solo_comfort: 0, familiarity: 0 } },
     ratings: new Map(),
   }));
 
   const contents: StoredContent[] = [];
-  const add = (c: Partial<StoredContent> & Pick<StoredContent, "kind" | "author_id" | "slug" | "body" | "base_score" | "created_at">) => {
+  const add = (c: Partial<StoredContent> & Pick<StoredContent, "kind" | "author_id" | "city_slug" | "neighborhood_slug" | "body" | "base_score" | "created_at">) => {
     const row: StoredContent = { id: id(), parent_id: null, root_id: null, depth: 0, title: "", url: "", option_ids: [], status: "visible", votes: new Map(), edited_at: null, ...c };
     contents.push(row);
     return row;
   };
   const reported: StoredContent[] = [];
-  for (const slug of seed.openSlugs) {
+  for (const { city_slug, slug } of areas.filter((area) => area.status === "open")) {
+    const place = { city_slug, neighborhood_slug: slug };
     // The bazaar has the first posts, which the reports and tests point to. Other places get a few each.
     seed.posts.forEach((p, i) => {
       if (slug === "bazaar" ? i > 7 : steady(`${slug} ${i}`) > 0.2) return;
-      const root = add({ kind: p.kind, author_id: p.author, slug, title: p.title, body: p.body, option_ids: p.options ?? [], base_score: p.score, created_at: ago(p.days) });
+      const root = add({ kind: p.kind, author_id: p.author, ...place, title: p.title, body: p.body, option_ids: p.options ?? [], base_score: p.score, created_at: ago(p.days) });
       if (slug === "bazaar") reported[i] = root;
       if (i > 1) return;
       seed.replies.forEach((r, j) =>
-        add({ kind: "comment", author_id: r.author, slug, body: r.body, parent_id: root.id, root_id: root.id, depth: 1, base_score: r.score, created_at: ago(p.days - 0.5 - j * 0.1) }),
+        add({ kind: "comment", author_id: r.author, ...place, body: r.body, parent_id: root.id, root_id: root.id, depth: 1, base_score: r.score, created_at: ago(p.days - 0.5 - j * 0.1) }),
       );
     });
   }
 
   // The newest replies in the bazaar are news for the people they answer.
   const notifications = contents
-    .filter((c) => c.slug === "bazaar" && c.parent_id !== null)
+    .filter((c) => c.neighborhood_slug === "bazaar" && c.parent_id !== null)
     .map((c) => ({ reply: c, post: contents.find((p) => p.id === c.parent_id)! }))
     .filter(({ reply, post }) => reply.author_id !== post.author_id)
     .map(({ reply, post }, i): StoredNotification => ({
       id: id(), user_id: post.author_id, actor_id: reply.author_id, kind: "reply", read: i > 1, created_at: reply.created_at,
-      content_id: post.id, neighborhood_slug: post.slug, text: reply.body.slice(0, 140),
+      content_id: post.id, place: { city_slug: post.city_slug, neighborhood_slug: post.neighborhood_slug }, text: reply.body.slice(0, 140),
     }));
 
   const cats = seed.cats.map((cat): StoredCat => ({
-    id: id(), owner_id: cat.owner, breed: cat.breed, name: cat.name, neighborhood_slug: cat.slug, activity: cat.activity, anonymous: cat.anonymous ?? false,
+    id: id(), owner_id: cat.owner, breed: cat.breed, name: cat.name, city_slug: cat.city, neighborhood_slug: cat.slug, activity: cat.activity, anonymous: cat.anonymous ?? false,
     ends_at: new Date(Date.now() + cat.daysLeft * day).toISOString(), hidden_reason: null, warned: false,
   }));
   const donations = cats.map((cat, i): StoredDonation => ({
@@ -181,7 +189,7 @@ export function createStore(): Store {
     }),
     grants: seed.adminGrants.map((g) => ({ id: id(), admin_id: g.admin, key: g.key, city_id: g.city })),
     settings: { ...seed.settings },
-    activity: [{ id: id(), actor: "Arash", action: "opened", target: "Sanaei", created_at: ago(1) }],
+    activity: [{ id: id(), actor: "Arash", action: "opened", target: "Sanaei", place: { city_slug: "tehran", neighborhood_slug: "sanaei" }, created_at: ago(1) }],
     nextId,
   };
 }

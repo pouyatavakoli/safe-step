@@ -2,12 +2,13 @@
 
 import { ButtonLink } from "@/components/Button";
 import { useMessages } from "@/lib/i18n/client";
-import type { Cat } from "@/lib/types";
+import type { Cat, PlaceRef } from "@/lib/types";
 import { careMessages } from "./careMessages";
 import { CatPicture } from "./CatArt";
+import { catHomeLink } from "./rules";
 
 /** The cats of one neighbourhood, for its panel. */
-export function CatsHere({ slug, cats, onCat }: { slug: string; cats: readonly Cat[]; onCat: (cat: Cat) => void }) {
+export function CatsHere({ place, cats, onCat }: { place: PlaceRef; cats: readonly Cat[]; onCat: (cat: Cat) => void }) {
   const t = useMessages(careMessages);
   return (
     <section>
@@ -26,7 +27,7 @@ export function CatsHere({ slug, cats, onCat }: { slug: string; cats: readonly C
       ) : (
         <p className="mt-1 text-muted">{t.none}</p>
       )}
-      <ButtonLink href={`/cats?place=${slug}`} variant="plain" className="mt-3">
+      <ButtonLink href={catHomeLink(place)} variant="plain" className="mt-3">
         {t.inviteHere}
       </ButtonLink>
     </section>

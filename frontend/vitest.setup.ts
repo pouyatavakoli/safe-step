@@ -1,8 +1,12 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
+import { loadCity } from "@/features/cities/cities";
 
 afterEach(cleanup);
+
+// Tests draw at once and cannot wait for the shapes of a city the way a page does.
+await loadCity("tehran");
 
 // The map is large, and drawing it on a busy computer can take more than the usual second.
 configure({ asyncUtilTimeout: 4000 });

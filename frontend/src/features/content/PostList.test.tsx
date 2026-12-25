@@ -12,7 +12,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const taxiTip = "Agree the taxi fare first";
 const post = async (title: string) => (await screen.findByRole("heading", { name: title })).closest("article")!;
-const list = <PostList slug="bazaar" onNote={vi.fn()} />;
+const list = <PostList place={{ city_slug: "tehran", neighborhood_slug: "bazaar" }} onNote={vi.fn()} />;
 
 describe("reading", () => {
   it("filters and sorts", async () => {
@@ -92,7 +92,7 @@ describe("writing", () => {
   it("needs every required choice in a safety note", async () => {
     connectSampleApi("neda");
     const onNote = vi.fn();
-    const { user } = show(<PostList slug="bazaar" onNote={onNote} />, { me: person() });
+    const { user } = show(<PostList place={{ city_slug: "tehran", neighborhood_slug: "bazaar" }} onNote={onNote} />, { me: person() });
     await user.click(screen.getByRole("button", { name: "Write" }));
     await user.click(screen.getByRole("radio", { name: "Safety note" }));
     await user.click(await screen.findByRole("radio", { name: "Dark" }));

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { cityOnMap } from "@/features/cities/cities";
 import { useMessages } from "@/lib/i18n/client";
 import { shared } from "./messages";
 
@@ -17,7 +18,7 @@ export const infoLinks = [
 /** Links under every page. The map fills the screen, so there the menu holds them. */
 export function SiteFooter() {
   const t = useMessages(shared);
-  if (usePathname() === "/") return null;
+  if (cityOnMap(usePathname())) return null;
   return (
     <footer className="mt-auto border-t border-line bg-paper px-6 py-6">
       <nav aria-label={t.moreLinks} className="mx-auto flex max-w-[1072px] flex-wrap gap-x-6 text-[15px]">

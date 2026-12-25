@@ -32,17 +32,30 @@ Before the first `make web-e2e`, run `npx playwright install chromium` in `front
 
 ## Map shapes
 
-`frontend/src/features/map/tehran.json` holds the 22 districts' 372 neighbourhoods.
+`frontend/src/features/cities/maps/` has one shape file for each city, and `names.json` with the names of all neighbourhoods. A page loads only the shapes of the city it shows. Lists and search need only the names.
+
+Names and slugs are unique inside one city, so a neighbourhood is always a pair: `city_slug` and `neighborhood_slug`. `cities.ts` builds addresses from it, such as `/tehran?place=bazaar`. `/` opens the city a visitor saw last.
+
 
 - `land` is the colour of a tile and `has` lists what stands out there. `frontend/scripts/city/land.mjs` works both out from the parks, farms, factories and railways in OpenStreetMap.
-- `tehranLandmarks.ts` holds the landmarks and their real positions. `landmarks.tsx` holds their drawings, `drawings.tsx` the small pieces.
+- A landmarks file for each city, such as `tehranLandmarks.ts`, holds the real positions. `landmarks.tsx` holds their drawings, `drawings.tsx` the small pieces.
 - `emblems.tsx` holds the carvings on locked tiles, all from Iran before the common era.
 
 - The outlines come from OpenStreetMap, under the ODbL licence. Every map must show "© OpenStreetMap contributors".
 - Shared borders were simplified together, so neighbouring tiles have no gaps between them.
 - Points are already projected to board units, with north at the top. They are not latitude and longitude.
-- `slug` joins a shape to a neighbourhood in the API. When two places share a name, the slug ends with the district number.
+- `slug` joins a shape to a neighbourhood in the API. When two places in one city share a name, the slug ends with the district number.
 - `land` only chooses the colour and drawings of a tile. It says nothing about safety.
+
+### Add a city
+
+1. Write `frontend/scripts/city/<city>.mjs`. `settings.d.ts` beside it explains every setting. Tehran is older than the script and has no settings file.
+2. Run `node scripts/city/build.mjs <city>` in `frontend/`. It downloads the shapes, says which names are missing, and writes the shapes and `names.json`. It fetches `osmtogeojson` and `mapshaper` with `npx`.
+3. Write `maps/<city>Landmarks.ts` with real positions, and `maps/<city>.ts` with its mountains, sleeping cat and taxi.
+4. Add one line to `maps` in `frontend/src/features/cities/cities.ts`, and the Persian name below it.
+5. Add the city to the API. For the sample, that is `maps` in `sample/store.ts` and `openSlugs` in `sample/data.ts`.
+
+No page needs a change.
 
 ## Phones
 
@@ -93,17 +106,17 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `POST /api/me/application` | Apply to become an admin |
 | `GET /api/users/{id}`, `GET /api/users/{id}/contents` | Public profile |
 | `GET /api/cities`, `GET /api/cities/{slug}/map` | Cities, and the status and scores of all tiles |
-| `GET /api/neighborhoods/{slug}` | Scores, safety summary and own rating |
-| `PUT`, `DELETE /api/neighborhoods/{slug}/rating` | Rate |
-| `GET /api/neighborhoods/{slug}/contents?kind&sort&limit&offset` | Posts |
-| `POST /api/neighborhoods/{slug}/contents` | Write |
+| `GET /api/cities/{city}/neighborhoods/{slug}` | Scores, safety summary and own rating |
+| `PUT`, `DELETE /api/cities/{city}/neighborhoods/{slug}/rating` | Rate |
+| `GET /api/cities/{city}/neighborhoods/{slug}/contents?kind&sort&limit&offset` | Posts |
+| `POST /api/cities/{city}/neighborhoods/{slug}/contents` | Write |
 | `GET /api/contents/{id}/thread`, `POST /api/contents/{id}/replies` | Replies |
 | `GET /api/contents/{id}` | One post, for its own page |
 | `PATCH`, `DELETE /api/contents/{id}` | Edit or delete own content |
 | `PUT /api/contents/{id}/vote` | Vote with `1`, `-1`, or `0` to clear |
 | `POST /api/contents/{id}/reports` | Report |
 | `GET /api/cats/shop` | Prices, lengths of stay, limits for gifts, and the places left in each open neighbourhood |
-| `POST /api/donations` | Start a gift (`kind: "gift"`, `amount`), add time (`kind: "extend"`, `cat_id`, `days`) or a cat (`kind: "cat"`, `breed`, `name`, `neighborhood_slug`, `activity`, `days`), with `anonymous`. Answers `{id, pay_url}`, or 409 when the neighbourhood is full |
+| `POST /api/donations` | Start a gift (`kind: "gift"`, `amount`), add time (`kind: "extend"`, `cat_id`, `days`) or a cat (`kind: "cat"`, `breed`, `name`, `city_slug`, `neighborhood_slug`, `activity`, `days`), with `anonymous`. Answers `{id, pay_url}`, or 409 when the neighbourhood is full |
 | `GET /api/donations/{id}` | Own donation and its status |
 | `GET /api/cities/{slug}/cats` | Cats that live on the map now |
 | `GET /api/cats/friends` | The same cats, and the people who gave and may be named |
@@ -111,7 +124,7 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `GET /api/admin/cats`, `PATCH /api/admin/cats/{id}` | All cats. Rename, or hide with a reason |
 | `GET /api/admin/income`, `PUT /api/admin/cats/prices/{breed}` | Money that arrived, and prices |
 | `GET /api/safety/dimensions` | Choices for safety notes |
-| `GET`, `PATCH /api/admin/neighborhoods` | List, open and lock |
+| `GET`, `PATCH /api/admin/cities/{city}/neighborhoods` | List, open and lock |
 | `POST /api/admin/cities`, `PATCH /api/admin/cities/{id}` | Add, open and lock |
 | `GET /api/admin/stats`, `GET /api/admin/activity` | Overview |
 | `GET /api/admin/reports`, `POST /api/admin/reports/{id}/resolve` | Reports |

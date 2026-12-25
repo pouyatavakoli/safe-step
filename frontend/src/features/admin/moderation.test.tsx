@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/admin", useRouter: () =
 afterEach(() => vi.unstubAllGlobals());
 
 const publicTitles = (call: ReturnType<typeof signIn>["call"]) =>
-  (call("GET", "/api/neighborhoods/bazaar/contents?limit=100").body as Page<Content>).items.map((item) => item.title);
+  (call("GET", "/api/cities/tehran/neighborhoods/bazaar/contents?limit=100").body as Page<Content>).items.map((item) => item.title);
 
 describe("overview", () => {
   it("shows what needs attention, with links to it", async () => {
@@ -58,7 +58,7 @@ describe("reports", () => {
 describe("removing from the page itself", () => {
   it("removes with a reason and restores", async () => {
     const { me, call } = signIn("owner");
-    const { user } = show(<PostList slug="bazaar" onNote={vi.fn()} />, { me });
+    const { user } = show(<PostList place={{ city_slug: "tehran", neighborhood_slug: "bazaar" }} onNote={vi.fn()} />, { me });
     const card = within((await screen.findByRole("heading", { name: "Agree the taxi fare first" })).closest("article")!);
     await user.click(card.getByRole("button", { name: "Remove" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
@@ -76,7 +76,7 @@ describe("removing from the page itself", () => {
 
   it("is only for admins with the permission", async () => {
     const { call } = signIn("neda");
-    show(<PostList slug="bazaar" onNote={vi.fn()} />, { me: adminWith("users.view") });
+    show(<PostList place={{ city_slug: "tehran", neighborhood_slug: "bazaar" }} onNote={vi.fn()} />, { me: adminWith("users.view") });
     await screen.findByRole("heading", { name: "Agree the taxi fare first" });
     expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
     expect(call("PATCH", "/api/admin/contents/1", { removed: true, reason: "No" }).status).toBe(403);

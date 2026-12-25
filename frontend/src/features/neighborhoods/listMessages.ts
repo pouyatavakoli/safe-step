@@ -4,7 +4,7 @@ import type { PlaceSort } from "./sortPlaces";
 export const listMessages = defineMessages(
   {
     title: "Neighbourhoods",
-    lead: "Every neighbourhood of Tehran, without the map.",
+    lead: (city: string) => `Every neighbourhood of ${city}, without the map.`,
     district: "District",
     everyDistrict: "All districts",
     sort: "Sort by",
@@ -16,7 +16,7 @@ export const listMessages = defineMessages(
   {
     fa: {
       title: "محله‌ها",
-      lead: "همهٔ محله‌های تهران، بدون نقشه.",
+      lead: (city) => `همهٔ محله‌های ${city}، بدون نقشه.`,
       district: "منطقه",
       everyDistrict: "همهٔ منطقه‌ها",
       sort: "ترتیب",

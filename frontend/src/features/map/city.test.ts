@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { findPlace, landmarks, landmarksIn, places, searchPlaces } from "./city";
+import tehran from "@/features/cities/maps/tehran";
 import { contains } from "./geometry";
+
+const { find: findPlace, landmarks, landmarksIn, places, search: searchPlaces } = tehran;
 
 describe("Tehran shapes", () => {
   it("has unique slugs that the API accepts", () => {
@@ -13,7 +15,7 @@ describe("Tehran shapes", () => {
   });
 
   it("covers all 22 districts", () => {
-    expect([...new Set(places.map((p) => p.district))].sort((a, b) => a - b)).toEqual(Array.from({ length: 22 }, (_, i) => i + 1));
+    expect(tehran.districts).toEqual(Array.from({ length: 22 }, (_, i) => i + 1));
   });
 
   it("names every place in both languages", () => {

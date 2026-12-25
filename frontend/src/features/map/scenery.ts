@@ -1,4 +1,4 @@
-import type { Feature, Land, Place } from "./city";
+import type { CityMap, Feature, Land, Place } from "./city";
 import type { PieceName } from "./drawings";
 import { emblemNames, type EmblemName } from "./emblems";
 import { area, bounds, contains, edgeDistance, liftAt, project, type Point, type Ring } from "./geometry";
@@ -147,18 +147,18 @@ export function carving(place: Place): { name: EmblemName; x: number; y: number;
 
 export type Peak = { front: string; shade: string; snow: string | null; near: boolean };
 
-/** The Alborz mountains, which follow the northern edge of the city. */
-export function mountains(places: readonly Place[]): Peak[] {
-  const random = steadyRandom("alborz");
+/** The mountains, which follow the northern edge of the city. */
+export function mountains({ places, ridge }: Pick<CityMap, "places" | "ridge">): Peak[] {
+  const random = steadyRandom(ridge.name);
   const edge = places.flatMap((place) => place.rings.flatMap((ring) => ring.map((point) => project(point, liftAt(place.centre, false)))));
   const row = (step: number, height: number, down: number, near: boolean) => {
     const peaks: Peak[] = [];
-    for (let x = 330; x < 1290; x += step) {
+    for (let x = ridge.from; x < ridge.to; x += step) {
       const ys = edge.filter((point) => Math.abs(point[0] - x) < 34).map((point) => point[1]);
       if (!ys.length) continue;
-      const size = Math.min(1, (x - 250) / 330, (1400 - x) / 260);
+      const size = Math.min(1, (x - ridge.from + 80) / 330, (ridge.to + 110 - x) / 260);
       const w = step * (0.95 + random() * 0.35);
-      const h = height * size * (0.7 + random() * 0.55);
+      const h = ridge.height * height * size * (0.7 + random() * 0.55);
       const base = Math.min(...ys) + down;
       const n = (value: number) => value.toFixed(1);
       peaks.push({

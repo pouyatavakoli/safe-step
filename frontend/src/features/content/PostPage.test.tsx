@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/posts/1", useRouter: ()
 afterEach(() => vi.unstubAllGlobals());
 
 const firstPost = (call: ReturnType<typeof connectSampleApi>["call"]) =>
-  (call("GET", "/api/neighborhoods/bazaar/contents?sort=top").body as Page<Content>).items.find((post) => post.reply_count > 0 && post.title)!;
+  (call("GET", "/api/cities/tehran/neighborhoods/bazaar/contents?sort=top").body as Page<Content>).items.find((post) => post.reply_count > 0 && post.title)!;
 
 describe("post page", () => {
   it("shows a guest the post with its replies", async () => {
@@ -18,7 +18,7 @@ describe("post page", () => {
     show(<PostPage id={String(post.id)} />);
     expect(await screen.findByRole("heading", { name: post.title })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /repl(y|ies)/ })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("link", { name: /See scores and more posts/ })).toHaveAttribute("href", "/?place=bazaar");
+    expect(screen.getByRole("link", { name: /See scores and more posts/ })).toHaveAttribute("href", "/tehran?place=bazaar");
   });
 
   it("copies the link where there is no share menu", async () => {

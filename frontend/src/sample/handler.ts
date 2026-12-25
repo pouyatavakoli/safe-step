@@ -1,4 +1,5 @@
-import type { Activity, CatActivity, CatBreed, CatShop, PermissionKey, PlaceStatus, Rating, Relationship } from "@/lib/types";
+import { samePlace } from "@/features/cities/cities";
+import type { Activity, CatActivity, City, PlaceRef, CatBreed, CatShop, PermissionKey, PlaceStatus, Rating, Relationship } from "@/lib/types";
 import { settingAllows, settingRules } from "@/lib/settings";
 import { catNamePattern, maxCatName } from "@/features/cats/rules";
 import { catStays, sampleToken } from "./data";
@@ -51,10 +52,14 @@ const writer = (c: Context): StoredUser => {
   if (view.activeBan(user)) throw notAllowed();
   return user;
 };
-const admin = (c: Context, key?: PermissionKey, city?: number): StoredUser => {
+/** Without a city, somebody who may do this in any city passes. */
+const admin = (c: Context, key?: PermissionKey, city?: string): StoredUser => {
   const user = signedIn(c);
   if (!view.isAdmin(user)) throw notAllowed();
-  if (key && !view.permissionsOf(c.store, user).some((p) => p.key === key && (p.city_id === null || p.city_id === city))) throw notAllowed();
+  if (key) {
+    const cities = view.citiesFor(c.store, user, key);
+    if (city === undefined ? cities.size === 0 : !cities.has(city)) throw notAllowed();
+  }
   return user;
 };
 /** The person who is logged in, after they give their password again. */
@@ -66,20 +71,20 @@ const owns = (c: Context, password: unknown): StoredUser => {
 const endOthers = (c: Context, user: StoredUser) => {
   for (const [id, session] of c.store.sessions) if (session.userId === user.id && id !== c.session) c.store.sessions.delete(id);
 };
-const cityOpen = (store: Store) => store.cities[0]!.status === "open";
-const openArea = (c: Context, slug: string) => {
-  const area = found(c.store.areas.find((a) => a.slug === slug));
-  if (area.status !== "open" || !cityOpen(c.store)) throw notFound();
-  return area;
-};
+const openArea = (c: Context, place: PlaceRef) => found(c.store.areas.find((a) => samePlace(view.refOf(a), place) && view.isOpen(c.store, a)));
+/** The neighbourhood in an address such as /cities/tehran/neighborhoods/bazaar. */
+const areaInPath = (c: Context) => openArea(c, { city_slug: c.params[0]!, neighborhood_slug: c.params[1]! });
+const placeInBody = (c: Context): PlaceRef => ({ city_slug: text(c.body.city_slug, 100), neighborhood_slug: text(c.body.neighborhood_slug, 100) });
+const openCity = (c: Context) => found(c.store.cities.find((x) => x.slug === c.params[0] && x.status === "open" && c.store.areas.some((a) => a.city_slug === x.slug)));
+const placeOf = ({ city_slug, neighborhood_slug }: PlaceRef): PlaceRef => ({ city_slug, neighborhood_slug });
 const visible = (c: Context, id: string) => {
   const row = found(c.store.contents.find((x) => x.id === Number(id) && x.status === "visible"));
-  openArea(c, row.slug);
+  openArea(c, row);
   return row;
 };
 const page = (query: URLSearchParams) => ({ limit: Math.min(100, Math.max(1, Number(query.get("limit")) || 20)), offset: Math.max(0, Number(query.get("offset")) || 0) });
-const log = (store: Store, actor: StoredUser, action: Activity["action"], target: string) =>
-  store.activity.unshift({ id: store.nextId++, actor: actor.display_name, action, target, created_at: new Date().toISOString() });
+const log = (store: Store, actor: StoredUser, action: Activity["action"], target: string, place: PlaceRef | null = null) =>
+  store.activity.unshift({ id: store.nextId++, actor: actor.display_name, action, target, place, created_at: new Date().toISOString() });
 const safeUrl = (value: unknown): string => {
   const url = text(value, 500);
   try {
@@ -107,7 +112,7 @@ const hot = (row: StoredContent) => {
   const score = view.scoreOf(row);
   return Math.sign(score) * Math.log10(Math.max(Math.abs(score), 1)) + new Date(row.created_at).getTime() / 1000 / 45000;
 };
-const newContent = (c: Context, user: StoredUser, row: Pick<StoredContent, "kind" | "slug" | "body"> & Partial<StoredContent>): StoredContent => {
+const newContent = (c: Context, user: StoredUser, row: Pick<StoredContent, "kind" | "city_slug" | "neighborhood_slug" | "body"> & Partial<StoredContent>): StoredContent => {
   const full: StoredContent = {
     id: c.store.nextId++, author_id: user.id, parent_id: null, root_id: null, depth: 0, title: "", url: "", option_ids: [], status: "visible",
     base_score: 0, votes: new Map(), edited_at: null, created_at: new Date().toISOString(), ...row,
@@ -128,7 +133,7 @@ const noteOptions = (c: Context): number[] => {
 };
 const notify = (c: Context, userId: number, kind: StoredNotification["kind"], about: Partial<StoredNotification> = {}) =>
   c.store.notifications.unshift({
-    id: c.store.nextId++, user_id: userId, actor_id: null, kind, read: false, created_at: new Date().toISOString(), content_id: null, neighborhood_slug: null, text: "", ...about,
+    id: c.store.nextId++, user_id: userId, actor_id: null, kind, read: false, created_at: new Date().toISOString(), content_id: null, place: null, text: "", ...about,
   });
 const giftLimits = { min_gift: 20_000, max_gift: 50_000_000 };
 const catName = (value: unknown): string => {
@@ -140,15 +145,18 @@ const catActivities = ["sleep", "walk", "groom", "play", "guard"] as const satis
 const newCat = (c: Context, user: StoredUser, anonymous: boolean): StoredCat => {
   const breed = oneOf(c.body.breed, Object.keys(c.store.catPrices) as CatBreed[]);
   const [name, activity] = [catName(c.body.name), oneOf(c.body.activity, catActivities)];
-  const area = openArea(c, text(c.body.neighborhood_slug, 100));
-  if (view.freePlaces(c.store, area.slug) === 0) throw conflict();
-  const cat: StoredCat = { id: c.store.nextId++, owner_id: user.id, breed, name, neighborhood_slug: area.slug, activity, anonymous, ends_at: null, hidden_reason: null, warned: false };
+  const area = openArea(c, placeInBody(c));
+  if (view.freePlaces(c.store, view.refOf(area)) === 0) throw conflict();
+  const cat: StoredCat = { id: c.store.nextId++, owner_id: user.id, breed, name, ...view.refOf(area), activity, anonymous, ends_at: null, hidden_reason: null, warned: false };
   c.store.cats.push(cat);
   return cat;
 };
 /** A cat of the person who is logged in, while it lives on the map. */
 const ownCat = (c: Context, id: number) => found(view.liveCats(c.store).find((x) => x.id === id && x.owner_id === c.user?.id));
-const contentName = (store: Store, row: StoredContent) => row.title || store.areas.find((a) => a.slug === row.slug)!.name;
+/** Reports about posts in these cities that nobody has decided yet. */
+const openReports = (store: Store, cities: Set<string>) =>
+  store.reports.filter((r) => r.status === "open" && cities.has(store.contents.find((x) => x.id === r.content_id)!.city_slug));
+const contentName = (store: Store, row: StoredContent) => row.title || store.areas.find((a) => samePlace(view.refOf(a), row))!.name;
 
 const routes: [method: string, pattern: string, handler: Handler][] = [
   ["GET", "/health", () => ok({ status: "ok" })],
@@ -238,7 +246,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   }],
   ["GET", "/me/ratings", (c) => {
     const user = signedIn(c);
-    return ok(c.store.areas.filter((a) => a.ratings.has(user.id)).map((a) => ({ neighborhood_slug: a.slug, rating: a.ratings.get(user.id) })));
+    return ok(c.store.areas.filter((a) => a.ratings.has(user.id)).map((a) => ({ ...view.refOf(a), rating: a.ratings.get(user.id) })));
   }],
   ["POST", "/me/application", (c) => {
     const user = writer(c);
@@ -251,24 +259,26 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   ["GET", "/users/:id", (c) => ok(view.publicUser(c.store, found(c.store.users.find((u) => u.id === Number(c.params[0])))))],
   ["GET", "/users/:id/contents", (c) => {
     const { limit, offset } = page(c.query);
-    const open = new Set(cityOpen(c.store) ? c.store.areas.filter((a) => a.status === "open").map((a) => a.slug) : []);
+    const open = view.openAreas(c.store).map(view.refOf);
     const rows = c.store.contents
-      .filter((x) => x.author_id === Number(c.params[0]) && x.status === "visible" && x.kind !== "comment" && open.has(x.slug))
+      .filter((x) => x.author_id === Number(c.params[0]) && x.status === "visible" && x.kind !== "comment" && open.some((place) => samePlace(place, x)))
       .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
     return ok({ items: rows.slice(offset, offset + limit).map((x) => view.content(c.store, x, c.user)), total: rows.length });
   }],
 
   /* Places */
-  ["GET", "/cities", (c) => ok(c.store.cities.map((x) => ({ ...x, open_count: x.id === 1 && x.status === "open" ? c.store.areas.filter((a) => a.status === "open").length : 0 })))],
-  ["GET", "/cities/:slug/map", (c) => {
-    const city = found(c.store.cities.find((x) => x.slug === c.params[0]));
-    if (city.id !== 1 || city.status !== "open") throw notFound();
-    return ok(c.store.areas.map((a) => view.mapArea(c.store, a)));
+  ["GET", "/cities", (c) => {
+    const open = view.openAreas(c.store);
+    return ok(c.store.cities.map((x): City => ({ ...x, open_count: open.filter((a) => a.city_slug === x.slug).length, total_count: c.store.areas.filter((a) => a.city_slug === x.slug).length })));
   }],
-  ["GET", "/neighborhoods/:slug", (c) => ok(view.detail(c.store, openArea(c, c.params[0]!), c.user))],
-  ["PUT", "/neighborhoods/:slug/rating", (c) => {
+  ["GET", "/cities/:slug/map", (c) => {
+    const city = openCity(c);
+    return ok(c.store.areas.filter((a) => a.city_slug === city.slug).map((a) => view.mapArea(c.store, a)));
+  }],
+  ["GET", "/cities/:city/neighborhoods/:slug", (c) => ok(view.detail(c.store, areaInPath(c), c.user))],
+  ["PUT", "/cities/:city/neighborhoods/:slug/rating", (c) => {
     const user = writer(c);
-    const area = openArea(c, c.params[0]!);
+    const area = areaInPath(c);
     const five = (key: keyof Rating) => whole(c.body[key], 1, 5);
     area.ratings.set(user.id, {
       overall: five("overall"), day_safety: five("day_safety"), night_safety: five("night_safety"), theft_risk: five("theft_risk"),
@@ -276,33 +286,33 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     });
     return ok(view.detail(c.store, area, user));
   }],
-  ["DELETE", "/neighborhoods/:slug/rating", (c) => {
+  ["DELETE", "/cities/:city/neighborhoods/:slug/rating", (c) => {
     const user = writer(c);
-    const area = openArea(c, c.params[0]!);
+    const area = areaInPath(c);
     if (!area.ratings.delete(user.id)) throw notFound();
     return ok(view.detail(c.store, area, user));
   }],
   ["GET", "/safety/dimensions", (c) => ok(c.store.dimensions)],
 
   /* Posts */
-  ["GET", "/neighborhoods/:slug/contents", (c) => {
-    const area = openArea(c, c.params[0]!);
+  ["GET", "/cities/:city/neighborhoods/:slug/contents", (c) => {
+    const area = areaInPath(c);
     const kind = c.query.get("kind");
     const sort = c.query.get("sort") ?? "hot";
     const { limit, offset } = page(c.query);
     const hasReplies = (id: number) => c.store.contents.some((r) => r.root_id === id && r.status === "visible");
     const rows = c.store.contents
-      .filter((x) => x.slug === area.slug && x.kind !== "comment" && (!kind || x.kind === kind) && (x.status === "visible" || hasReplies(x.id)))
+      .filter((x) => samePlace(x, view.refOf(area)) && x.kind !== "comment" && (!kind || x.kind === kind) && (x.status === "visible" || hasReplies(x.id)))
       .sort((a, b) => (sort === "new" ? b.created_at.localeCompare(a.created_at) : sort === "top" ? view.scoreOf(b) - view.scoreOf(a) : hot(b) - hot(a)) || b.id - a.id);
     return ok({ items: rows.slice(offset, offset + limit).map((x) => view.content(c.store, x, c.user)), total: rows.length });
   }],
-  ["POST", "/neighborhoods/:slug/contents", (c) => {
+  ["POST", "/cities/:city/neighborhoods/:slug/contents", (c) => {
     const user = writer(c);
-    const area = openArea(c, c.params[0]!);
+    const area = areaInPath(c);
     const kind = oneOf(c.body.kind, ["post", "review", "tip", "note", "photo"] as const);
     const row = newContent(c, user, {
       kind,
-      slug: area.slug,
+      ...view.refOf(area),
       title: kind === "note" ? "" : text(c.body.title, 200, kind === "photo" ? 0 : 1),
       body: text(c.body.body, 10_000, 0),
       url: kind === "photo" ? safeUrl(c.body.url) : "",
@@ -312,7 +322,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   }],
   ["GET", "/contents/:id/thread", (c) => {
     const root = found(c.store.contents.find((x) => x.id === Number(c.params[0])));
-    openArea(c, root.slug);
+    openArea(c, root);
     const rows = c.store.contents.filter((x) => x.root_id === root.id);
     const under = (parent: number): StoredContent[] =>
       rows.filter((x) => x.parent_id === parent).sort((a, b) => view.scoreOf(b) - view.scoreOf(a) || a.created_at.localeCompare(b.created_at)).flatMap((x) => [x, ...under(x.id)]);
@@ -321,10 +331,10 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   ["POST", "/contents/:id/replies", (c) => {
     const user = writer(c);
     const parent = visible(c, c.params[0]!);
-    const row = newContent(c, user, { kind: "comment", slug: parent.slug, body: text(c.body.body, 10_000), parent_id: parent.id, root_id: parent.root_id ?? parent.id, depth: parent.depth + 1 });
+    const row = newContent(c, user, { kind: "comment", ...placeOf(parent), body: text(c.body.body, 10_000), parent_id: parent.id, root_id: parent.root_id ?? parent.id, depth: parent.depth + 1 });
     const writers = new Set([parent, c.store.contents.find((x) => x.id === row.root_id)!].map((x) => x.author_id));
     writers.delete(user.id);
-    for (const id of writers) notify(c, id, "reply", { actor_id: user.id, content_id: row.root_id, neighborhood_slug: row.slug, text: row.body.slice(0, 140) });
+    for (const id of writers) notify(c, id, "reply", { actor_id: user.id, content_id: row.root_id, place: placeOf(row), text: row.body.slice(0, 140) });
     return ok(view.content(c.store, row, user), 201);
   }],
   ["GET", "/contents/:id", (c) => {
@@ -372,7 +382,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
 
   /* Cats and donations */
   ["GET", "/cats/shop", (c) => {
-    const homes = cityOpen(c.store) ? c.store.areas.filter((a) => a.status === "open").map((a) => ({ slug: a.slug, free: view.freePlaces(c.store, a.slug) })) : [];
+    const homes = view.openAreas(c.store).map(view.refOf).map((place) => ({ ...place, free: view.freePlaces(c.store, place) }));
     const cats = Object.entries(c.store.catPrices).map(([breed, weekly_price]) => ({ breed: breed as CatBreed, weekly_price }));
     return ok({ cats, stays: catStays, ...giftLimits, homes } satisfies CatShop);
   }],
@@ -393,11 +403,10 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     return ok({ id: row.id, pay_url: `/cats/pay/${row.id}` }, 201);
   }],
   ["GET", "/cities/:slug/cats", (c) => {
-    const city = found(c.store.cities.find((x) => x.slug === c.params[0]));
-    if (city.id !== 1 || city.status !== "open") throw notFound();
-    return ok(view.shownCats(c.store));
+    const city = openCity(c);
+    return ok(view.shownCats(c.store).filter((x) => x.city_slug === city.slug));
   }],
-  ["GET", "/cats/friends", (c) => ok(cityOpen(c.store) ? view.friends(c.store) : { ...view.friends(c.store), cats: [] })],
+  ["GET", "/cats/friends", (c) => ok(view.friends(c.store))],
   ["GET", "/me/cats", (c) => {
     const user = signedIn(c);
     const rows = c.store.cats.filter((x) => x.owner_id === user.id && x.ends_at !== null);
@@ -408,13 +417,13 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     const cat = ownCat(c, Number(c.params[0]));
     const name = catName(c.body.name);
     const activity = oneOf(c.body.activity, catActivities);
-    const slug = text(c.body.neighborhood_slug, 100);
+    const place = placeInBody(c);
     if (typeof c.body.anonymous !== "boolean") throw invalid();
-    if (slug !== cat.neighborhood_slug) {
-      openArea(c, slug);
-      if (view.freePlaces(c.store, slug) === 0) throw conflict();
+    if (!samePlace(place, cat)) {
+      openArea(c, place);
+      if (view.freePlaces(c.store, place) === 0) throw conflict();
     }
-    Object.assign(cat, { name, activity, neighborhood_slug: slug, anonymous: c.body.anonymous });
+    Object.assign(cat, { name, activity, ...place, anonymous: c.body.anonymous });
     return ok(view.myCat(c.store, cat));
   }],
   ["GET", "/donations/:id", (c) => {
@@ -437,18 +446,18 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
 
   /* Admin: places */
   ["GET", "/admin/me", (c) => ok(view.me(c.store, admin(c)))],
-  ["GET", "/admin/neighborhoods", (c) => {
-    admin(c, "neighborhoods.manage", 1);
-    return ok(c.store.areas.map((a) => ({ id: a.id, slug: a.slug, status: a.status, score: a.base.count || a.ratings.size ? view.score(c.store, a) : null })));
+  ["GET", "/admin/cities/:city/neighborhoods", (c) => {
+    admin(c, "neighborhoods.manage", c.params[0]);
+    return ok(c.store.areas.filter((a) => a.city_slug === c.params[0]).map((a) => ({ id: a.id, slug: a.slug, status: a.status, score: a.base.count || a.ratings.size ? view.score(c.store, a) : null })));
   }],
-  ["PATCH", "/admin/neighborhoods", (c) => {
-    const user = admin(c, "neighborhoods.manage", 1);
+  ["PATCH", "/admin/cities/:city/neighborhoods", (c) => {
+    const user = admin(c, "neighborhoods.manage", c.params[0]);
     const status = oneOf<PlaceStatus>(c.body.status, ["open", "locked"]);
     const ids = Array.isArray(c.body.ids) ? (c.body.ids as number[]) : [];
-    const rows = c.store.areas.filter((a) => ids.includes(a.id));
+    const rows = c.store.areas.filter((a) => a.city_slug === c.params[0] && ids.includes(a.id));
     if (!rows.length || rows.length !== new Set(ids).size) throw invalid();
     rows.forEach((a) => (a.status = status));
-    log(c.store, user, status === "open" ? "opened" : "locked", rows.length === 1 ? rows[0]!.name : `${rows.length}`);
+    log(c.store, user, status === "open" ? "opened" : "locked", rows.length === 1 ? rows[0]!.name : `${rows.length}`, rows.length === 1 ? view.refOf(rows[0]!) : null);
     return done;
   }],
   ["POST", "/admin/cities", (c) => {
@@ -463,46 +472,48 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   ["PATCH", "/admin/cities/:id", (c) => {
     const user = admin(c, "cities.manage");
     const city = found(c.store.cities.find((x) => x.id === Number(c.params[0])));
-    city.status = oneOf<PlaceStatus>(c.body.status, ["open", "locked"]);
+    const status = oneOf<PlaceStatus>(c.body.status, ["open", "locked"]);
+    if (status === "open" && !c.store.areas.some((a) => a.city_slug === city.slug)) throw conflict();
+    city.status = status;
     log(c.store, user, city.status === "open" ? "opened" : "locked", city.name);
     return done;
   }],
 
   /* Admin: moderation */
   ["GET", "/admin/stats", (c) => {
-    admin(c, "stats.view", 1);
+    const cities = view.citiesFor(c.store, admin(c, "stats.view"), "stats.view");
     return ok({
-      open_reports: c.store.reports.filter((r) => r.status === "open").length,
+      open_reports: openReports(c.store, cities).length,
       pending_applications: c.store.applications.filter((a) => a.status === "pending").length,
-      open_neighborhoods: c.store.areas.filter((a) => a.status === "open").length,
+      open_neighborhoods: c.store.areas.filter((a) => a.status === "open" && cities.has(a.city_slug)).length,
       banned_users: c.store.users.filter((u) => view.activeBan(u)).length,
     });
   }],
   ["GET", "/admin/activity", (c) => {
-    admin(c, "stats.view", 1);
-    return ok(c.store.activity.slice(0, 8));
+    const cities = view.citiesFor(c.store, admin(c, "stats.view"), "stats.view");
+    return ok(c.store.activity.filter((item) => !item.place || cities.has(item.place.city_slug)).slice(0, 8));
   }],
   ["GET", "/admin/reports", (c) => {
-    admin(c, "reports.review", 1);
+    const cities = view.citiesFor(c.store, admin(c, "reports.review"), "reports.review");
     const person = (id: number) => {
       const u = c.store.users.find((x) => x.id === id);
       return u && { id: u.id, display_name: u.display_name };
     };
     return ok(
-      c.store.reports.filter((r) => r.status === "open").map((r) => ({
+      openReports(c.store, cities).map((r) => ({
         id: r.id, reason: r.reason, details: r.details, created_at: r.created_at, reporter: person(r.reporter_id) ?? null,
         content: view.content(c.store, c.store.contents.find((x) => x.id === r.content_id)!),
       })),
     );
   }],
   ["POST", "/admin/reports/:id/resolve", (c) => {
-    const user = admin(c, "reports.review", 1);
     const report = found(c.store.reports.find((r) => r.id === Number(c.params[0])));
+    const row = c.store.contents.find((x) => x.id === report.content_id)!;
+    const user = admin(c, "reports.review", row.city_slug);
     if (report.status !== "open") throw conflict();
     if (typeof c.body.upheld !== "boolean") throw invalid();
-    const row = c.store.contents.find((x) => x.id === report.content_id)!;
     if (c.body.upheld) {
-      if (row.status === "visible") notify(c, row.author_id, "post_removed", { content_id: row.id, neighborhood_slug: row.slug, text: report.reason });
+      if (row.status === "visible") notify(c, row.author_id, "post_removed", { content_id: row.id, place: placeOf(row), text: report.reason });
       row.status = "removed";
       c.store.reports.filter((r) => r.content_id === row.id && r.status === "open").forEach((r) => (r.status = "upheld"));
     } else report.status = "dismissed";
@@ -510,13 +521,14 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     return done;
   }],
   ["PATCH", "/admin/contents/:id", (c) => {
-    const user = admin(c, "content.moderate", 1);
+    admin(c, "content.moderate");
     const row = found(c.store.contents.find((x) => x.id === Number(c.params[0]) && x.status !== "deleted"));
+    const user = admin(c, "content.moderate", row.city_slug);
     const reason = text(c.body.reason, 300);
     if (typeof c.body.removed !== "boolean") throw invalid();
     if ((row.status === "removed") === c.body.removed) throw conflict();
     row.status = c.body.removed ? "removed" : "visible";
-    if (c.body.removed) notify(c, row.author_id, "post_removed", { content_id: row.id, neighborhood_slug: row.slug, text: reason });
+    if (c.body.removed) notify(c, row.author_id, "post_removed", { content_id: row.id, place: placeOf(row), text: reason });
     log(c.store, user, c.body.removed ? "removed" : "restored", contentName(c.store, row));
     return ok(view.content(c.store, row, user));
   }],
@@ -572,7 +584,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     if (c.body.hidden === true) {
       if (cat.hidden_reason !== null) throw conflict();
       cat.hidden_reason = text(c.body.reason, 300);
-      notify(c, cat.owner_id, "cat_hidden", { neighborhood_slug: cat.neighborhood_slug, text: cat.hidden_reason });
+      notify(c, cat.owner_id, "cat_hidden", { place: placeOf(cat), text: cat.hidden_reason });
       log(c.store, user, "hidden", cat.name);
     } else if (c.body.hidden === false) {
       if (cat.hidden_reason === null) throw conflict();

@@ -67,7 +67,7 @@ function Row({ item }: { item: Notification }) {
   const format = useFormat();
   const nameOf = usePlaceName();
   const Icon = icons[item.kind];
-  const place = item.neighborhood_slug ? nameOf(item.neighborhood_slug) : "";
+  const place = item.place ? nameOf(item.place) : "";
   const title = item.kind === "reply" ? t.reply(item.actor?.display_name ?? t.someone, place) : item.kind === "post_removed" || item.kind === "cat_hidden" ? t[item.kind](place) : item.kind === "cat_leaving" ? t.cat_leaving(item.text, place) : t[item.kind];
   const href = item.kind === "reply" ? `/posts/${item.content_id}` : item.kind.startsWith("cat_") ? "/account?tab=cats" : item.kind === "application_approved" ? "/admin" : item.kind === "application_rejected" ? "/account" : "/rules";
   return (

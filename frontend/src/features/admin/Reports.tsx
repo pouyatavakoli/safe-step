@@ -10,7 +10,8 @@ import { Loading, LoadError } from "@/components/Status";
 import { useToast } from "@/components/Toast";
 import { useErrorText } from "@/components/useErrorText";
 import { contentMessages } from "@/features/content/messages";
-import { usePlaceName } from "@/features/map/usePlaceName";
+import { placePath } from "@/features/cities/cities";
+import { useFullPlaceName } from "@/features/map/usePlaceName";
 import { useSafety } from "@/features/safety/useSafety";
 import { api } from "@/lib/api";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
@@ -76,7 +77,7 @@ function useContentTitle() {
 function ReportDetails({ report, onDone }: { report: Report; onDone: () => void }) {
   const t = useMessages(moderationMessages);
   const c = useMessages(contentMessages);
-  const nameOf = usePlaceName();
+  const nameOf = useFullPlaceName();
   const titleOf = useContentTitle();
   const toast = useToast();
   const errorText = useErrorText();
@@ -95,8 +96,8 @@ function ReportDetails({ report, onDone }: { report: Report; onDone: () => void 
     [t.writtenBy, content.author ? <Person {...content.author} /> : t.nobody],
     [
       t.place,
-      <Link key="place" href={`/?place=${content.neighborhood_slug}`} className="link">
-        {nameOf(content.neighborhood_slug)}
+      <Link key="place" href={placePath(content)} className="link">
+        {nameOf(content)}
       </Link>,
     ],
     [t.reportedBy, report.reporter ? <Person key="reporter" {...report.reporter} /> : c.formerMember],
