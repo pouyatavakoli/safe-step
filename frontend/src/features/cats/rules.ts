@@ -22,3 +22,9 @@ export function catLink(cat: Pick<Cat, "breed" | "name" | "city_slug" | "neighbo
   if (cat.anonymous) choices.set("unnamed", "1");
   return `/cats?${choices}`;
 }
+
+/** The gift form, with its choices filled in. */
+export const giveLink = (amount: number, anonymous: boolean) => `/cats/give?amount=${amount}${anonymous ? "&unnamed=1" : ""}`;
+
+/** A person's own cats, with the window to add time open. */
+export const timeLink = (cat: Pick<Cat, "id">, days: number) => `/account?tab=cats&cat=${cat.id}&days=${days}`;
