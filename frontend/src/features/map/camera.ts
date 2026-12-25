@@ -22,3 +22,9 @@ export function zoomAt(camera: Camera, factor: number, [x, y]: Point): Camera {
 }
 
 export const pan = (camera: Camera, dx: number, dy: number): Camera => ({ ...camera, x: camera.x + dx, y: camera.y + dy });
+
+/** Keeps some of an area in the middle of the view, so nobody gets lost beyond the edge. */
+export function keepNear({ zoom, x, y }: Camera, box: ReturnType<typeof bounds>, { width, height }: Size): Camera {
+  const within = (value: number, least: number, most: number) => Math.max(least, Math.min(most, value));
+  return { zoom, x: within(x, width / 2 - zoom * box.right, width / 2 - zoom * box.left), y: within(y, height / 2 - zoom * box.bottom, height / 2 - zoom * box.top) };
+}

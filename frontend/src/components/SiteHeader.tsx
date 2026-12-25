@@ -43,7 +43,7 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
   }
 
   return (
-    <header className="relative z-30 flex h-16 shrink-0 items-center gap-2 border-b border-line bg-paper px-3 md:gap-5 md:px-5">
+    <header className="site-header relative z-30 flex shrink-0 items-center gap-2 border-b border-line bg-paper md:gap-4 lg:gap-5">
       <Logo className="max-md:[&_.logo-text]:hidden" />
       <nav aria-label={t.menu} className="flex gap-1 max-md:hidden">
         {pages.map(({ href, label }) => (
@@ -59,22 +59,22 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
       </nav>
       {children}
       <div className="ms-auto flex items-center gap-2">
-        <LanguageButton className="max-md:hidden" />
+        <LanguageButton className="max-lg:hidden" />
         {!me && (
           <>
-            <ButtonLink href="/login" variant="plain" className="max-sm:hidden">
+            <ButtonLink href="/login" variant="plain" className="max-lg:hidden">
               {t.login}
             </ButtonLink>
-            <ButtonLink href="/register" className="max-md:hidden">
+            <ButtonLink href="/register" className="max-lg:hidden">
               {t.register}
             </ButtonLink>
           </>
         )}
         <Bell />
         <Menu label={t.menu} button={me ? <Avatar name={me.display_name} /> : <Bars3Icon className="size-6" />} >
-          <div className="grid border-b border-line pb-1.5 mb-1.5 md:hidden">
+          <div className="mb-1.5 grid border-b border-line pb-1.5 lg:hidden">
             {pages.map(({ href, label }) => (
-              <Link key={href} href={href} className={menuItem}>
+              <Link key={href} href={href} className={`${menuItem} md:hidden`}>
                 {label}
               </Link>
             ))}
@@ -102,7 +102,7 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
               </button>
             </>
           ) : (
-            <div className="grid md:hidden">
+            <div className="grid lg:hidden">
               <Link href="/login" className={menuItem}>
                 {t.login}
               </Link>
@@ -111,7 +111,7 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
               </Link>
             </div>
           )}
-          <div className={`grid ${me ? "mt-1.5 border-t border-line pt-1.5" : "max-md:mt-1.5 max-md:border-t max-md:border-line max-md:pt-1.5"}`}>
+          <div className={`grid ${me ? "mt-1.5 border-t border-line pt-1.5" : "max-lg:mt-1.5 max-lg:border-t max-lg:border-line max-lg:pt-1.5"}`}>
             {infoLinks.map(({ href, key }) => (
               <Link key={href} href={href} className={menuItem}>
                 {t[key]}

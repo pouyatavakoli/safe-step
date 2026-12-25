@@ -1,10 +1,9 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { CatDrawing } from "@/components/Cat";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
 import type { MapArea } from "@/lib/types";
-import { centreOn, fit, pan, zoomAt, type Camera, type Size } from "./camera";
 import { findPlace, landmarks, landmarksIn, places, type Place } from "./city";
 import { Piece, PieceDefinitions, Taxi } from "./drawings";
 import { EmblemDefinitions } from "./emblems";
@@ -12,13 +11,19 @@ import { bounds, edgeDistance, liftAt, project, raisedTile, type Point } from ".
 import { mapMessages, type Time } from "./messages";
 import { carving, confidenceDots, mountains, parkTaxi, scatter, standClear, streets } from "./scenery";
 import { layoutTokens } from "./tokens";
+import { useCamera } from "./useCamera";
 
 const northToSouth = [...places].sort((a, b) => a.centre[1] - b.centre[1]);
 const peaks = mountains(places);
 const tokenPoint = (place: Place) => project(place.centre, liftAt(place.centre, true));
 const cornersOf = (list: readonly Place[], open: boolean) =>
   bounds(list.flatMap((place) => place.rings[0]!.map((point) => project(point, liftAt(place.centre, open)))));
+const wholeBoard = cornersOf(places, true);
 const placeZoom = 2.5;
+/** Below this zoom a house is smaller than a few pixels. */
+const detailZoom = 0.62;
+const boxes = new Map(places.map((place) => [place.slug, cornersOf([place], true)]));
+const boxOf = (place: Place) => boxes.get(place.slug)!;
 const catHome = "saadat-abad";
 const taxiHome = "vanak";
 const onActivate = (run: () => void) => (event: KeyboardEvent) => {
@@ -27,13 +32,13 @@ const onActivate = (run: () => void) => (event: KeyboardEvent) => {
   run();
 };
 
-type TileProps = { place: Place; open: boolean; selected: boolean; shaking: boolean; label?: string; choose?: (slug: string) => void };
+type TileProps = { place: Place; open: boolean; selected: boolean; shaking: boolean; /** Small drawings are left out when nobody could see them. */ detailed: boolean; label?: string; choose?: (slug: string) => void };
 
-const Tile = memo(function Tile({ place, open, selected, shaking, label, choose }: TileProps) {
+const Tile = memo(function Tile({ place, open, selected, shaking, detailed, label, choose }: TileProps) {
   const { top, side } = useMemo(() => raisedTile(place.rings, place.centre, open), [place, open]);
-  const pieces = useMemo(() => (open ? scatter(place, landmarksIn(place.slug).map(({ at }) => standClear(at, place))) : []), [place, open]);
-  const roads = useMemo(() => (open ? streets(place).path : ""), [place, open]);
-  const emblem = open ? null : carving(place);
+  const pieces = useMemo(() => (open && detailed ? scatter(place, landmarksIn(place.slug).map(({ at }) => standClear(at, place))) : []), [place, open, detailed]);
+  const roads = useMemo(() => (open && detailed ? streets(place).path : ""), [place, open, detailed]);
+  const emblem = open || !detailed ? null : carving(place);
   return (
     <g
       className={`tile ${choose ? "can-choose" : ""} ${open ? "is-open" : ""} ${selected ? "is-selected" : ""} ${shaking ? "is-shaking" : ""}`}
@@ -44,7 +49,7 @@ const Tile = memo(function Tile({ place, open, selected, shaking, label, choose 
       <g className="lift">
         <path d={side} fill={open ? `var(--${place.land}-side)` : "var(--locked-side)"} />
         <path className="face" d={top} fill={open ? `var(--${place.land})` : "var(--locked)"} />
-        {open && <path className="road" d={roads} />}
+        {roads && <path className="road" d={roads} />}
         {pieces.map((piece, i) => (
           <Piece key={i} {...piece} />
         ))}
@@ -81,114 +86,41 @@ type Props = {
   onChoose?: (slug: string, open: boolean) => void;
   /** Admins see every tile the same way, without scores, taxi or cat. */
   managing?: boolean;
+  /** The part of the board, from the bottom, that something else covers. From 0 to 1. */
+  covered?: number;
   /** Buttons that sit on the board and move its camera. */
   controls?: (camera: { zoomIn: () => void; zoomOut: () => void; home: () => void }) => ReactNode;
 };
 
-type View = { kind: "home" } | { kind: "place"; zoom: number } | { kind: "free"; camera: Camera };
-
-export function Board({ areas, label, time = "day", selected = null, onChoose, managing = false, controls }: Props) {
+export function Board({ areas, label, time = "day", selected = null, onChoose, managing = false, covered = 0, controls }: Props) {
   const t = useMessages(mapMessages);
   const format = useFormat();
   const locale = useLocale();
   const interactive = Boolean(onChoose);
-  const svg = useRef<SVGSVGElement>(null);
-  const [size, setSize] = useState<Size | null>(null);
-  const [view, setView] = useState<View>(selected ? { kind: "place", zoom: placeZoom } : { kind: "home" });
-  const [shown, setShown] = useState(selected);
   const [hovered, setHovered] = useState<string | null>(null);
   const [shaking, setShaking] = useState<string | null>(null);
-  const [moving, setMoving] = useState(false);
 
   const areaOf = useMemo(() => new Map(areas.map((area) => [area.slug, area])), [areas]);
   const openPlaces = useMemo(() => northToSouth.filter((place) => areaOf.get(place.slug)?.status === "open"), [areaOf]);
   const homeBox = useMemo(() => (managing || !openPlaces.length ? cornersOf(places, false) : cornersOf(openPlaces, true)), [managing, openPlaces]);
 
-  // Fly to a place when it is chosen, and back home when it is closed.
-  if (selected !== shown) {
-    setShown(selected);
-    if (!managing) setView(selected ? { kind: "place", zoom: Math.max(placeZoom, view.kind === "home" ? 0 : view.kind === "place" ? view.zoom : view.camera.zoom) } : { kind: "home" });
-  }
-
-  useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => entry && setSize({ width: entry.contentRect.width, height: entry.contentRect.height }));
-    observer.observe(svg.current!);
-    return () => observer.disconnect();
-  }, []);
-
-  /** Works out where the camera is. Null until the board has a size. */
-  const resolve = useCallback(
-    (from: View): Camera | null => {
-      if (from.kind === "free") return from.camera;
-      if (!size?.width || !size.height) return null;
-      const place = from.kind === "place" && selected ? findPlace(selected) : undefined;
-      if (place && from.kind === "place") return centreOn(tokenPoint(place), from.zoom, size);
-      return fit(homeBox, size, managing ? { width: 80, height: 160 } : { width: 80, height: 90 });
-    },
-    [size, selected, homeBox, managing],
-  );
-  const camera = useMemo(() => resolve(view), [resolve, view]);
-
-  const move = useCallback(
-    (change: (camera: Camera) => Camera) =>
-      setView((from) => {
-        const current = resolve(from);
-        return current ? { kind: "free", camera: change(current) } : from;
-      }),
-    [resolve],
-  );
-  const zoomBy = (factor: number) => size && move((current) => zoomAt(current, factor, [size.width / 2, size.height / 2]));
-
-  // The wheel listener must be able to stop the page from scrolling, which React's own listener cannot.
-  useEffect(() => {
-    if (!interactive) return;
-    const element = svg.current!;
-    let still: ReturnType<typeof setTimeout>;
-    const wheel = (event: WheelEvent) => {
-      event.preventDefault();
-      const box = element.getBoundingClientRect();
-      setMoving(true);
-      clearTimeout(still);
-      still = setTimeout(() => setMoving(false), 120);
-      move((current) => zoomAt(current, Math.exp(-event.deltaY * 0.0014), [event.clientX - box.left, event.clientY - box.top]));
-    };
-    element.addEventListener("wheel", wheel, { passive: false });
-    return () => {
-      clearTimeout(still);
-      element.removeEventListener("wheel", wheel);
-    };
-  }, [interactive, move]);
-
-  /* Dragging with one pointer, pinching with two. */
-  const pointers = useRef(new Map<number, Point>());
-  const travelled = useRef(0);
-  const pointerDown = (event: PointerEvent) => {
-    if (pointers.current.size === 0) travelled.current = 0;
-    pointers.current.set(event.pointerId, [event.clientX, event.clientY]);
-  };
-  const pointerMove = (event: PointerEvent) => {
-    const before = pointers.current.get(event.pointerId);
-    if (!before) return;
-    const now: Point = [event.clientX, event.clientY];
-    const [dx, dy] = [now[0] - before[0], now[1] - before[1]];
-    travelled.current += Math.hypot(dx, dy);
-    if (travelled.current < 5) return;
-    svg.current?.setPointerCapture?.(event.pointerId);
-    setMoving(true);
-    const other = [...pointers.current].find(([id]) => id !== event.pointerId)?.[1];
-    pointers.current.set(event.pointerId, now);
-    const box = svg.current!.getBoundingClientRect();
-    move((current) => {
-      if (!other) return pan(current, dx, dy);
-      const factor = Math.hypot(now[0] - other[0], now[1] - other[1]) / Math.max(1, Math.hypot(before[0] - other[0], before[1] - other[1]));
-      const middle: Point = [(now[0] + other[0]) / 2 - box.left, (now[1] + other[1]) / 2 - box.top];
-      return pan(zoomAt(current, factor, middle), dx / 2, dy / 2);
-    });
-  };
-  const pointerUp = (event: PointerEvent) => {
-    pointers.current.delete(event.pointerId);
-    if (pointers.current.size === 0) setMoving(false);
-  };
+  const chosen = selected && !managing ? findPlace(selected) : undefined;
+  const { attach, drawn, size, pad, handlers, wasDragged, zoomBy, goHome, reveal: bringIntoView } = useCamera({
+    interactive,
+    home: homeBox,
+    limits: wholeBoard,
+    margin: managing ? { width: 80, height: 160 } : { width: 80, height: 90 },
+    target: chosen ? tokenPoint(chosen) : null,
+    targetZoom: placeZoom,
+    covered,
+  });
+  const zoom = drawn?.zoom ?? 1;
+  const inView = useMemo(() => {
+    if (!drawn || !size) return new Set<string>();
+    const [left, top] = [-pad * size.width - drawn.x, -pad * size.height - drawn.y].map((edge) => edge / drawn.zoom) as [number, number];
+    const [right, bottom] = [left + (size.width * (1 + 2 * pad)) / drawn.zoom, top + (size.height * (1 + 2 * pad)) / drawn.zoom];
+    return new Set(places.filter((place) => { const box = boxOf(place); return box.left < right && box.right > left && box.top < bottom && box.bottom > top; }).map((place) => place.slug));
+  }, [drawn, size, pad]);
 
   const areaRef = useRef({ areaOf, onChoose });
   useEffect(() => {
@@ -206,7 +138,7 @@ export function Board({ areas, label, time = "day", selected = null, onChoose, m
   const withTokens = managing ? [] : [...openPlaces].sort((a, b) => Number(b.slug === selected) - Number(a.slug === selected));
   const tokenLayout = layoutTokens(
     withTokens.map((place) => ({ slug: place.slug, at: tokenPoint(place), name: nameOf(place), room: roomOf(place) })),
-    camera?.zoom ?? 1,
+    zoom,
   );
   const openNames = new Set(openPlaces.map((place) => place.slug));
   const cat = interactive && !managing && openNames.has(catHome) ? findPlace(catHome)! : null;
@@ -217,25 +149,20 @@ export function Board({ areas, label, time = "day", selected = null, onChoose, m
   const reveal = (target: EventTarget) => {
     const element = (target as Element).closest?.<SVGGElement>(".tile");
     const place = element?.matches(":focus-visible") && findPlace(element.dataset.slug!);
-    if (!place || !camera || !size) return;
-    const [x, y] = tokenPoint(place);
-    const [left, top] = [camera.x + x * camera.zoom, camera.y + y * camera.zoom];
-    if (left < 40 || top < 40 || left > size.width - 40 || top > size.height - 80) move((current) => centreOn([x, y], current.zoom, size));
+    if (place) bringIntoView(tokenPoint(place));
   };
 
   return (
-    <div className="board" data-time={time}>
+    <div className="board" data-time={time} style={{ "--covered": `${covered * 100}%` } as CSSProperties}>
       <svg
-        ref={svg}
+        ref={attach}
+        style={{ inset: `${-pad * 100}%`, width: `${(1 + 2 * pad) * 100}%`, height: `${(1 + 2 * pad) * 100}%`, transformOrigin: `${(pad / (1 + 2 * pad)) * 100}% ${(pad / (1 + 2 * pad)) * 100}%` }}
         role={interactive && !managing ? "group" : "img"}
         aria-label={label}
-        className={`${interactive ? "can-move" : ""} ${moving ? "is-moving" : ""}`}
-        onPointerDown={interactive ? pointerDown : undefined}
-        onPointerMove={interactive ? pointerMove : undefined}
-        onPointerUp={pointerUp}
-        onPointerCancel={pointerUp}
-        onClickCapture={(event) => travelled.current >= 5 && event.detail > 0 && event.stopPropagation()}
-        onPointerOver={(event) => setHovered((event.target as Element).closest<SVGGElement>(".tile")?.dataset.slug ?? null)}
+        className={interactive ? "can-move" : undefined}
+        {...handlers}
+        onClickCapture={(event) => wasDragged() && event.detail > 0 && event.stopPropagation()}
+        onPointerOver={(event) => event.pointerType === "mouse" && setHovered((event.target as Element).closest<SVGGElement>(".tile")?.dataset.slug ?? null)}
         onPointerLeave={() => setHovered(null)}
         onFocus={(event) => reveal(event.target)}
         onAnimationEnd={() => setShaking(null)}
@@ -244,8 +171,8 @@ export function Board({ areas, label, time = "day", selected = null, onChoose, m
           <PieceDefinitions time={time} />
           <EmblemDefinitions />
         </defs>
-        {camera && (
-          <g className="camera" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})` }}>
+        {drawn && size && (
+          <g transform={`translate(${drawn.x + pad * size.width} ${drawn.y + pad * size.height}) scale(${drawn.zoom})`}>
             <Mountains />
             {northToSouth.map((place) => {
               const open = openNames.has(place.slug);
@@ -258,6 +185,7 @@ export function Board({ areas, label, time = "day", selected = null, onChoose, m
                   open={open}
                   selected={place.slug === selected}
                   shaking={place.slug === shaking}
+                  detailed={zoom >= detailZoom && inView.has(place.slug)}
                   label={open && !managing ? (score === null ? t.unrated(name) : t.tile(name, format.score(score))) : undefined}
                   choose={interactive ? choose : undefined}
                 />
@@ -306,7 +234,7 @@ export function Board({ areas, label, time = "day", selected = null, onChoose, m
           </g>
         )}
       </svg>
-      {controls?.({ zoomIn: () => zoomBy(1.5), zoomOut: () => zoomBy(1 / 1.5), home: () => setView({ kind: "home" }) })}
+      {controls?.({ zoomIn: () => zoomBy(1.5), zoomOut: () => zoomBy(1 / 1.5), home: goHome })}
       {interactive ? (
         <a href="https://www.openstreetmap.org/copyright" className="credit">
           © OpenStreetMap contributors

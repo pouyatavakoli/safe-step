@@ -205,7 +205,9 @@ function PlaceTable({ areas, setStatus }: { areas: MapArea[]; setStatus: SetStat
             head={
               <>
                 <th scope="col">
-                  <input type="checkbox" className={box} aria-label={t.selectPage} checked={allPicked} onChange={(e) => pick(rows.map((area) => area.id), e.target.checked)} />
+                  <label className="-m-3 grid size-11 place-items-center">
+                    <input type="checkbox" className={box} aria-label={t.selectPage} checked={allPicked} onChange={(e) => pick(rows.map((area) => area.id), e.target.checked)} />
+                  </label>
                 </th>
                 <th scope="col">{t.name}</th>
                 <th scope="col">{t.district}</th>
@@ -225,7 +227,9 @@ function PlaceTable({ areas, setStatus }: { areas: MapArea[]; setStatus: SetStat
               return (
                 <tr key={area.id}>
                   <td>
-                    <input type="checkbox" className={box} aria-label={name} checked={picked.has(area.id)} onChange={(e) => pick([area.id], e.target.checked)} />
+                    <label className="-m-3 grid size-11 place-items-center">
+                      <input type="checkbox" className={box} aria-label={name} checked={picked.has(area.id)} onChange={(e) => pick([area.id], e.target.checked)} />
+                    </label>
                   </td>
                   <th scope="row">{name}</th>
                   <td>{format.number(findPlace(area.slug)?.district ?? 0)}</td>

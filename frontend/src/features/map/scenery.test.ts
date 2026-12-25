@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { centreOn, fit, zoomAt } from "./camera";
+import { centreOn, fit, keepNear, zoomAt } from "./camera";
 import { findPlace, landmarksIn, places } from "./city";
 import { emblemNames } from "./emblems";
 import { contains, edgeDistance, liftAt, project } from "./geometry";
@@ -57,6 +57,12 @@ describe("camera", () => {
   it("fits an area in the middle", () => {
     const camera = fit({ left: 0, right: 100, top: 0, bottom: 100 }, { width: 200, height: 200 }, { width: 0, height: 0 });
     expect(camera).toEqual({ zoom: 2, x: 0, y: 0 });
+  });
+
+  it("never loses the board", () => {
+    const box = { left: 0, right: 100, top: 0, bottom: 100 };
+    expect(keepNear({ zoom: 1, x: 5000, y: -5000 }, box, { width: 400, height: 200 })).toEqual({ zoom: 1, x: 200, y: 0 });
+    expect(keepNear({ zoom: 1, x: 150, y: 50 }, box, { width: 400, height: 200 })).toEqual({ zoom: 1, x: 150, y: 50 });
   });
 
   it("keeps the point under the pointer still while zooming", () => {

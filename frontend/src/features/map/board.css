@@ -30,7 +30,8 @@
 
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  /* Not hidden, which would let the browser scroll the board when the keyboard reaches a tile. */
+  overflow: clip;
   background: var(--mat);
   transition: background-color 0.7s;
 }
@@ -64,27 +65,19 @@
 }
 
 .board > svg {
+  position: absolute;
   display: block;
-  width: 100%;
-  height: 100%;
   user-select: none;
 }
 
 .board > svg.can-move {
   cursor: grab;
   touch-action: none;
+  will-change: transform;
 }
 
 .board > svg.is-moving {
   cursor: grabbing;
-}
-
-.board .camera {
-  transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.3, 1);
-}
-
-.board .is-moving .camera {
-  transition: none;
 }
 
 .board .tile path {
@@ -200,7 +193,7 @@
 .board .credit {
   position: absolute;
   inset-inline-end: 8px;
-  bottom: 0;
+  bottom: var(--covered);
   padding: 4px 6px;
   border-radius: 6px 6px 0 0;
   background: #0b2338b3;
