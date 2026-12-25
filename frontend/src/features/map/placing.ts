@@ -101,9 +101,14 @@ export function arrange({ tokens, landmarks = new Map(), mascot = null, cats = [
   for (const { id, centre, at, scale } of cats) {
     const [dx, dy] = [at[0] - centre[0], at[1] - centre[1]];
     const sides: Point[] = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
-    const options = [1, 1.2, 1.4, 1.65, 1.9].flatMap((reach) => sides.map(([sideX, sideY]): Point => [centre[0] + dx * reach * sideX, centre[1] + dy * reach * sideY]));
+    const reaches = [1, 1.2, 1.4, 1.65, 1.9, 2.2];
+    const wanted = reaches.flatMap((reach) => sides.map(([sideX, sideY]): Point => [centre[0] + dx * reach * sideX, centre[1] + dy * reach * sideY]));
+    // When every corner is taken, any direction will do.
+    const away = Math.hypot(dx, dy);
+    const anywhere = reaches.flatMap((reach) => Array.from({ length: 16 }, (_, i): Point => [centre[0] + away * reach * Math.cos((i * Math.PI) / 8), centre[1] + away * reach * 0.8 * Math.sin((i * Math.PI) / 8)]));
+    const options = [...wanted, ...anywhere];
     const covered = options.map((option) => most(boxAt(catShape, option, scale), [...solid, ...catBoxes]));
-    const best = covered.findIndex((share) => share < 0.12);
+    const best = covered.findIndex((share) => share < 0.04);
     if (best < 0 && zoom < closeUp) continue;
     const home = options[best < 0 ? covered.indexOf(Math.min(...covered)) : best]!;
     homes.set(id, home);

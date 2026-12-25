@@ -7,6 +7,9 @@ import type { bounds, Point } from "./geometry";
 
 /** The part of the board drawn outside each side of the view, so that a drag shows a finished picture. Small screens can afford more. */
 const spareFor = (size: Size | null) => (size && size.width * size.height < 500_000 ? 0.5 : 0.25);
+const narrow = 600;
+/** The buttons at the bottom cover this much of the map. A low screen has no room to spare. */
+const buttonsRoom = (size: Size) => (size.height > 520 ? 48 : 0);
 const flight = { duration: 480, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" };
 
 const wantsStillness = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -17,6 +20,8 @@ type Options = {
   interactive: boolean;
   /** Shown when no place is chosen. */
   home: ReturnType<typeof bounds>;
+  /** The same for a narrow screen, where the whole would be too small to read. */
+  narrowHome?: ReturnType<typeof bounds>;
   margin: Size;
   /** The whole board. The visitor cannot move away from it. */
   limits: ReturnType<typeof bounds>;
@@ -37,7 +42,7 @@ export function shift(live: Camera, drawn: Camera): string {
  * Moves the board. While fingers move, the graphics chip slides and stretches the picture that is already
  * drawn. React draws a sharp one when they stop. Drawing thousands of shapes for every frame is too slow for phones.
  */
-export function useCamera({ interactive, home, limits, margin, target, targetZoom, covered }: Options) {
+export function useCamera({ interactive, home: wideHome, narrowHome = wideHome, limits, margin, target, targetZoom, covered }: Options) {
   const layer = useRef<HTMLDivElement>(null);
   const attach = useCallback((element: HTMLDivElement | null) => {
     layer.current = element;
@@ -51,9 +56,11 @@ export function useCamera({ interactive, home, limits, margin, target, targetZoo
   /** True after the visitor moved the board. It then stays where it is when the window changes. */
   const free = useRef(false);
   const spare = spareFor(size);
+  const home = interactive && size && size.width < narrow ? narrowHome : wideHome;
+  const fitHome = (view: Size) => fit(home, { width: view.width, height: view.height - (interactive ? buttonsRoom(view) : 0) }, view.width < narrow ? { ...margin, width: margin.width / 2 } : margin);
   const pad = interactive ? spare : 0;
   /** A large city on a small phone starts further away than the usual limit. */
-  const least = size ? Math.min(minZoom, fit(home, size, margin).zoom * 0.9) : minZoom;
+  const least = size ? Math.min(minZoom, fitHome(size).zoom * 0.9) : minZoom;
 
   const paint = useCallback(() => {
     if (!layer.current || !live.current || !last.current) return;
@@ -132,7 +139,7 @@ export function useCamera({ interactive, home, limits, margin, target, targetZoo
 
   const goal = useMemo((): Camera | null => {
     if (!size?.width || !size.height) return null;
-    return target ? centreOn(target, targetZoom, { width: size.width, height: size.height * (1 - covered) }) : fit(home, size, margin);
+    return target ? centreOn(target, targetZoom, { width: size.width, height: size.height * (1 - covered) }) : fitHome(size);
     // The parts are listed one by one, because the objects are new on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size, target?.[0], target?.[1], targetZoom, covered, home.left, home.right, home.top, home.bottom, margin.width, margin.height]);
@@ -319,7 +326,7 @@ export function useCamera({ interactive, home, limits, margin, target, targetZoo
   };
   const goHome = () => {
     if (!size) return;
-    fly(fit(home, size, margin));
+    fly(fitHome(size));
     free.current = false;
   };
   const keyDown = (event: KeyboardEvent) => {

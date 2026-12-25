@@ -18,6 +18,17 @@ import type { CameraButtons } from "./ZoomButtons";
 
 const cornersOf = (list: readonly Place[], open: boolean) =>
   bounds(list.flatMap((place) => place.rings[0]!.map((point) => project(point, liftAt(place.centre, open)))));
+/** The same box, large enough for some more points. */
+const withPoints = (box: ReturnType<typeof bounds>, more: readonly Point[]) => (more.length ? bounds([[box.left, box.top], [box.right, box.bottom], ...more]) : box);
+/** A single place far from the others would make the rest very small on a phone. */
+function withoutFarOnes(places: readonly Place[]): readonly Place[] {
+  const middle = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
+  const [x, y] = [middle(places.map(({ centre }) => centre[0])), middle(places.map(({ centre }) => centre[1]))];
+  const away = ({ centre }: Place) => Math.abs(centre[0] - x);
+  const usual = middle(places.map((place) => Math.hypot(place.centre[0] - x, place.centre[1] - y)));
+  const near = places.filter((place) => away(place) < usual * 3.2);
+  return near.length > 2 ? near : places;
+}
 const placeZoom = 2.5;
 /** Below this zoom a house is smaller than a few pixels. A small city shows its houses earlier, because a phone has fewer of them to draw. */
 const detailZoomOf = (city: CityMap) => (city.places.length > 200 ? 0.62 : 0.4);
@@ -29,6 +40,8 @@ const layOut = (city: CityMap) => ({
   /** Everything a visitor can move to. */
   all: bounds([...city.places.flatMap((place) => place.rings[0]!.map((point) => project(point, liftAt(place.centre, true)))), ...city.horizon.flatMap(({ at: [x, y] }) => [project([x - 90, y - 70]), project([x + 90, y + 50])])]),
   closed: cornersOf(city.places, false),
+  /** The nearest famous place outside the city, with its name. */
+  far: [...city.horizon].sort((a, b) => a.kilometres - b.kilometres).slice(0, 1).map(({ at }) => project(at)).flatMap(([x, y]): Point[] => [[x - 60, y - 66], [x + 60, y + 50]]),
   boxes: new Map(city.places.map((place) => [place.slug, cornersOf([place], true)])),
   rooms: new Map(city.places.map((place) => [place.slug, edgeDistance(place.rings[0]!, place.centre)])),
 });
@@ -181,12 +194,15 @@ export function Board({ city, areas, cats = noCats, onCat, here = null, label, t
 
   const areaOf = useMemo(() => new Map(areas.map((area) => [area.slug, area])), [areas]);
   const openPlaces = useMemo(() => layout.northToSouth.filter((place) => areaOf.get(place.slug)?.status === "open"), [areaOf, layout]);
-  const homeBox = useMemo(() => (managing || !openPlaces.length ? layout.closed : cornersOf(openPlaces, true)), [managing, openPlaces, layout]);
+  const homeBox = useMemo(() => (managing || !openPlaces.length ? layout.closed : withPoints(cornersOf(openPlaces, true), layout.far)), [managing, openPlaces, layout]);
+
+  const narrowHome = useMemo(() => (managing || !openPlaces.length ? layout.closed : cornersOf(withoutFarOnes(openPlaces), true)), [managing, openPlaces, layout]);
 
   const chosen = selected && !managing && !editing ? city.find(selected) : undefined;
   const { attach, drawn, size, pad, handlers, wasDragged, zoomBy, goHome, closest, furthest, reveal: bringIntoView } = useCamera({
     interactive,
     home: homeBox,
+    narrowHome,
     limits: layout.all,
     margin: managing ? { width: 80, height: 160 } : { width: 80, height: 90 },
     target: chosen ? tokenPoint(chosen) : null,
