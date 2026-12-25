@@ -32,6 +32,13 @@ describe("neighbourhood panel", () => {
     expect(screen.getAllByText("Confirmed").length).toBeGreaterThan(0);
   });
 
+  it("marks the score that the map shows", async () => {
+    connectSampleApi();
+    show(<PlacePanel city={tehran} place={tehran.find("bazaar")!} locked={false} time="night" onClose={vi.fn()} onChanged={vi.fn()} />);
+    const mark = await screen.findByText("On the map now");
+    expect(mark.closest("dt")).toHaveTextContent("Night safety");
+  });
+
   it("does not make up scores when there are too few ratings", async () => {
     connectSampleApi();
     show(panel("jahad"));

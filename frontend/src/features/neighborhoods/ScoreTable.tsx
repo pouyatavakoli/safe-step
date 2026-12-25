@@ -1,19 +1,21 @@
 "use client";
 
 import { useFormat, useMessages } from "@/lib/i18n/client";
+import type { Time } from "@/features/map/messages";
 import type { Score } from "@/lib/types";
 import { placeMessages } from "./messages";
 
 const filled = (value: number | null, step: number) => `${Math.max(0, Math.min(1, (value ?? 0) - step)) * 100}%`;
 
-export function ScoreTable({ score }: { score: Score }) {
+/** `shown` is the score that the map shows at this moment, which is not the overall one. */
+export function ScoreTable({ score, shown }: { score: Score; shown?: Time }) {
   const t = useMessages(placeMessages);
   const format = useFormat();
   const rows = [
-    [t.day, score.day],
-    [t.night, score.night],
-    [t.theft, score.theft_safety],
-    [t.solo, score.solo_comfort],
+    [t.day, score.day, "day"],
+    [t.night, score.night, "night"],
+    [t.theft, score.theft_safety, null],
+    [t.solo, score.solo_comfort, null],
   ] as const;
   return (
     <section aria-label={t.scores}>
@@ -29,9 +31,12 @@ export function ScoreTable({ score }: { score: Score }) {
         <p className="mt-3 rounded-lg bg-wash px-4 py-3 text-[15px]">{t.few}</p>
       ) : (
         <dl className="mt-4 grid grid-cols-[auto_1fr_auto] items-center gap-x-3.5 gap-y-2.5 text-[15px]">
-          {rows.map(([label, value]) => (
+          {rows.map(([label, value, time]) => (
             <div key={label} className="contents">
-              <dt>{label}</dt>
+              <dt className="leading-snug">
+                {label}
+                {time && time === shown && <span className="block text-[13px] text-muted">{t.onMap}</span>}
+              </dt>
               <dd aria-hidden="true" className="flex gap-1">
                 {[0, 1, 2, 3, 4].map((step) => (
                   <span key={step} className="h-2 flex-1 overflow-hidden rounded-[3px] bg-line">

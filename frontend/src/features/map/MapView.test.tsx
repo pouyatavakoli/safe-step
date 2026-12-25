@@ -71,6 +71,15 @@ describe("map", () => {
     expect(screen.getByText("Night safety, out of 5")).toBeInTheDocument();
   });
 
+  it("marks the same score in the panel, by day and by night", async () => {
+    connectSampleApi();
+    address.query = "place=tajrish";
+    const { user } = show(<MapView city="tehran" />);
+    expect((await screen.findByText("On the map now")).closest("dt")).toHaveTextContent("Daytime safety");
+    await user.click(screen.getByRole("button", { name: "Night" }));
+    expect(screen.getByText("On the map now").closest("dt")).toHaveTextContent("Night safety");
+  });
+
   it("opens the place from the address", async () => {
     connectSampleApi();
     address.query = "place=tajrish";
