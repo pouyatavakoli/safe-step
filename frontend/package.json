@@ -13,7 +13,9 @@
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "e2e": "SAMPLE_API=1 next build && playwright test"
+    "e2e": "npm run e2e:build && npm run e2e:test --",
+    "e2e:build": "SAMPLE_API=1 next build",
+    "e2e:test": "playwright test"
   },
   "dependencies": {
     "@fontsource-variable/vazirmatn": "^5.3.1",
