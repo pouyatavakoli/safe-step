@@ -36,3 +36,19 @@ it("copies the link where there is no menu", async () => {
   expect(await screen.findByText("Link copied")).toBeInTheDocument();
   expect(await navigator.clipboard.readText()).toBe(url);
 });
+
+it("copies the old way without HTTPS, and shows the link when nothing works", async () => {
+  const user = userEvent.setup();
+  vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new TypeError("not allowed"));
+  const copy = vi.fn(() => (document.activeElement as HTMLTextAreaElement).value === url);
+  Object.defineProperty(document, "execCommand", { value: copy, configurable: true });
+  show(<Share />);
+  await user.click(screen.getByRole("button"));
+  expect(await screen.findByText("Link copied")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Share" })).toHaveFocus();
+  copy.mockReturnValue(false);
+  await user.click(screen.getByRole("button", { name: "Share" }));
+  expect(await screen.findByText(new RegExp("could not copy the link.*place=bazaar"))).toBeInTheDocument();
+  Reflect.deleteProperty(document, "execCommand");
+  vi.restoreAllMocks();
+});
