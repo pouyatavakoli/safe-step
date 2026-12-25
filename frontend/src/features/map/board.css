@@ -1,24 +1,25 @@
 :root {
-  --forest: #3f8f52;
-  --forest-side: #27673a;
-  --meadow: #8cbd4f;
-  --meadow-side: #62913a;
-  --wheat: #edbd4d;
-  --wheat-side: #bd8c2a;
-  --brick: #d4694a;
-  --brick-side: #9c4430;
-  --stone: #9aa7b8;
-  --stone-side: #6c7a8d;
-  --sand: #e8d09b;
-  --sand-side: #b99e66;
+  --forest: #3b8f57;
+  --forest-side: #24663c;
+  --meadow: #93c556;
+  --meadow-side: #65973c;
+  --wheat: #f3c552;
+  --wheat-side: #c1902c;
+  --brick: #dc7050;
+  --brick-side: #a24733;
+  --stone: #a6b2c4;
+  --stone-side: #728095;
+  --sand: #eed9a8;
+  --sand-side: #bfa46c;
 }
 
 .board {
-  --mat: #17858a;
-  --gap: #0f6d73;
-  --locked: #2f9698;
-  --locked-side: #1c777b;
-  --locked-near: #46a9a9;
+  --mat: #156d76;
+  --gap: #0d565d;
+  --locked-gap: #16686f;
+  --locked: #217c84;
+  --locked-side: #12626a;
+  --locked-near: #3a9aa1;
   --road: #fff8e580;
   --snow: #ffffff;
   --token-face: var(--color-token);
@@ -39,8 +40,9 @@
 .board[data-time="night"] {
   --mat: #12304a;
   --gap: #0b2338;
-  --locked: #1e435f;
-  --locked-side: #15344d;
+  --locked-gap: #163650;
+  --locked: #1b3f5a;
+  --locked-side: #122f47;
   --locked-near: #2b5878;
   --road: #ffe7a62e;
   --snow: #93a7ba;
@@ -98,6 +100,12 @@
   stroke: var(--gap);
   stroke-width: 1.2;
   stroke-linejoin: round;
+}
+
+/* Closed land stays quiet, so that the open places stand out. */
+.board .tile:not(.is-open) .face {
+  stroke: var(--locked-gap);
+  stroke-width: 1;
 }
 
 .board .tile use,

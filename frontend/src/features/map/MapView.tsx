@@ -185,7 +185,7 @@ function Legend({ time, hidden }: { time: Time; hidden: boolean }) {
   const format = useFormat();
   return (
     <div
-      className={`absolute start-3 flex items-center gap-5 px-3.5 py-2 text-sm text-muted max-lg:top-[68px] md:max-lg:top-[76px] lg:bottom-7 lg:start-5 ${box} ${hidden ? "max-xl:hidden" : ""}`}
+      className={`absolute start-3 flex items-center gap-5 px-3.5 py-2 text-sm text-muted max-md:top-[68px] md:bottom-7 md:start-5 [@media(max-height:480px)]:max-md:hidden ${box} ${hidden ? "max-xl:hidden" : ""}`}
     >
       <span className="flex items-center gap-2">
         <svg viewBox="-13 -13 26 28" className="h-7 w-6" aria-hidden="true">
@@ -197,7 +197,7 @@ function Legend({ time, hidden }: { time: Time; hidden: boolean }) {
         </svg>
         {t.legend[time]}
       </span>
-      <span className="flex items-center gap-2 max-md:hidden">
+      <span className="flex items-center gap-2 max-lg:hidden">
         <svg viewBox="0 0 26 8" className="h-2 w-6" fill="var(--color-accent)" aria-hidden="true">
           {[3, 8, 13, 18, 23].map((x) => (
             <circle key={x} cx={x} cy="4" r="2" />
