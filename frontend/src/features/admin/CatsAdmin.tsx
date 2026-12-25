@@ -149,17 +149,17 @@ function AllCats() {
                 )}
               </span>
             </th>
-            <td>{nameOf(cat)}</td>
-            <td>
+            <td data-label={t.place}>{nameOf(cat)}</td>
+            <td data-label={t.person}>
               <bdi>{cat.owner?.display_name ?? "–"}</bdi>
               {cat.anonymous && <span className="block text-sm text-muted">{t.asksUnnamed}</span>}
             </td>
-            <td>{format.number(cat.paid)}</td>
-            <td>{format.date(cat.ends_at!)}</td>
-            <td>
+            <td data-label={t.paid}>{format.number(cat.paid)}</td>
+            <td data-label={t.lastDay}>{format.date(cat.ends_at!)}</td>
+            <td data-label={t.status}>
               {cat.hidden_reason !== null ? <Badge tone="bad">{t.hidden}</Badge> : daysUntil(cat.ends_at!) ? <Badge tone="ok">{t.shown}</Badge> : <Badge>{t.gone}</Badge>}
             </td>
-            <td>
+            <td className="actions">
               <span className="flex justify-end gap-2">
                 {daysUntil(cat.ends_at!) > 0 && (
                   <Button size="sm" variant="plain" aria-label={d.changeOf(cat.name)} onClick={() => setOpen({ cat, what: "change" })}>

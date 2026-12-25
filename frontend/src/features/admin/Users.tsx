@@ -92,18 +92,18 @@ export function Users() {
                     <bdi>{user.display_name}</bdi>
                   </Link>
                 </th>
-                <td>{a.roles[user.role]}</td>
-                <td>
+                <td data-label={t.role}>{a.roles[user.role]}</td>
+                <td data-label={t.status}>
                   {user.ban ? (
                     <Badge tone="bad">{user.ban.ends_at ? t.bannedUntil(format.date(user.ban.ends_at)) : t.bannedForever}</Badge>
                   ) : (
                     <Badge tone="ok">{t.active}</Badge>
                   )}
                 </td>
-                <td>{format.number(user.post_karma + user.comment_karma)}</td>
-                <td>{format.number(user.contribution_count)}</td>
-                <td>{format.date(user.created_at)}</td>
-                <td className="text-end">
+                <td data-label={t.karma}>{format.number(user.post_karma + user.comment_karma)}</td>
+                <td data-label={t.posts}>{format.number(user.contribution_count)}</td>
+                <td data-label={t.joined}>{format.date(user.created_at)}</td>
+                <td className="actions">
                   {canBan(me, user) && (
                     <Button
                       size="sm"

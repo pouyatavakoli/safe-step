@@ -167,6 +167,110 @@
   .data-table tbody tr:last-child > * {
     border-bottom: 0;
   }
+
+  /* When a table is wider than its frame, what people came to press stays in sight. */
+  .data-table .actions {
+    position: sticky;
+    inset-inline-end: 0;
+    background: var(--color-paper);
+    text-align: end;
+  }
+
+  /* On phones every row is a card: the name with its buttons, then each value under the title of its column. */
+  @media (max-width: 767px) {
+    .data-table,
+    .data-table :is(tbody, thead) {
+      display: block;
+    }
+
+    .data-table tr {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 16px;
+      padding: 14px;
+      border-bottom: 1px solid var(--color-line);
+    }
+
+    .data-table tbody tr:last-child {
+      border-bottom: 0;
+    }
+
+    .data-table :is(th, td) {
+      min-width: 0;
+      padding: 0;
+      border: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .data-table tbody th {
+      flex: 1 1 calc(100% - var(--beside, 0px));
+      max-width: none;
+      order: 1;
+    }
+
+    .data-table tr:has(.actions:not(:empty)) {
+      --beside: 172px;
+    }
+
+    .data-table .pick {
+      order: 0;
+    }
+
+    .data-table tr:has(.pick) {
+      --beside: 220px;
+    }
+
+    .data-table .actions {
+      position: static;
+      order: 2;
+      margin-inline-start: auto;
+    }
+
+    .data-table td[data-label] {
+      /* Three in a row, or two on the smallest phones. */
+      flex: 0 0 max(96px, calc((100% - 32px) / 3));
+      align-self: start;
+      order: 3;
+    }
+
+    .data-table .actions:empty {
+      display: none;
+    }
+
+    .data-table td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      color: var(--color-muted);
+      font-size: 13px;
+    }
+
+    /* The titles of the columns stand in the cards. Only the box that picks every row stays. */
+    .data-table thead tr:not(:has(.pick)),
+    .data-table thead th:not(.pick) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .data-table thead tr:has(.pick) {
+      background: var(--color-wash);
+    }
+
+    .data-table thead .pick {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+    }
+
+    .data-table thead .pick::after {
+      content: attr(data-label);
+    }
+  }
 }
 
 @keyframes sheet-in {

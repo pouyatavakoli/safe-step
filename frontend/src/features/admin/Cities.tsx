@@ -86,11 +86,11 @@ export function Cities() {
               <th scope="row">
                 <Marked text={nameOf(city)} query={query} />
               </th>
-              <td>
+              <td data-label={t.statusLabel}>
                 <StatusBadge status={city.status} />
               </td>
-              <td>{city.total_count ? t.openOf(format.number(city.open_count), format.number(city.total_count)) : t.noMap}</td>
-              <td className="text-end">
+              <td data-label={t.openCount}>{city.total_count ? t.openOf(format.number(city.open_count), format.number(city.total_count)) : t.noMap}</td>
+              <td className="actions">
                 {city.status === "open" ? (
                   <Button size="sm" variant="plain" aria-label={t.lockPlace(nameOf(city))} onClick={() => setLocking(city)}>
                     {t.lock}
