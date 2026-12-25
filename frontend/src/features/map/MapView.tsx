@@ -1,6 +1,6 @@
 "use client";
 
-import { LockOpenIcon, MoonIcon, SunIcon } from "@heroicons/react/24/outline";
+import { LockOpenIcon, MoonIcon, SignalSlashIcon, SunIcon } from "@heroicons/react/24/outline";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { EmptyState } from "@/components/EmptyState";
@@ -17,6 +17,9 @@ import { useCityName } from "@/features/cities/useCityName";
 import { hereStore } from "@/features/location/locate";
 import { LocateButton } from "@/features/location/LocateButton";
 import { PlacePanel } from "@/features/neighborhoods/PlacePanel";
+import { keepOpened } from "@/features/pwa/cities";
+import { pwaMessages } from "@/features/pwa/messages";
+import { useSavedAt } from "@/lib/saved";
 import { usePhone } from "@/lib/useMediaQuery";
 import { useLocale, useFormat, useMessages } from "@/lib/i18n/client";
 import type { Cat, MapArea } from "@/lib/types";
@@ -44,6 +47,8 @@ export function MapView({ city: slug }: { city: string }) {
   const cityName = useCityName()({ slug });
   const nameOf = usePlaceName();
   const locale = useLocale();
+  const pwa = useMessages(pwaMessages);
+  const format = useFormat();
   const toast = useToast();
   const [time, setTime] = useState<Time>("day");
   const place = useSelectedPlace(city);
@@ -66,9 +71,19 @@ export function MapView({ city: slug }: { city: string }) {
     if (!editing && place) showPlace(slug, null);
   }
 
+  const savedAt = useSavedAt(`/cities/${slug}/map`);
+
   useEffect(() => {
     rememberCity(slug);
   }, [slug]);
+
+  const ready = areas !== undefined && !savedAt;
+  useEffect(() => {
+    if (!ready) return;
+    // First the map, then the copy for later.
+    const timer = setTimeout(() => void keepOpened(slug, locale).catch(() => {}), 2500);
+    return () => clearTimeout(timer);
+  }, [ready, slug, locale]);
 
   function choose(place: string, open: boolean) {
     if (editing) setPicked(place);
@@ -125,6 +140,14 @@ export function MapView({ city: slug }: { city: string }) {
               <div className="absolute start-3 top-3 z-10 md:start-5 md:top-5">
                 <CityMenu city={slug} />
               </div>
+              {savedAt && (
+                <p role="status" className="absolute end-3 top-3 z-10 flex min-h-11 max-w-[calc(100%-164px)] items-center gap-2 rounded-xl border border-sun bg-paper px-3 py-1.5 text-sm leading-snug md:end-5 md:top-5">
+                  <SignalSlashIcon className="size-5 shrink-0" />
+                  <span>
+                    <strong>{pwa.savedScores(format.date(savedAt))}</strong> <span className="max-md:hidden">{pwa.savedLead}</span>
+                  </span>
+                </p>
+              )}
               {editing ? <EditCard city={slug} area={areas.find((one) => one.slug === picked)} onChanged={reload} onDone={toggleEditing} /> : <Legend time={time} hidden={place !== null} />}
               <div className="absolute bottom-[calc(var(--covered)+28px)] end-3 flex flex-wrap items-end justify-end gap-2 md:end-5">
                 <div role="group" aria-label={t.time} className={`flex p-1 ${box}`}>

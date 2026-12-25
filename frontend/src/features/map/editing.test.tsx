@@ -24,7 +24,10 @@ describe("opening neighbourhoods on the map", () => {
     const card = within(await screen.findByRole("region", { name: toggle }));
     expect(card.getByText("Choose a neighbourhood to open or lock it.")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Punak, locked" }));
+    // By its slug, because a search by role reads all 350 tiles.
+    const punak = document.querySelector('[data-slug="punak"]')!;
+    expect(punak).toHaveAccessibleName("Punak, locked");
+    await user.click(punak);
     expect(card.getByText("Punak")).toBeInTheDocument();
     await user.click(card.getByRole("button", { name: "Open Punak" }));
     expect(await card.findByRole("button", { name: "Lock Punak" })).toBeInTheDocument();
@@ -36,7 +39,7 @@ describe("opening neighbourhoods on the map", () => {
 
     await user.click(card.getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("region", { name: toggle })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Punak, locked" })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slug="punak"]')).not.toHaveAttribute("role");
   });
 
   it("has the same button in the panel", async () => {

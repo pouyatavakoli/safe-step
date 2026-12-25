@@ -20,7 +20,7 @@ export function Pwa() {
 
   useEffect(() => watchInstall(() => toast(t.installed)), [toast, t]);
   useEffect(() => startWorker((use) => setUpdate(() => use)), []);
-  useEffect(() => tellWorker("language", locale), [locale]);
+  useEffect(() => void tellWorker("language", locale), [locale]);
 
   return (
     <>

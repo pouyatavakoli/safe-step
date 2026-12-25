@@ -16,6 +16,8 @@ export function useGate() {
   const path = usePathname();
   const toast = useToast();
   return (run: () => void) => {
+    // A saved page does not know who is logged in, and nothing could be sent.
+    if (!navigator.onLine) return toast(t.needsConnection);
     if (!me) return router.push(loginPath(path + window.location.search));
     if (me.ban) return toast(me.ban.ends_at ? t.bannedUntil(format.date(me.ban.ends_at)) : t.banned);
     run();

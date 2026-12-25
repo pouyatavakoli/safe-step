@@ -21,6 +21,8 @@ import { contentMessages } from "./messages";
 import { PostCard } from "./PostCard";
 import { WriteDialog } from "./WriteDialog";
 
+export const postsApi = (place: PlaceRef, kind: PostKind | "" = "", sort: SortKey = "hot", search = "") => `${placeApi(place)}/contents?kind=${kind}&sort=${sort}&query=${encodeURIComponent(search)}`;
+
 /** What people wrote about one neighbourhood. */
 export function PostList({ place, onNote }: { place: PlaceRef; /** Called when a new safety note may change the summary. */ onNote: () => void }) {
   const t = useMessages(contentMessages);
@@ -30,7 +32,7 @@ export function PostList({ place, onNote }: { place: PlaceRef; /** Called when a
   const [query, setQuery] = useFilter("q", "");
   const search = useDelayed(query.trim());
   const [writing, setWriting] = useState(false);
-  const pages = usePages<Content>(`${placeApi(place)}/contents?kind=${kind}&sort=${sort}&query=${encodeURIComponent(search)}`);
+  const pages = usePages<Content>(postsApi(place, kind, sort, search));
 
   return (
     <>

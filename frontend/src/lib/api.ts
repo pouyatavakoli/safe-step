@@ -1,3 +1,5 @@
+import { noteAnswer } from "./saved";
+
 export type ApiErrorCode =
   | "invalid"
   | "unauthenticated"
@@ -50,6 +52,7 @@ async function request<T>(method: Method, path: string, body?: unknown, signal?:
   }
 
   if (!response.ok) throw await readError(response);
+  if (method === "GET") noteAnswer(path, response.headers.get("X-Saved-At"));
   if (response.status === 204 || response.status === 202) return undefined as T;
   return (await response.json()) as T;
 }

@@ -2,9 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
+import { useFreshAnswers } from "./saved";
 import type { Page } from "./types";
 
 const pageSize = 20;
+/** The address of the first part of a list. */
+export const firstPage = (path: string) => `${path}&limit=${pageSize}&offset=0`;
 type State<T> = { path: string; items?: T[]; total: number; error?: unknown };
 
 /** Reads a long list 20 at a time. `path` must already have a `?`. */
@@ -15,7 +18,7 @@ export function usePages<T extends { id: number }>(path: string) {
 
   useEffect(() => {
     const controller = new AbortController();
-    api.get<Page<T>>(`${path}&limit=${pageSize}&offset=0`, controller.signal).then(
+    api.get<Page<T>>(firstPage(path), controller.signal).then(
       ({ items, total }) => setState({ path, items, total }),
       (error) => {
         if (!controller.signal.aborted) setState({ path, total: 0, error });
@@ -25,6 +28,9 @@ export function usePages<T extends { id: number }>(path: string) {
   }, [path, attempt]);
 
   const current: State<T> = state.path === path ? state : { path, total: 0 };
+
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  useFreshAnswers(firstPage(path), current.error !== undefined, reload);
 
   async function loadMore() {
     if (loadingMore || !current.items) return;
@@ -48,7 +54,7 @@ export function usePages<T extends { id: number }>(path: string) {
     hasMore: (current.items?.length ?? 0) < current.total,
     loadMore,
     loadingMore,
-    reload: useCallback(() => setAttempt((n) => n + 1), []),
+    reload,
     update: (change: (items: T[]) => T[]) => setState((now) => (now.items ? { ...now, items: change(now.items) } : now)),
   };
 }

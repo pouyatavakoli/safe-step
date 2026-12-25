@@ -9,6 +9,7 @@ export const cityMessages = defineMessages(
     visit: "Explore the map",
     locked: "Not open yet",
     change: (city: string) => `${city}, change city`,
+    offline: "Save for offline",
     all: "See all cities",
   },
   {
@@ -20,6 +21,7 @@ export const cityMessages = defineMessages(
       visit: "گشت در نقشه",
       locked: "هنوز باز نشده",
       change: (city) => `${city}، تغییر شهر`,
+      offline: "ذخیره برای بدون اینترنت",
       all: "دیدن همهٔ شهرها",
     },
   },

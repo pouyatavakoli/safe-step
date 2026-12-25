@@ -44,6 +44,9 @@ export function CityMenu({ city }: { city: string }) {
       <Link href="/cities" className={`${menuItem} mt-1.5 border-t border-line text-teal`}>
         {t.all}
       </Link>
+      <Link href="/cities#offline" className={`${menuItem} text-teal`}>
+        {t.offline}
+      </Link>
     </Menu>
   );
 }
