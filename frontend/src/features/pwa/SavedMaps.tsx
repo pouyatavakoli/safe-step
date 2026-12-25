@@ -1,13 +1,11 @@
 "use client";
 
 import { ArrowDownTrayIcon, CheckCircleIcon, TrashIcon } from "@heroicons/react/24/outline";
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/Button";
 import { Progress } from "@/components/Stats";
 import { useToast } from "@/components/Toast";
 import { useErrorText } from "@/components/useErrorText";
-import { cityPath } from "@/features/cities/cities";
 import { useCityName } from "@/features/cities/useCityName";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
 import type { City } from "@/lib/types";
@@ -65,9 +63,7 @@ function Row({ slug, name, saved, onChange }: { slug: string; name: string; save
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
       <div className="min-w-0 flex-1 basis-40">
-        <Link href={cityPath(slug)} className="font-semibold hover:underline">
-          {name}
-        </Link>
+        <strong className="block">{name}</strong>
         {part !== null ? (
           <Progress label={t.saving(name)} value={Math.round(part * 100)} max={100} />
         ) : (
