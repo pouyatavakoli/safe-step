@@ -64,20 +64,30 @@
   --sand-side: #675c40;
 }
 
-.board > svg {
+.board > .layer {
   position: absolute;
-  display: block;
+  /* Places are measured from the left in every language. */
+  direction: ltr;
   user-select: none;
 }
 
-.board > svg.can-move {
+.board > .layer > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.board > .layer.can-move {
   cursor: grab;
   touch-action: none;
   will-change: transform;
 }
 
-.board > svg.is-moving {
-  cursor: grabbing;
+/* Every shape inherits the cursor, so changing it restyles the whole map. A finger has no cursor and would only wait. */
+@media (pointer: fine) {
+  .board > .layer.is-moving {
+    cursor: grabbing;
+  }
 }
 
 .board .tile path {
@@ -158,6 +168,34 @@
   paint-order: stroke;
   font-weight: 600;
   text-anchor: middle;
+}
+
+.board .living-cat {
+  position: absolute;
+  min-height: 0;
+  pointer-events: none;
+  /* Its own layer, so a tail that moves never redraws the map. */
+  will-change: transform;
+}
+
+.board button.living-cat {
+  pointer-events: auto;
+}
+
+.board .living-cat svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.board .is-still * {
+  animation: none !important;
+}
+
+/* Name the moving parts. With a star here, the browser checks every shape of the map again when a drag starts. */
+.board .is-moving :is(.cat-breath, .cat-dream > g, .cat-tail, .cat-eyes, .cat-leg, .cat-head, .cat-paw, .cat-bat, .cat-ball, .cat-wing, .cat-stroll) {
+  animation-play-state: paused !important;
 }
 
 .board .cat {

@@ -8,11 +8,11 @@
   animation: cat-breathe 3.4s ease-in-out infinite;
 }
 
-.cat-dream text {
+.cat-dream > g {
   animation: cat-dream 3.4s ease-in-out infinite;
 }
 
-.cat-dream text + text {
+.cat-dream > g + g {
   animation-delay: 0.5s;
 }
 

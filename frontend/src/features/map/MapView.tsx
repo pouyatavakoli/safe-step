@@ -7,10 +7,11 @@ import { Loading, LoadError } from "@/components/Status";
 import { halfSheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { ApiError } from "@/lib/api";
+import { CatDialog } from "@/features/cats/CatCard";
 import { PlacePanel } from "@/features/neighborhoods/PlacePanel";
 import { usePhone } from "@/lib/useMediaQuery";
 import { useFormat, useMessages } from "@/lib/i18n/client";
-import type { MapArea } from "@/lib/types";
+import type { Cat, MapArea } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { Board } from "./Board";
 import { mapMessages, type Time } from "./messages";
@@ -18,6 +19,7 @@ import { usePlaceName } from "./usePlaceName";
 import { showPlace, useSelectedPlace } from "./useSelectedPlace";
 import { ZoomButtons } from "./ZoomButtons";
 
+const noCats: Cat[] = [];
 const box = "rounded-xl border border-line bg-paper";
 const control =
   "flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-2.5 font-semibold hover:bg-wash aria-pressed:bg-ink aria-pressed:text-white";
@@ -30,6 +32,10 @@ export function MapView() {
   const place = useSelectedPlace();
   const phone = usePhone();
   const { data: areas, error, reload } = useApi<MapArea[]>("/cities/tehran/map");
+
+  // Without cats the map still works, so a failure here stays quiet.
+  const { data: cats = noCats } = useApi<Cat[]>("/cities/tehran/cats");
+  const [met, setMet] = useState<Cat | null>(null);
 
   function choose(slug: string, open: boolean) {
     if (open) showPlace(slug);
@@ -55,10 +61,13 @@ export function MapView() {
   const status = areas.find((area) => area.slug === place?.slug)?.status;
   return (
     <div className="relative flex h-full">
-      {place && <PlacePanel key={place.slug} place={place} locked={status !== "open"} onClose={() => showPlace(null)} onChanged={reload} />}
+      {place && <PlacePanel key={place.slug} place={place} locked={status !== "open"} onClose={() => showPlace(null)} onChanged={reload} cats={cats} onCat={setMet} />}
+      {met && <CatDialog cat={met} onClose={() => setMet(null)} />}
       <div className="relative min-w-0 flex-1">
         <Board
           areas={areas}
+          cats={cats}
+          onCat={setMet}
           label={t.board}
           time={time}
           selected={place?.slug ?? null}

@@ -13,6 +13,7 @@ export type PermissionKey =
   | "users.ban"
   | "safety.manage"
   | "settings.manage"
+  | "donations.manage"
   | "admins.manage";
 
 export type Permission = { id: number; key: PermissionKey; city_id: number | null };
@@ -114,7 +115,7 @@ export type Content = {
 
 export type Notification = {
   id: number;
-  kind: "reply" | "post_removed" | "application_approved" | "application_rejected";
+  kind: "reply" | "post_removed" | "cat_hidden" | "cat_leaving" | "application_approved" | "application_rejected";
   read: boolean;
   created_at: string;
   /** Who replied. Empty for the other kinds, and when that account is deleted. */
@@ -122,7 +123,7 @@ export type Notification = {
   /** The post that the reply belongs to, or that was removed. */
   content_id: number | null;
   neighborhood_slug: string | null;
-  /** The start of a reply, or the reason for a removal. */
+  /** The start of a reply, the reason for a removal, or the name of a cat. */
   text: string;
 };
 
@@ -150,7 +151,7 @@ export type Setting = { key: string; value: number };
 export type Activity = {
   id: number;
   actor: string;
-  action: "removed" | "dismissed" | "banned" | "unbanned" | "opened" | "locked" | "restored";
+  action: "removed" | "dismissed" | "banned" | "unbanned" | "opened" | "locked" | "restored" | "hidden" | "shown" | "renamed";
   target: string;
   created_at: string;
 };
@@ -181,7 +182,7 @@ export type CatShop = {
 };
 export type Donation = {
   id: number;
-  kind: "gift" | "cat";
+  kind: "gift" | "cat" | "extend";
   status: "pending" | "paid" | "cancelled" | "failed";
   amount: number;
   days: number | null;
@@ -189,3 +190,9 @@ export type Donation = {
   cat: Cat | null;
   created_at: string;
 };
+/** A cat as its own person sees it. */
+export type MyCat = Cat & { anonymous: boolean; hidden_reason: string | null };
+export type AdminCat = MyCat & { paid: number };
+export type CatFriends = { cats: Cat[]; /** People who gave and let us show their name. */ people: { id: number; display_name: string }[] };
+/** Money that arrived, in toman. */
+export type Income = { this_month: number; total: number; gifts: number; cats: number };

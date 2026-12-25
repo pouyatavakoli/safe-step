@@ -8,6 +8,7 @@ import { Sheet } from "@/components/Sheet";
 import { Loading, LoadError } from "@/components/Status";
 import { Tabs } from "@/components/Tabs";
 import { useGate } from "@/components/useGate";
+import { CatsHere } from "@/features/cats/CatsHere";
 import { contentMessages } from "@/features/content/messages";
 import { PostList } from "@/features/content/PostList";
 import { landmarksIn, type Place } from "@/features/map/city";
@@ -16,18 +17,18 @@ import { mapMessages } from "@/features/map/messages";
 import { PlaceShape } from "@/features/map/PlaceShape";
 import { SafetySummary } from "@/features/safety/SafetySummary";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
-import type { NeighborhoodDetail } from "@/lib/types";
+import type { Cat, NeighborhoodDetail } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { placeMessages } from "./messages";
 import { RateDialog } from "./RateDialog";
 import { ScoreTable } from "./ScoreTable";
 
-type Props = { place: Place; locked: boolean; onClose: () => void; /** Called when scores may have changed. */ onChanged: () => void };
+type Props = { place: Place; locked: boolean; onClose: () => void; /** Called when scores may have changed. */ onChanged: () => void; /** Every cat on the map. */ cats?: readonly Cat[]; onCat?: (cat: Cat) => void };
 
-export function PlacePanel({ place, locked, onClose, onChanged }: Props) {
+export function PlacePanel({ place, locked, onClose, onChanged, cats = [], onCat = () => {} }: Props) {
   return (
     <Frame place={place} onClose={onClose}>
-      {locked ? <Locked slug={place.slug} /> : <Open slug={place.slug} onChanged={onChanged} />}
+      {locked ? <Locked slug={place.slug} /> : <Open slug={place.slug} onChanged={onChanged} cats={<CatsHere slug={place.slug} cats={cats.filter((cat) => cat.neighborhood_slug === place.slug)} onCat={onCat} />} />}
     </Frame>
   );
 }
@@ -106,7 +107,7 @@ function Landmarks({ slug }: { slug: string }) {
   );
 }
 
-function Open({ slug, onChanged }: { slug: string; onChanged: () => void }) {
+function Open({ slug, onChanged, cats }: { slug: string; onChanged: () => void; cats: ReactNode }) {
   const t = useMessages(placeMessages);
   const c = useMessages(contentMessages);
   const gate = useGate();
@@ -127,6 +128,7 @@ function Open({ slug, onChanged }: { slug: string; onChanged: () => void }) {
             {data.my_rating ? t.changeRating : t.rate}
           </Button>
           <SafetySummary lines={data.safety} />
+          {cats}
           <Landmarks slug={slug} />
           {rating && (
             <RateDialog

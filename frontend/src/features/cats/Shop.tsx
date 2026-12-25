@@ -1,6 +1,7 @@
 "use client";
 
 import { SparklesIcon } from "@heroicons/react/24/outline";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/Button";
@@ -18,15 +19,15 @@ import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
 import type { CatActivity, CatBreed, CatShop } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { useSubmit } from "@/lib/useSubmit";
+import { careMessages } from "./careMessages";
 import { CatPicture } from "./CatArt";
 import { CatScene } from "./CatScene";
 import { catMessages, nameIdeas } from "./messages";
-import { catNamePattern, maxCatName, priceOf } from "./rules";
+import { activities, catLink, catNamePattern, maxCatName, priceOf } from "./rules";
 import { usePay } from "./usePay";
 
-const activities: CatActivity[] = ["sleep", "walk", "groom", "play", "guard"];
-
 export function Shop() {
+  const care = useMessages(careMessages);
   const t = useMessages(catMessages);
   const { data: shop, error, reload } = useApi<CatShop>("/cats/shop");
   return (
@@ -47,6 +48,9 @@ export function Shop() {
           <ButtonLink href="/cats/give" variant="plain" className="mt-3">
             {t.justGive}
           </ButtonLink>
+          <Link href="/cats/friends" className="link mt-4 flex min-h-11 items-center">
+            {care.friendsLink}
+          </Link>
         </div>
       </section>
     </main>
@@ -106,8 +110,7 @@ function Maker({ shop, reload }: { shop: CatShop; reload: () => void }) {
 
   /** Keeps the choices in the address, so they survive a login and a payment that is cancelled. */
   function remember() {
-    const choices = new URLSearchParams({ cat: breed, name: name.trim(), place: slug, does: activity, days: String(days), ...(anonymous && { unnamed: "1" }) });
-    window.history.replaceState(null, "", `/cats?${choices}`);
+    window.history.replaceState(null, "", catLink({ breed, name: name.trim(), neighborhood_slug: slug, activity, anonymous }, days));
   }
 
   function start() {

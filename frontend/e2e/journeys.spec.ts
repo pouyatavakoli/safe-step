@@ -204,4 +204,18 @@ test("a guest chooses a cat, logs in, cancels once, pays, and finds the cat a ho
   await expect(page.getByRole("heading", { name: "Simorgh has moved in" })).toBeVisible();
   await page.getByRole("link", { name: "See it on the map" }).click();
   await expect(page).toHaveURL(/\/\?place=tajrish$/);
+  await page.getByRole("button", { name: "Simorgh, a cat" }).click();
+  await expect(page.getByRole("dialog", { name: "Simorgh" }).getByRole("link", { name: "Neda" })).toBeVisible();
+});
+
+test("an admin hides a cat, and it leaves the map", async ({ page, logIn }) => {
+  await logIn("owner");
+  await page.goto("/admin/cats");
+  await page.getByRole("button", { name: "Hide Anar" }).click();
+  await page.getByLabel("Reason").fill("Unkind name");
+  await page.getByRole("dialog").getByRole("button", { name: "Hide" }).click();
+  await expect(page.getByRole("button", { name: "Show Anar" })).toBeVisible();
+  await page.goto("/cats/friends");
+  await expect(page.getByText("Kourosh")).toBeVisible();
+  await expect(page.getByText("Anar", { exact: true })).toHaveCount(0);
 });

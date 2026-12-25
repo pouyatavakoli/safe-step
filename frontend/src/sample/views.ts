@@ -1,9 +1,9 @@
-import type { AdminUser, Ban, Content, MapArea, Me, NeighborhoodDetail, Notification, Permission, PermissionKey, PublicUser, SafetyLine, Score, Cat, Donation } from "@/lib/types";
+import type { AdminCat, AdminUser, CatFriends, Income, MyCat, Ban, Content, MapArea, Me, NeighborhoodDetail, Notification, Permission, PermissionKey, PublicUser, SafetyLine, Score, Cat, Donation } from "@/lib/types";
 import type { Store, StoredArea, StoredContent, StoredNotification, StoredUser, StoredCat, StoredDonation } from "./store";
 
 export const everyPermission: PermissionKey[] = [
   "neighborhoods.manage", "content.moderate", "reports.review", "stats.view", "cities.manage",
-  "users.view", "users.ban", "safety.manage", "settings.manage", "admins.manage",
+  "users.view", "users.ban", "safety.manage", "settings.manage", "donations.manage", "admins.manage",
 ];
 
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -48,6 +48,7 @@ function trust(store: Store, u: StoredUser): number {
 }
 
 export function me(store: Store, u: StoredUser): Me {
+  warnLeaving(store, u);
   return {
     ...publicUser(store, u),
     email: u.email,
@@ -135,12 +136,53 @@ export function notification(store: Store, { id, kind, read, created_at, content
   return { id, kind, read, created_at, content_id, neighborhood_slug, text, actor: actor ? { id: actor.id, display_name: actor.display_name } : null };
 }
 
-/** Cats that live on the map now. */
-export const liveCats = (store: Store) => store.cats.filter((cat) => cat.ends_at !== null && new Date(cat.ends_at) > new Date());
+/** Cats whose time has not ended. Hidden ones keep their place. */
+export const liveCats = (store: Store) => store.cats.filter((x) => x.ends_at !== null && new Date(x.ends_at) > new Date());
 
-export function cat(store: Store, { owner_id, anonymous, ...row }: StoredCat): Cat {
-  const owner = anonymous ? undefined : store.users.find((u) => u.id === owner_id);
-  return { ...row, owner: owner ? { id: owner.id, display_name: owner.display_name } : null };
+/** Cats that everyone can see: those in open neighbourhoods that no admin has hidden. */
+export function shownCats(store: Store): Cat[] {
+  const open = new Set(store.areas.filter((a) => a.status === "open").map((a) => a.slug));
+  return liveCats(store).filter((x) => x.hidden_reason === null && open.has(x.neighborhood_slug)).map((x) => cat(store, x));
+}
+
+const person = (store: Store, id: number) => {
+  const u = store.users.find((x) => x.id === id);
+  return u ? { id: u.id, display_name: u.display_name } : null;
+};
+
+export const cat = (store: Store, { id, breed, name, neighborhood_slug, activity, ends_at, anonymous, owner_id }: StoredCat): Cat => ({
+  id, breed, name, neighborhood_slug, activity, ends_at, owner: anonymous ? null : person(store, owner_id),
+});
+
+export const myCat = (store: Store, x: StoredCat): MyCat => ({ ...cat(store, x), anonymous: x.anonymous, hidden_reason: x.hidden_reason });
+
+export const adminCat = (store: Store, x: StoredCat): AdminCat => ({
+  ...myCat(store, x),
+  owner: person(store, x.owner_id),
+  paid: store.donations.filter((d) => d.cat_id === x.id && d.status === "paid").reduce((sum, d) => sum + d.amount, 0),
+});
+
+export function friends(store: Store): CatFriends {
+  const ids = new Set(store.donations.filter((d) => d.status === "paid" && !d.anonymous).map((d) => d.user_id));
+  const people = store.users.filter((u) => ids.has(u.id)).map(({ id, display_name }) => ({ id, display_name }));
+  return { cats: shownCats(store).sort((a, b) => b.id - a.id), people };
+}
+
+export function income(store: Store): Income {
+  const paid = store.donations.filter((d) => d.status === "paid");
+  const month = new Date().toISOString().slice(0, 7);
+  const sum = (rows: StoredDonation[]) => rows.reduce((total, d) => total + d.amount, 0);
+  return { this_month: sum(paid.filter((d) => d.created_at.startsWith(month))), total: sum(paid), gifts: sum(paid.filter((d) => d.kind === "gift")), cats: liveCats(store).length };
+}
+
+const warnBefore = 3 * 86_400_000;
+/** Tells people once when their cat leaves within three days. */
+export function warnLeaving(store: Store, u: StoredUser) {
+  for (const x of liveCats(store)) {
+    if (x.owner_id !== u.id || x.warned || new Date(x.ends_at!).getTime() - Date.now() > warnBefore) continue;
+    x.warned = true;
+    store.notifications.unshift({ id: store.nextId++, user_id: u.id, actor_id: null, kind: "cat_leaving", read: false, created_at: new Date().toISOString(), content_id: null, neighborhood_slug: x.neighborhood_slug, text: x.name });
+  }
 }
 
 export function donation(store: Store, { id, kind, status, amount, days, anonymous, created_at, cat_id }: StoredDonation): Donation {
@@ -155,6 +197,7 @@ export const catsPerPlace = 3;
 /** How many more cats fit in a neighbourhood. */
 export function freePlaces(store: Store, slug: string): number {
   const held = store.donations.filter((d) => d.status === "pending" && Date.now() - new Date(d.created_at).getTime() < holdFor).map((d) => d.cat_id);
-  const taken = [...liveCats(store), ...store.cats.filter((x) => held.includes(x.id))].filter((x) => x.neighborhood_slug === slug).length;
+  const live = new Set(liveCats(store));
+  const taken = store.cats.filter((x) => (live.has(x) || held.includes(x.id)) && x.neighborhood_slug === slug).length;
   return Math.max(0, catsPerPlace - taken);
 }

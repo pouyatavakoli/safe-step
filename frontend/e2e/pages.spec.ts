@@ -30,6 +30,11 @@ const pages: { path: string; as?: string; open?: (page: Page) => Promise<void> }
   { path: "/notifications", as: "neda" },
   { path: "/cats" },
   { path: "/cats", open: (page) => page.locator("form button[type=submit]").click() },
+  { path: "/cats/friends" },
+  { path: "/account?tab=cats", as: "neda" },
+  { path: "/account?tab=cats", as: "neda", open: (page) => page.getByRole("tabpanel").getByRole("button").nth(1).click() },
+  { path: "/admin/cats", as: "owner" },
+  { path: "/?place=bazaar", open: (page) => page.locator("section button:has(.cat-art)").first().click() },
   { path: "/cats/give", as: "neda" },
   { path: "/cats/pay/404", as: "neda" },
   {
@@ -80,7 +85,12 @@ for (const locale of ["en", "fa"] as const) {
       await page.addStyleTag({ content: ".tab-bar { position: static !important; }" });
 
       const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-      expect.soft(violations.map(({ id, nodes }) => ({ id, where: nodes.slice(0, 4).map((node) => `${node.target.join(" ")} ${node.any[0]?.message ?? ""}`) }))).toEqual([]);
+      // A cat stands where its neighbourhood is, so a panel or another cat may cover a part of it. WCAG 2.5.8 allows that on maps,
+      // and the panel of the neighbourhood lists the same cats as large buttons.
+      const problems = violations
+        .map((rule) => (rule.id === "target-size" ? { ...rule, nodes: rule.nodes.filter((node) => !node.html.includes('class="living-cat"')) } : rule))
+        .filter((rule) => rule.nodes.length);
+      expect.soft(problems.map(({ id, nodes }) => ({ id, where: nodes.slice(0, 4).map((node) => `${node.target.join(" ")} ${node.any[0]?.message ?? ""}`) }))).toEqual([]);
       expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     });
   }

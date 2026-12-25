@@ -119,6 +119,25 @@ export function standClear(at: Point, place: Place | undefined): Point {
   return inside ?? at;
 }
 
+const beside: Point[] = [[21, 10], [-21, 10], [0, 31], [23, -9], [-23, -9], [36, 6], [-36, 6]];
+
+/** Where cats live on a tile, and how large they are: beside the score, never on it, and clear of landmarks and each other. */
+export function catSpots(place: Place, landmarks: readonly Point[], count: number): { at: Point; scale: number }[] {
+  const ring = place.rings[0]!;
+  const spots: { at: Point; scale: number }[] = [];
+  // On a small tile the cats are smaller, and on the smallest they may sit across its edge.
+  for (const [reach, edge, gap, scale] of [[1, 5, 17, 0.5], [0.88, 2, 14, 0.42], [0.8, -Infinity, 12, 0.34], [0.8, -Infinity, 0.1, 0.34]] as const) {
+    for (const [dx, dy] of beside) {
+      if (spots.length === count) return spots;
+      const at: Point = [place.centre[0] + dx * reach, place.centre[1] + dy * reach];
+      if (edge > 0 && (!contains(ring, at) || edgeDistance(ring, at) < edge)) continue;
+      if ([...landmarks, ...spots.map((spot) => spot.at)].some((other) => Math.hypot(other[0] - at[0], other[1] - at[1]) < gap)) continue;
+      spots.push({ at, scale });
+    }
+  }
+  return spots;
+}
+
 /** The carving on the back of a locked tile: always the same one for the same place. */
 export function carving(place: Place): { name: EmblemName; x: number; y: number; scale: number } {
   const [x, y] = project(place.centre, liftAt(place.centre, false));

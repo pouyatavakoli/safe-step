@@ -6,6 +6,7 @@ import { Choice } from "@/components/Choice";
 import { TextField } from "@/components/Field";
 import { FormError } from "@/components/FormError";
 import { Loading, LoadError } from "@/components/Status";
+import { Switch } from "@/components/Switch";
 import { useErrorText } from "@/components/useErrorText";
 import { useGate } from "@/components/useGate";
 import { useFormat, useMessages } from "@/lib/i18n/client";
@@ -40,10 +41,11 @@ function GiveForm({ shop }: { shop: CatShop }) {
   const errorText = useErrorText();
   const [preset, setPreset] = useState<number | null>(amounts[1]!);
   const [other, setOther] = useState("");
+  const [anonymous, setAnonymous] = useState(false);
   const [checked, setChecked] = useState(false);
   const amount = other.trim() ? wholeNumber(other) : preset;
   const good = amount !== null && amount >= shop.min_gift && amount <= shop.max_gift;
-  const { busy, error, submit } = useSubmit(() => pay({ kind: "gift", amount }));
+  const { busy, error, submit } = useSubmit(() => pay({ kind: "gift", amount, anonymous }));
 
   return (
     <form
@@ -65,6 +67,10 @@ function GiveForm({ shop }: { shop: CatShop }) {
         }}
       />
       <TextField label={t.otherAmount} inputMode="numeric" autoComplete="off" value={other} onChange={(event) => setOther(event.target.value)} error={checked && !good && t.amountError(format.number(shop.min_gift), format.number(shop.max_gift))} />
+      <div>
+        <Switch label={t.unnamed} checked={anonymous} onChange={setAnonymous} />
+        <p className="text-sm text-muted">{t.giftHint}</p>
+      </div>
       <FormError>{error ? errorText(error) : null}</FormError>
       <Button type="submit" disabled={busy}>
         {t.giveNow}

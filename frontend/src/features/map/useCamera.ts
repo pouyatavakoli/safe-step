@@ -33,8 +33,8 @@ export function shift(live: Camera, drawn: Camera): string {
  * drawn. React draws a sharp one when they stop. Drawing thousands of shapes for every frame is too slow for phones.
  */
 export function useCamera({ interactive, home, limits, margin, target, targetZoom, covered }: Options) {
-  const layer = useRef<SVGSVGElement>(null);
-  const attach = useCallback((element: SVGSVGElement | null) => {
+  const layer = useRef<HTMLDivElement>(null);
+  const attach = useCallback((element: HTMLDivElement | null) => {
     layer.current = element;
   }, []);
   const [size, setSize] = useState<Size | null>(null);
