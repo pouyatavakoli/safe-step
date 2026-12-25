@@ -33,6 +33,9 @@ migrate:
 seed:
 	@cd backend && go run ./cmd/seed/
 
+api:
+	@cd backend && go run ./cmd/api/
+
 test:
 	@cd backend && go test -p 1 ./...
 

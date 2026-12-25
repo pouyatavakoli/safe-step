@@ -12,6 +12,7 @@ func accountModels() []any {
 		&City{},
 		&UserCity{},
 		&UserToken{},
+		&Session{},
 		&Neighborhood{},
 		&NeighborhoodScore{},
 	}

@@ -8,11 +8,16 @@ import (
 	"github.com/joho/godotenv"
 )
 
+// defaultHTTPAddr is used when HTTP_ADDR is unset or blank. It listens on
+// loopback only.
+const defaultHTTPAddr = "127.0.0.1:8080"
+
 // Config holds application configuration loaded from environment variables.
 type Config struct {
 	DatabaseURL   string
 	AdminEmail    string
 	AdminPassword string
+	HTTPAddr      string
 }
 
 // Load reads configuration from environment variables, optionally loading a .env
@@ -29,6 +34,10 @@ func Load() (Config, error) {
 		DatabaseURL:   os.Getenv("DATABASE_URL"),
 		AdminEmail:    os.Getenv("ADMIN_EMAIL"),
 		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
+		HTTPAddr:      strings.TrimSpace(os.Getenv("HTTP_ADDR")),
+	}
+	if cfg.HTTPAddr == "" {
+		cfg.HTTPAddr = defaultHTTPAddr
 	}
 
 	if strings.TrimSpace(cfg.DatabaseURL) == "" {

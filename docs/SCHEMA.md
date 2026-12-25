@@ -8,6 +8,7 @@ All `id` columns are auto-increment primary keys. `*_id` columns are foreign key
 | cities | id; name(100) unique; slug(100) unique; status check `open`,`locked` default `locked`; center_lat float null; center_lng float null; created_at |
 | user_cities | PK(user_id cascade, city_id cascade); relationship check `resident`,`frequent_visitor`,`tourist` |
 | user_tokens | id; user_id cascade; token_hash(64) unique; purpose check `password_reset`,`email_verify`; expires_at; used_at null; created_at |
+| sessions | id; user_id cascade; token_hash(64) unique; expires_at; created_at |
 | neighborhoods | id; city_id; name(100); slug(100); description text; boundary jsonb null; created_at; updated_at; unique(city_id,name); unique(city_id,slug) |
 | neighborhood_scores | PK neighborhood_id cascade; overall, day, night, theft_safety, solo_comfort float null; confidence float; rating_count int; computed_at |
 | ratings | PK(user_id, neighborhood_id); overall, day_safety, night_safety, theft_risk, solo_comfort smallint check 1..5; familiarity smallint check 1..3; created_at; updated_at |
