@@ -1,71 +1,133 @@
 name: SafeStep CI
 
+# Work is checked in its pull request. A push runs CI only on the shared branches,
+# so a branch with an open pull request is not checked twice.
 on:
   push:
-    branches:
-      - develop
-      - main
-      - front-end
-      - 'feat/**'
-
+    branches: [develop, main, front-end]
   pull_request:
-    branches:
-      - develop
-      - main
-      - front-end
-      - 'feat/**'
+
+# A newer commit in a pull request replaces the run of the older one.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  POSTGRES_IMAGE: postgres:16
 
 jobs:
-  build-and-test:
-    name: Build and Test
+  changes:
+    name: Find Changes
     runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: postgres:16
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.find.outputs.backend }}
+      frontend: ${{ steps.find.outputs.frontend }}
+      stack: ${{ steps.find.outputs.stack }}
+    steps:
+      # Shared branches run everything. A pull request runs what its files can affect.
+      - name: Find the parts to check
+        id: find
         env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: safestep
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="pg_isready -U postgres -d safestep"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
+          GH_TOKEN: ${{ github.token }}
+          PULL: ${{ github.event.pull_request.number }}
+        run: |
+          backend=true frontend=true stack=true
+          if [ -n "$PULL" ]; then
+            files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PULL/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)')
+            echo "$files"
+            touches() { grep -qE "$1" <<< "$files" && echo true || echo false; }
+            # GitHub lists at most 3000 files, so a list that long may not be complete.
+            if [ "$(wc -l <<< "$files")" -lt 3000 ]; then
+              backend=$(touches '^(backend/|\.github/|Makefile$)')
+              frontend=$(touches '^(frontend/|\.github/)')
+              stack=$(touches '^(backend/|frontend/|tests/|\.github/|Makefile$|\.env\.example$)')
+            fi
+          fi
+          printf '%s\n' "backend=$backend" "frontend=$frontend" "stack=$stack" | tee -a "$GITHUB_OUTPUT"
 
+  backend:
+    name: Backend
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Hashing a password takes 12 times longer with the race detector, so that one library runs without it.
+      RACE: -race -gcflags=golang.org/x/crypto/blowfish=-race=false
+      TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/safestep_test?sslmode=disable
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/safestep?sslmode=disable
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      # The database lives in memory and is thrown away, so it does not have to be safe on disk.
+      # It starts in the background while the code compiles.
+      - name: Start PostgreSQL
+        run: |
+          docker run -d --name db -p 5432:5432 --tmpfs /var/lib/postgresql/data \
+            -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=safestep \
+            -v "$PWD/backend/sql/create_test_db.sql:/docker-entrypoint-initdb.d/01-create-test-db.sql:ro" \
+            "$POSTGRES_IMAGE" -c fsync=off -c synchronous_commit=off -c full_page_writes=off > db.log 2>&1 &
 
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
+          cache: false
 
-      - name: Ensure test database exists
-        env:
-          PGPASSWORD: postgres
+      - name: Restore compiled code
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('backend/go.sum') }}-${{ hashFiles('backend/**/*.go') }}
+          restore-keys: go-${{ runner.os }}-${{ hashFiles('backend/go.sum') }}-
+
+      - name: Check formatting and rules
+        run: make lint
+
+      - name: Compile the tests
+        working-directory: backend
+        run: go test $RACE -coverpkg=./... -run '^$' ./... > /dev/null
+
+      - name: Wait for PostgreSQL
         run: |
-          psql -h 127.0.0.1 -U postgres -c "SELECT 1 FROM pg_database WHERE datname='safestep_test'" | grep -q 1 || psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE safestep_test"
-          psql -h 127.0.0.1 -U postgres -d safestep_test -c "SELECT 1" > /dev/null
-        shell: bash
+          for _ in $(seq 120); do
+            docker exec db pg_isready -q -h 127.0.0.1 -U postgres -d safestep_test 2> /dev/null && exit 0
+            sleep 0.5
+          done
+          cat db.log; docker logs db; exit 1
 
-      - name: Run checks and tests
-        env:
-          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/safestep_test?sslmode=disable
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/safestep?sslmode=disable
-        run: make check
+      - name: Unit and integration tests
+        run: make test TEST_FLAGS="$RACE -count=1 -coverpkg=./... -coverprofile=coverage.out"
+
+      - name: Show the coverage
+        working-directory: backend
+        run: |
+          {
+            echo "### Backend coverage"
+            echo '```'
+            go tool cover -func=coverage.out | tail -1
+            echo "Functions with less than 60% covered:"
+            go tool cover -func=coverage.out | awk '$1 != "total:" && $NF + 0 < 60'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   frontend:
     name: Front End
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -78,7 +140,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
       - name: Lint
         run: npm run lint
@@ -86,23 +148,18 @@ jobs:
       - name: Check types
         run: npm run typecheck
 
-      - name: Unit tests
-        run: npm test
-
       - name: Build
         run: npm run build
 
-  end-to-end:
-    name: End to End (${{ matrix.device }})
+  frontend-tests:
+    name: Front End Unit Tests
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        device: [desktop, phone]
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -115,18 +172,141 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
-      - name: Install the browser
-        run: npx playwright install --with-deps --only-shell chromium
+      - name: Unit tests
+        run: npm test
 
-      - name: Build and test in a real browser
-        run: npm run e2e -- --project=${{ matrix.device }}
+  end-to-end:
+    name: End to End (${{ matrix.device }}, ${{ matrix.part.name }})
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [desktop, phone]
+        # The two longest files have their own parts. "Other files" is everything else, so a new file always runs.
+        part:
+          - { name: every control 1, slug: controls-1, files: '/press\.spec', shard: 1/2 }
+          - { name: every control 2, slug: controls-2, files: '/press\.spec', shard: 2/2 }
+          - { name: every page 1, slug: pages-1, files: '/pages\.spec', shard: 1/2 }
+          - { name: every page 2, slug: pages-2, files: '/pages\.spec', shard: 2/2 }
+          - { name: other files 1, slug: others-1, files: '^(?!.*/(press|pages)\.spec)', shard: 1/2 }
+          - { name: other files 2, slug: others-2, files: '^(?!.*/(press|pages)\.spec)', shard: 2/2 }
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Install the browser and build the site
+        run: |
+          npm run e2e:build > build.log 2>&1 & build=$!
+          npx playwright install --with-deps --only-shell chromium
+          wait $build || { cat build.log; exit 1; }
+
+      - name: Test in a real browser
+        env:
+          FILES: ${{ matrix.part.files }}
+        run: npm run e2e:test -- "$FILES" --project=${{ matrix.device }} --shard=${{ matrix.part.shard }}
 
       - name: Keep the report of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-${{ matrix.device }}
+          name: playwright-report-${{ matrix.device }}-${{ matrix.part.slug }}
           path: frontend/playwright-report
           retention-days: 7
+
+  full-stack:
+    name: Full Stack
+    needs: changes
+    if: needs.changes.outputs.stack == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OWNER_EMAIL: owner@example.test
+      OWNER_PASSWORD: ci-only-owner-password
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Start PostgreSQL
+        run: |
+          docker run -d --name db -p 5432:5432 --tmpfs /var/lib/postgresql/data \
+            -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=safestep \
+            "$POSTGRES_IMAGE" -c fsync=off -c synchronous_commit=off -c full_page_writes=off > db.log 2>&1 &
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # Uses the example settings, so a setting that make does not pass on is found here.
+      - name: Write the settings
+        run: |
+          sed -e 's|^DATABASE_URL=.*|DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/safestep?sslmode=disable|' \
+              -e "s|^ADMIN_EMAIL=.*|ADMIN_EMAIL=$OWNER_EMAIL|" \
+              -e "s|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=$OWNER_PASSWORD|" .env.example > .env
+
+      - name: Build the site
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund && npm run build
+
+      - name: Wait for PostgreSQL
+        run: |
+          for _ in $(seq 120); do
+            docker exec db pg_isready -q -h 127.0.0.1 -U postgres -d safestep 2> /dev/null && exit 0
+            sleep 0.5
+          done
+          cat db.log; docker logs db; exit 1
+
+      # Both commands must be safe to run again.
+      - name: Migrate and seed twice
+        run: make migrate seed && make migrate seed
+
+      - name: Test the site with the real API
+        run: |
+          make api > api.log 2>&1 &
+          (cd frontend && npm start > ../site.log 2>&1) &
+          node --test 'tests/full-stack/*.test.mjs'
+
+      - name: Show the logs of a failed run
+        if: failure()
+        run: tail -n 100 api.log site.log
+
+  # Pull requests need this check. It passes only when every part that had to run has passed.
+  build-and-test:
+    name: Build and Test
+    if: always()
+    needs: [changes, backend, frontend, frontend-tests, end-to-end, full-stack]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check every part
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e '.changes.result == "success" and all(.[]; .result == "success" or .result == "skipped")' <<< "$RESULTS" > /dev/null
