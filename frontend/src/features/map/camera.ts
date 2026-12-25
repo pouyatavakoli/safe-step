@@ -3,8 +3,8 @@ import type { bounds, Point } from "./geometry";
 export type Camera = { zoom: number; x: number; y: number };
 export type Size = { width: number; height: number };
 
-const minZoom = 0.45;
-const maxZoom = 7;
+export const minZoom = 0.45;
+export const maxZoom = 7;
 
 /** Shows a whole area in the middle of the view. */
 export function fit(box: ReturnType<typeof bounds>, { width, height }: Size, margin: Size): Camera {
@@ -15,8 +15,8 @@ export function fit(box: ReturnType<typeof bounds>, { width, height }: Size, mar
 export const centreOn = ([x, y]: Point, zoom: number, { width, height }: Size): Camera => ({ zoom, x: width / 2 - zoom * x, y: height / 2 - zoom * y });
 
 /** Zooms while the point under the pointer stays where it is. */
-export function zoomAt(camera: Camera, factor: number, [x, y]: Point): Camera {
-  const zoom = Math.max(minZoom, Math.min(maxZoom, camera.zoom * factor));
+export function zoomAt(camera: Camera, factor: number, [x, y]: Point, least = minZoom): Camera {
+  const zoom = Math.max(least, Math.min(maxZoom, camera.zoom * factor));
   const ratio = zoom / camera.zoom;
   return { zoom, x: x - (x - camera.x) * ratio, y: y - (y - camera.y) * ratio };
 }

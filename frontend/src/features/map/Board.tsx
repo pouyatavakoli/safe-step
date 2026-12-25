@@ -13,6 +13,7 @@ import { mapMessages, type Time } from "./messages";
 import { carving, catSpots, confidenceDots, mountains, parkTaxi, scatter, standClear, streets } from "./scenery";
 import { layoutTokens } from "./tokens";
 import { useCamera } from "./useCamera";
+import type { CameraButtons } from "./ZoomButtons";
 
 const tokenPoint = (place: Place) => project(place.centre, liftAt(place.centre, true));
 const cornersOf = (list: readonly Place[], open: boolean) =>
@@ -140,7 +141,7 @@ type Props = {
   /** The part of the board, from the bottom, that something else covers. From 0 to 1. */
   covered?: number;
   /** Buttons that sit on the board and move its camera. */
-  controls?: (camera: { zoomIn: () => void; zoomOut: () => void; home: () => void }) => ReactNode;
+  controls?: (camera: CameraButtons) => ReactNode;
 };
 
 const noCats: readonly MapCat[] = [];
@@ -159,7 +160,7 @@ export function Board({ city, areas, cats = noCats, onCat, label, time = "day", 
   const homeBox = useMemo(() => (managing || !openPlaces.length ? layout.closed : cornersOf(openPlaces, true)), [managing, openPlaces, layout]);
 
   const chosen = selected && !managing ? city.find(selected) : undefined;
-  const { attach, drawn, size, pad, handlers, wasDragged, zoomBy, goHome, reveal: bringIntoView } = useCamera({
+  const { attach, drawn, size, pad, handlers, wasDragged, zoomBy, goHome, closest, furthest, reveal: bringIntoView } = useCamera({
     interactive,
     home: homeBox,
     limits: layout.all,
@@ -328,7 +329,7 @@ export function Board({ city, areas, cats = noCats, onCat, label, time = "day", 
             <LivingCat key={one.id} cat={one} x={drawn.x + pad * size.width + x * drawn.zoom} y={drawn.y + pad * size.height + y * drawn.zoom} scale={scale * drawn.zoom} awake={drawn.zoom >= catZoom} onChoose={onCat} />
           ))}
       </div>
-      {controls?.({ zoomIn: () => zoomBy(1.5), zoomOut: () => zoomBy(1 / 1.5), home: goHome })}
+      {controls?.({ zoomIn: () => zoomBy(1.5), zoomOut: () => zoomBy(1 / 1.5), home: goHome, closest, furthest })}
       {interactive ? (
         <a href="https://www.openstreetmap.org/copyright" className="credit">
           © OpenStreetMap contributors
