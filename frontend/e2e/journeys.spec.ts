@@ -169,7 +169,7 @@ test("every link in the footer and the menu leads to a finished page", async ({ 
   await page.goto("/about");
   await page.getByRole("banner").getByRole("button", { name: "Menu" }).click();
   const links = page.locator("header a, footer a");
-  const paths = new Set(await links.evaluateAll((all) => all.map((link) => new URL((link as HTMLAnchorElement).href).pathname)));
+  const paths = new Set(await links.evaluateAll((all) => all.map((link) => new URL((link as HTMLAnchorElement).href)).filter((url) => url.origin === location.origin).map((url) => url.pathname)));
   expect(paths.size).toBeGreaterThan(7);
   for (const path of paths) expect((await page.request.get(path)).status(), path).toBe(200);
 });
