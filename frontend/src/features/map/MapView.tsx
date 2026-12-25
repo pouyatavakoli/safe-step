@@ -1,6 +1,7 @@
 "use client";
 
-import { MoonIcon, SunIcon } from "@heroicons/react/24/outline";
+import { LockOpenIcon, MoonIcon, SunIcon } from "@heroicons/react/24/outline";
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { Loading, LoadError } from "@/components/Status";
@@ -19,12 +20,18 @@ import { PlacePanel } from "@/features/neighborhoods/PlacePanel";
 import { usePhone } from "@/lib/useMediaQuery";
 import { useLocale, useFormat, useMessages } from "@/lib/i18n/client";
 import type { Cat, MapArea } from "@/lib/types";
+import { can } from "@/lib/access";
+import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { Board } from "./Board";
 import { mapMessages, type Time } from "./messages";
 import { usePlaceName } from "./usePlaceName";
 import { showPlace, useSelectedPlace } from "./useSelectedPlace";
 import { mapButton, ZoomButtons } from "./ZoomButtons";
+
+// Visitors never load what only admins need.
+const EditCard = dynamic(() => import("@/features/admin/MapAdmin").then((module) => module.EditCard));
+const PanelStatus = dynamic(() => import("@/features/admin/MapAdmin").then((module) => module.PanelStatus));
 
 const noCats: Cat[] = [];
 const box = "rounded-xl border border-line bg-paper";
@@ -47,13 +54,25 @@ export function MapView({ city: slug }: { city: string }) {
   const { data: cats = noCats } = useApi<Cat[]>(`/cities/${slug}/cats`);
   const here = useSyncExternalStore(hereStore.subscribe, hereStore.get, () => null);
   const [met, setMet] = useState<Cat | null>(null);
+  const manager = can(useSession(), "neighborhoods.manage", slug);
+  const [wantsEdit, setEdit] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  const editing = manager && wantsEdit;
+
+  function toggleEditing() {
+    setEdit(!editing);
+    setPicked(null);
+    // The panel would cover the tiles and the card.
+    if (!editing && place) showPlace(slug, null);
+  }
 
   useEffect(() => {
     rememberCity(slug);
   }, [slug]);
 
   function choose(place: string, open: boolean) {
-    if (open) showPlace(slug, place);
+    if (editing) setPicked(place);
+    else if (open) showPlace(slug, place);
     else toast(t.locked(nameOf({ city_slug: slug, neighborhood_slug: place })));
   }
 
@@ -83,29 +102,30 @@ export function MapView({ city: slug }: { city: string }) {
 
   // Beside an open sheet there is little map left, so the buttons shrink to their icons.
   const small = place ? "max-md:sr-only" : "";
-  const status = areas.find((area) => area.slug === place?.slug)?.status;
+  const area = areas.find((one) => one.slug === place?.slug);
   return (
     <div className="relative flex h-full">
-      {place && <PlacePanel city={city} place={place} locked={status !== "open"} onClose={() => showPlace(slug, null)} onChanged={reload} cats={cats} onCat={setMet} steps={steps} />}
+      {place && !editing && <PlacePanel city={city} place={place} locked={area?.status !== "open"} admin={manager && area && <PanelStatus key={area.id} city={slug} area={area} onChanged={reload} />} onClose={() => showPlace(slug, null)} onChanged={reload} cats={cats} onCat={setMet} steps={steps} />}
       {met && <CatDialog cat={met} among={cats} onCat={setMet} onClose={() => setMet(null)} />}
       <div className="relative min-w-0 flex-1">
         <Board
           city={city}
           areas={areas}
           cats={cats}
-          onCat={setMet}
+          onCat={editing ? undefined : setMet}
+          editing={editing}
           here={here?.city === slug ? here.at : null}
           label={t.board(cityName)}
           time={time}
-          selected={place?.slug ?? null}
+          selected={editing ? picked : (place?.slug ?? null)}
           onChoose={choose}
-          covered={place && phone ? halfSheet : 0}
+          covered={place && !editing && phone ? halfSheet : 0}
           controls={(camera) => (
             <>
               <div className="absolute start-3 top-3 z-10 md:start-5 md:top-5">
                 <CityMenu city={slug} />
               </div>
-              <Legend time={time} hidden={place !== null} />
+              {editing ? <EditCard city={slug} area={areas.find((one) => one.slug === picked)} onChanged={reload} onDone={toggleEditing} /> : <Legend time={time} hidden={place !== null} />}
               <div className="absolute bottom-[calc(var(--covered)+28px)] end-3 flex flex-wrap items-end justify-end gap-2 md:end-5">
                 <div role="group" aria-label={t.time} className={`flex p-1 ${box}`}>
                   <button type="button" aria-pressed={time === "day"} onClick={() => setTime("day")} className={control}>
@@ -118,6 +138,11 @@ export function MapView({ city: slug }: { city: string }) {
                   </button>
                 </div>
                 <ZoomButtons camera={camera}>
+                  {manager && (
+                    <button type="button" aria-label={t.edit} title={t.edit} aria-pressed={editing} onClick={toggleEditing} className={`${mapButton} aria-pressed:bg-ink aria-pressed:text-white`}>
+                      <LockOpenIcon className="size-5" />
+                    </button>
+                  )}
                   <LocateButton city={slug} className={mapButton} />
                 </ZoomButtons>
               </div>

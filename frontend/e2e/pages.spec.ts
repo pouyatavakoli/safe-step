@@ -19,6 +19,7 @@ const pages: { path: string; as?: string; open?: (page: Page) => Promise<void> }
     },
   },
   { path: "/tehran?place=tajrish", as: "neda", open: (page) => page.getByRole("tabpanel").getByRole("button").first().click() },
+  { path: "/tehran", as: "admin", open: (page) => page.getByRole("button", { pressed: false }).nth(1).click() },
   { path: "/hamedan" },
   { path: "/hamedan?place=hegmataneh", as: "neda" },
   { path: "/shiraz" },
