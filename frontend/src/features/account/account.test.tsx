@@ -7,7 +7,7 @@ import { Profile } from "./Profile";
 import { SettingsForm } from "./SettingsForm";
 
 const refresh = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ usePathname: () => "/account", useRouter: () => ({ push: vi.fn(), refresh }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/account", useRouter: () => ({ push: vi.fn(), refresh }), useSearchParams: () => new URLSearchParams() }));
 beforeEach(() => refresh.mockReset());
 afterEach(() => vi.unstubAllGlobals());
 

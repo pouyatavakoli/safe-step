@@ -1,5 +1,6 @@
 import { searchIn, type CityMap } from "@/features/map/city";
 import type { Locale } from "@/lib/i18n";
+import { matches, searchable } from "@/lib/text";
 import type { PlaceRef } from "@/lib/types";
 import names from "./maps/names.json";
 
@@ -40,6 +41,21 @@ export const cityName = (slug: string, locale: Locale, name = capital(slug)) => 
 type Names = Record<string, Record<string, [en: string, fa: string, district?: number]>>;
 const namesOf = (city: string) => (names as unknown as Names)[city] ?? {};
 const searches = new Map<string, ReturnType<typeof searchIn<{ slug: string; en: string; fa: string; district?: number }>>>();
+/** Every city with a map. */
+export const mappedCities = Object.keys(maps);
+/** Finds neighbourhoods by name in every city. The name of a city may be part of the search. */
+export function searchPlaces(query: string): { city: string; slug: string }[] {
+  const text = searchable(query);
+  return mappedCities.flatMap((city) => {
+    const words = [cityName(city, "en"), cityName(city, "fa")].map(searchable);
+    const rest = words.reduce((left, word) => ` ${left} `.replace(` ${word} `, " ").trim(), text);
+    // Only the name of a city is a search for the city, not for everything in it.
+    const found = searchCity(city, text);
+    return (found.length || !rest || rest === text ? found : searchCity(city, rest)).map(({ slug }) => ({ city, slug }));
+  });
+}
+/** Finds cities by name in every language, also those without a map. */
+export const citiesByName = (query: string) => Object.keys(translated.fa!).filter((slug) => matches(query, cityName(slug, "en"), cityName(slug, "fa")));
 /** Finds neighbourhoods by name without loading the shapes of the city. */
 export function searchCity(city: string, query: string) {
   if (!searches.has(city)) searches.set(city, searchIn(Object.entries(namesOf(city)).map(([slug, [en, fa, district]]) => ({ slug, en, fa, district }))));

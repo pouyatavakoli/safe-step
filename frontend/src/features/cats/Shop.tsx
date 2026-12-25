@@ -2,12 +2,13 @@
 
 import { SparklesIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/Button";
 import { Choice } from "@/components/Choice";
 import { SelectField, TextField } from "@/components/Field";
 import { FormError } from "@/components/FormError";
+import { SearchField } from "@/components/SearchField";
 import { Loading, LoadError } from "@/components/Status";
 import { Switch } from "@/components/Switch";
 import { useErrorText } from "@/components/useErrorText";
@@ -35,6 +36,7 @@ export function Shop() {
   return (
     <main id="main" className="page">
       <Hero />
+      <FindCat />
       {error ? <LoadError error={error} retry={reload} /> : !shop ? <Loading /> : shop.homes.length ? <Maker shop={shop} reload={reload} /> : null}
       <section className="mt-12 grid items-start gap-5 md:grid-cols-2">
         <div>
@@ -56,6 +58,31 @@ export function Shop() {
         </div>
       </section>
     </main>
+  );
+}
+
+/** Finds the cat of a friend, or somebody who gave. The results have their own page. */
+function FindCat() {
+  const t = useMessages(careMessages);
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  return (
+    <form
+      role="search"
+      className="mt-6"
+      onSubmit={(event) => {
+        event.preventDefault();
+        router.push(`/cats/friends${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ""}`);
+      }}
+    >
+      <h2 className="text-lg">{t.findOne}</h2>
+      <div className="mt-2 flex max-w-xl gap-2">
+        <SearchField label={t.search} value={query} onChange={setQuery} className="flex-1" />
+        <Button type="submit" variant="plain">
+          {t.find}
+        </Button>
+      </div>
+    </form>
   );
 }
 

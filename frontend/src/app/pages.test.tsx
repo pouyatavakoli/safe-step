@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({
   },
   usePathname: () => "/admin",
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("@/lib/auth", async () => {
   const { redirect } = await import("next/navigation");

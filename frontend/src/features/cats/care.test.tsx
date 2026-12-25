@@ -220,3 +220,41 @@ describe("cats for admins", () => {
     expect(screen.queryByText("Toman in total")).not.toBeInTheDocument();
   });
 });
+
+describe("finding a cat", () => {
+  it("searches by cat, person, place and city, and filters by kind", async () => {
+    const api = connectSampleApi();
+    const all = (api.call("GET", "/api/cats/friends").body as CatFriends).cats;
+    const { user } = show(<Friends />);
+    expect(await screen.findByText(`${all.length} cats`)).toBeInTheDocument();
+    const field = screen.getByRole("searchbox");
+    for (const text of ["anar", "neda bazaar", "anar بازار", "anar tehran"]) {
+      await user.clear(field);
+      await user.type(field, text);
+      expect(screen.getAllByText((_, el) => el?.tagName === "STRONG" && el.textContent === "Anar")).toHaveLength(1);
+    }
+    await user.clear(field);
+    await user.type(field, "zzz");
+    expect(screen.getByText(/No cat matches/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show all cats" }));
+    expect(screen.getByText(`${all.length} cats`)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Kind of cat"), all[0]!.breed);
+    const kind = all.filter((cat) => cat.breed === all[0]!.breed).length;
+    expect(screen.getByText(kind === 1 ? "1 cat" : `${kind} cats`)).toBeInTheDocument();
+  });
+
+  it("starts with the filters in the address", async () => {
+    connectSampleApi();
+    address.query = "q=anar&city=tehran";
+    show(<Friends />);
+    expect(await screen.findByText("1 cat")).toBeInTheDocument();
+  });
+
+  it("searches for admins too", () => {
+    const api = signIn("owner");
+    const found = (query: string) => (api.call("GET", `/api/admin/cats?query=${encodeURIComponent(query)}`).body as Page<MyCat>).items.map((cat) => cat.name);
+    expect(found("anar")).toEqual(["Anar"]);
+    expect(found("بازار")).toContain("Anar");
+    expect(found("zzz")).toEqual([]);
+  });
+});

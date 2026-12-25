@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { SelectField } from "@/components/Field";
+import { SearchField } from "@/components/SearchField";
 import { shared } from "@/components/messages";
 import { Loading, LoadError } from "@/components/Status";
 import { useToast } from "@/components/Toast";
@@ -13,6 +14,8 @@ import { useGate } from "@/components/useGate";
 import { useMessages } from "@/lib/i18n/client";
 import { placeApi } from "@/features/cities/cities";
 import type { Content, PlaceRef, PostKind, SortKey } from "@/lib/types";
+import { useDelayed } from "@/lib/useDelayed";
+import { useFilter } from "@/lib/useFilter";
 import { usePages } from "@/lib/usePages";
 import { contentMessages } from "./messages";
 import { PostCard } from "./PostCard";
@@ -22,14 +25,17 @@ import { WriteDialog } from "./WriteDialog";
 export function PostList({ place, onNote }: { place: PlaceRef; /** Called when a new safety note may change the summary. */ onNote: () => void }) {
   const t = useMessages(contentMessages);
   const gate = useGate();
-  const [kind, setKind] = useState<PostKind | "">("");
-  const [sort, setSort] = useState<SortKey>("hot");
+  const [kind, setKind] = useFilter<PostKind | "">("kind", "");
+  const [sort, setSort] = useFilter<SortKey>("sort", "hot");
+  const [query, setQuery] = useFilter("q", "");
+  const search = useDelayed(query.trim());
   const [writing, setWriting] = useState(false);
-  const pages = usePages<Content>(`${placeApi(place)}/contents?kind=${kind}&sort=${sort}`);
+  const pages = usePages<Content>(`${placeApi(place)}/contents?kind=${kind}&sort=${sort}&query=${encodeURIComponent(search)}`);
 
   return (
     <>
       <div className="grid grid-cols-2 items-end gap-3">
+        <SearchField label={t.search} value={query} onChange={setQuery} className="col-span-2" />
         <SelectField label={t.filter} value={kind} onChange={(e) => setKind(e.target.value as PostKind | "")}>
           <option value="">{t.all}</option>
           {Object.entries(t.kinds).map(([key, label]) => (
@@ -50,13 +56,14 @@ export function PostList({ place, onNote }: { place: PlaceRef; /** Called when a
           {t.write}
         </Button>
       </div>
-      <Posts pages={pages} empty={kind ? t.emptyFilter : t.empty} />
+      <Posts pages={pages} empty={search ? t.noMatch : kind ? t.emptyFilter : t.empty} />
       {writing && (
         <WriteDialog
           place={place}
           onClose={() => setWriting(false)}
           onCreated={(content) => {
             if (content.kind === "note") onNote();
+            setQuery("");
             if (kind && kind !== content.kind) setKind("");
             else pages.update((items) => [content, ...items]);
           }}

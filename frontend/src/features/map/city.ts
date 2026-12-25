@@ -1,4 +1,5 @@
 import type { LandmarkName } from "./drawings";
+import { searchable } from "@/lib/text";
 import { contains, type Point, type Ring } from "./geometry";
 
 export type Land = "forest" | "meadow" | "wheat" | "brick" | "stone" | "sand";
@@ -30,17 +31,6 @@ export type Landmark = {
   /** For places that are older than the common era: what happened there. */
   ancient?: { en: string; fa: string };
 };
-
-/** Makes names easy to search: no case, no marks, and one form of the letters that Arabic and Persian keyboards type differently. */
-export const searchable = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/[يى]/g, "ی")
-    .replace(/ك/g, "ک")
-    .replace(/[أإآ]/g, "ا")
-    .replace(/[\u064b-\u065f\u0640]/g, "")
-    .replace(/[\s\u200c-]+/g, " ")
-    .trim();
 
 /** Prepares a search by name in every language. Names that start with the text come first. */
 export function searchIn<T extends { en: string; fa: string }>(places: readonly T[]) {

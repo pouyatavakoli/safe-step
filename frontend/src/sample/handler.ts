@@ -1,5 +1,6 @@
-import { samePlace } from "@/features/cities/cities";
+import { cityName, placeName, samePlace } from "@/features/cities/cities";
 import type { Activity, CatActivity, City, PlaceRef, CatBreed, CatShop, PermissionKey, PlaceStatus, Rating, Relationship } from "@/lib/types";
+import { matches } from "@/lib/text";
 import { settingAllows, settingRules } from "@/lib/settings";
 import { catNamePattern, maxCatName } from "@/features/cats/rules";
 import { catStays, sampleToken } from "./data";
@@ -72,6 +73,13 @@ const endOthers = (c: Context, user: StoredUser) => {
   for (const [id, session] of c.store.sessions) if (session.userId === user.id && id !== c.session) c.store.sessions.delete(id);
 };
 const openArea = (c: Context, place: PlaceRef) => found(c.store.areas.find((a) => samePlace(view.refOf(a), place) && view.isOpen(c.store, a)));
+const person = (store: Store, id: number) => {
+  const user = store.users.find((x) => x.id === id);
+  return user && { id: user.id, display_name: user.display_name };
+};
+/** The names of a neighbourhood and its city in every language, for searches. */
+const placeNames = (place: PlaceRef) => (["en", "fa"] as const).flatMap((locale) => [placeName(place, locale), cityName(place.city_slug, locale)]);
+const wanted = (c: Context) => c.query.get("query") ?? "";
 /** The neighbourhood in an address such as /cities/tehran/neighborhoods/bazaar. */
 const areaInPath = (c: Context) => openArea(c, { city_slug: c.params[0]!, neighborhood_slug: c.params[1]! });
 const placeInBody = (c: Context): PlaceRef => ({ city_slug: text(c.body.city_slug, 100), neighborhood_slug: text(c.body.neighborhood_slug, 100) });
@@ -302,7 +310,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     const { limit, offset } = page(c.query);
     const hasReplies = (id: number) => c.store.contents.some((r) => r.root_id === id && r.status === "visible");
     const rows = c.store.contents
-      .filter((x) => samePlace(x, view.refOf(area)) && x.kind !== "comment" && (!kind || x.kind === kind) && (x.status === "visible" || hasReplies(x.id)))
+      .filter((x) => samePlace(x, view.refOf(area)) && x.kind !== "comment" && (!kind || x.kind === kind) && (x.status === "visible" ? matches(wanted(c), x.title, x.body, person(c.store, x.author_id)?.display_name) : !wanted(c)) && (x.status === "visible" || hasReplies(x.id)))
       .sort((a, b) => (sort === "new" ? b.created_at.localeCompare(a.created_at) : sort === "top" ? view.scoreOf(b) - view.scoreOf(a) : hot(b) - hot(a)) || b.id - a.id);
     return ok({ items: rows.slice(offset, offset + limit).map((x) => view.content(c.store, x, c.user)), total: rows.length });
   }],
@@ -495,13 +503,9 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   }],
   ["GET", "/admin/reports", (c) => {
     const cities = view.citiesFor(c.store, admin(c, "reports.review"), "reports.review");
-    const person = (id: number) => {
-      const u = c.store.users.find((x) => x.id === id);
-      return u && { id: u.id, display_name: u.display_name };
-    };
     return ok(
       openReports(c.store, cities).map((r) => ({
-        id: r.id, reason: r.reason, details: r.details, created_at: r.created_at, reporter: person(r.reporter_id) ?? null,
+        id: r.id, reason: r.reason, details: r.details, created_at: r.created_at, reporter: person(c.store, r.reporter_id) ?? null,
         content: view.content(c.store, c.store.contents.find((x) => x.id === r.content_id)!),
       })),
     );
@@ -534,9 +538,8 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   }],
   ["GET", "/admin/users", (c) => {
     admin(c, "users.view");
-    const q = (c.query.get("query") ?? "").trim().toLowerCase();
     const { limit, offset } = page(c.query);
-    const rows = c.store.users.filter((u) => u.display_name.toLowerCase().includes(q));
+    const rows = c.store.users.filter((u) => matches(wanted(c), u.display_name));
     return ok({ items: rows.slice(offset, offset + limit).map((u) => view.adminUser(c.store, u)), total: rows.length });
   }],
   ["POST", "/admin/users/:id/ban", (c) => {
@@ -567,7 +570,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   ["GET", "/admin/cats", (c) => {
     admin(c, "donations.manage");
     const { limit, offset } = page(c.query);
-    const rows = c.store.cats.filter((x) => x.ends_at !== null).sort((a, b) => b.ends_at!.localeCompare(a.ends_at!) || b.id - a.id);
+    const rows = c.store.cats.filter((x) => x.ends_at !== null && matches(wanted(c), x.name, person(c.store, x.owner_id)?.display_name, ...placeNames(x))).sort((a, b) => b.ends_at!.localeCompare(a.ends_at!) || b.id - a.id);
     return ok({ items: rows.slice(offset, offset + limit).map((x) => view.adminCat(c.store, x)), total: rows.length });
   }],
   ["GET", "/admin/income", (c) => {

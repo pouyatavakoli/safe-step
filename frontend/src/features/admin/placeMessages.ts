@@ -3,7 +3,7 @@ import type { PlaceStatus } from "@/lib/types";
 
 type PlaceAdminMessages = {
   neighborhoods: string; cities: string; status: Record<PlaceStatus, string>; anyStatus: string; anyDistrict: string;
-  search: string; statusLabel: string; district: string; name: string; ratings: string; actions: string;
+  noCity: string; search: string; statusLabel: string; district: string; name: string; ratings: string; actions: string;
   view: string; table: string; map: string; mapHint: string; mapLabel: string;
   open: string; lock: string; openPlace: (name: string) => string; lockPlace: (name: string) => string;
   selectPage: string; selected: (n: string) => string; openSelected: string; lockSelected: string; clear: string;
@@ -20,6 +20,7 @@ export const placeAdminMessages = defineMessages<PlaceAdminMessages>(
     status: { open: "Open", locked: "Locked" },
     anyStatus: "Any status",
     anyDistrict: "All districts",
+    noCity: "No city has this name.",
     search: "Search by name",
     statusLabel: "Status",
     district: "District",
@@ -67,6 +68,7 @@ export const placeAdminMessages = defineMessages<PlaceAdminMessages>(
       status: { open: "باز", locked: "قفل" },
       anyStatus: "هر وضعیت",
       anyDistrict: "همهٔ مناطق",
+      noCity: "شهری با این نام پیدا نشد.",
       search: "جست‌وجو با نام",
       statusLabel: "وضعیت",
       district: "منطقه",

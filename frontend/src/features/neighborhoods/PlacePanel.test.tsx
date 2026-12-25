@@ -6,7 +6,7 @@ import { person, show } from "@/test/render";
 import { PlacePanel } from "./PlacePanel";
 
 const push = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push, refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push, refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 
 beforeEach(() => push.mockReset());
 afterEach(() => {
