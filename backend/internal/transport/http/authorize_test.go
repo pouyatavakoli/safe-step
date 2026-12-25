@@ -166,3 +166,87 @@ func TestAdminMe_BannedOrRemovedAdmin(t *testing.T) {
 	assertError(t, send(handler, http.MethodGet, "/api/admin/me", "", &http.Cookie{Name: sessionCookieName, Value: removedToken}),
 		http.StatusForbidden, "not_allowed")
 }
+
+func TestRequirePermission_CityGrantIsNotEnough(t *testing.T) {
+	svc := service.New(testutil.NewDB(t))
+	svc.Now = func() time.Time { return testNow }
+	a := &api{logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	auth := &authAPI{api: a, service: svc, cookieSecure: true}
+
+	owner := testutil.Owner(t, svc.DB)
+	city := testutil.City(t, svc.DB, "open")
+	admin := testutil.Admin(t, svc.DB, testutil.AdminGrantSpec{
+		PermissionKey: service.PermStatsView,
+		GrantedByID:   owner.ID,
+		CityID:        &city.ID,
+	})
+
+	mux := http.NewServeMux()
+	mux.Handle("GET /protected", auth.RequirePermission(service.PermStatsView, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a.writeJSON(w, http.StatusOK, map[string]string{"ok": "yes"})
+	})))
+	protected := a.middleware(auth.loadUser(a.routes(mux)))
+
+	token, _, err := svc.CreateSession(admin.ID, false)
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	// A city-scoped grant must fail a platform-wide check.
+	assertError(t, send(protected, http.MethodGet, "/protected", "",
+		&http.Cookie{Name: sessionCookieName, Value: token}),
+		http.StatusForbidden, "not_allowed")
+}
+
+func TestAdminMe_RevocationAppliesImmediately(t *testing.T) {
+	handler, svc := authTest(t)
+	owner := testutil.Owner(t, svc.DB)
+	grant := testutil.Admin(t, svc.DB, testutil.AdminGrantSpec{
+		PermissionKey: service.PermStatsView,
+		GrantedByID:   owner.ID,
+	})
+	token, _, err := svc.CreateSession(grant.ID, false)
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	cookie := &http.Cookie{Name: sessionCookieName, Value: token}
+
+	rec := send(handler, http.MethodGet, "/api/admin/me", "", cookie)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status before revocation = %d body=%q", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Permissions []service.PermissionGrant `json:"permissions"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(body.Permissions) != 1 {
+		t.Fatalf("permissions before revocation = %v", body.Permissions)
+	}
+
+	// Revoking the grant must apply on the next request, with no stale context cache.
+	if err := svc.DB.Model(&models.AdminGrant{}).
+		Where("admin_id = ?", grant.ID).
+		Update("revoked_at", testNow).Error; err != nil {
+		t.Fatalf("revoke grant: %v", err)
+	}
+	rec = send(handler, http.MethodGet, "/api/admin/me", "", cookie)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status after revocation = %d body=%q", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(body.Permissions) != 0 {
+		t.Fatalf("permissions after revocation = %v; want empty", body.Permissions)
+	}
+
+	// Removing the admin must end admin access on the next request too.
+	if err := svc.DB.Model(&models.User{}).
+		Where("id = ?", grant.ID).
+		Update("removed_at", testNow).Error; err != nil {
+		t.Fatalf("remove admin: %v", err)
+	}
+	assertError(t, send(handler, http.MethodGet, "/api/admin/me", "", cookie),
+		http.StatusForbidden, "not_allowed")
+}
