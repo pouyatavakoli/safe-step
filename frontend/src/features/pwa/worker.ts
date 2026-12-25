@@ -1,16 +1,21 @@
 "use client";
 
 const hourly = 3_600_000;
-const canSave = () => process.env.NODE_ENV === "production" && "serviceWorker" in navigator;
+export const canSave = () => process.env.NODE_ENV === "production" && "serviceWorker" in navigator && "caches" in window;
 
-/** Sends something to the service worker once it runs. */
-export function tellWorker(type: "language" | "files", value: unknown) {
-  if (!canSave()) return;
-  void navigator.serviceWorker.ready.then(({ active }) => active?.postMessage({ type, value }));
+/** Sends something to the service worker once it runs. Resolves when it is done, with false when it could not. */
+export async function tellWorker(type: "language" | "city", value: unknown): Promise<boolean> {
+  if (!canSave()) return false;
+  const { active } = await navigator.serviceWorker.ready;
+  return new Promise((done) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = ({ data }) => done(data?.ok === true);
+    active?.postMessage({ type, value }, [port2]);
+  });
 }
 
 /** The files that this page has loaded, so that a saved page finds them too. */
-const loadedFiles = () => performance.getEntriesByType("resource").flatMap(({ name }) => (new URL(name).pathname.startsWith("/_next/static/") ? [new URL(name).pathname] : []));
+export const loadedFiles = () => performance.getEntriesByType("resource").flatMap(({ name }) => (new URL(name).pathname.startsWith("/_next/static/") ? [new URL(name).pathname] : []));
 
 /** Starts the service worker. `onUpdate` gets a function that switches to a new version, as soon as there is one. */
 export function startWorker(onUpdate: (use: () => void) => void): () => void {
@@ -46,7 +51,6 @@ export function startWorker(onUpdate: (use: () => void) => void): () => void {
         // The very first worker is not an update.
         next?.addEventListener("statechange", () => next.state === "installed" && serviceWorker.controller && offer(next));
       });
-      tellWorker("files", loadedFiles());
     })
     // Some browsers refuse in private windows. The site works without it.
     .catch(() => {});

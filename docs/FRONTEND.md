@@ -148,7 +148,10 @@ The backend needs one change before it can serve all of this: neighbourhoods hav
 ## Installing and offline
 
 - `features/pwa/sw.js` is the service worker, and `/sw.js` serves it with the time of the build on top. It runs only in production builds. A development server removes a worker that an earlier production run left at the same address.
-- It saves the files under `/_next/static`, and a copy of the offline page in each language. It asks for pages without cookies, so a copy never holds an account. It never saves answers of the API.
+- It saves the files under `/_next/static`, and a copy of the offline page in each language. It asks for pages without cookies, so a copy never holds an account.
+- The map of a city that somebody opened is saved too, with the neighbourhoods they opened. `features/pwa/cities.ts` saves a whole city, lists what is on the device and removes it.
+- Only the public addresses in `sw.js` are saved, and without the visitor's own votes and ratings. A new endpoint is never saved until you add it there. Think of accounts first.
+- A saved answer has the header `X-Saved-At`. `lib/saved.ts` remembers it, so a page can say how old its scores are. Fresh answers replace saved ones as soon as there is a connection, and `useApi` and `usePages` ask again by themselves.
 - A new version waits until the visitor presses the button in the notice.
 - Logging out also removes the recent searches from the device. Whatever you store on the device for a person belongs there too.
 - Browser tests block the service worker, except `e2e/pwa.spec.ts`.

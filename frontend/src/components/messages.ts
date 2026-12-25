@@ -5,7 +5,7 @@ type Shared = {
   skip: string; map: string; cities: string; neighborhoods: string; about: string; help: string; rules: string; privacy: string; terms: string; moreLinks: string; mainPages: string; me: string; areas: string; cats: string; showMore: string; showLess: string; login: string; register: string; logout: string; account: string;
   profile: string; settings: string; admin: string; menu: string; close: string; cancel: string; save: string; saved: string;
   loading: string; back: string; stepTo: (step: string, name: string) => string; retry: string; clearSearch: string; previous: string; next: string; more: string; pageOf: (page: string, pages: string) => string; description: string;
-  errors: Record<ApiErrorCode, string>;
+  needsConnection: string; errors: Record<ApiErrorCode, string>;
   waitMinutes: (minutes: string) => string;
   banned: string;
   bannedUntil: (date: string) => string;
@@ -51,6 +51,7 @@ export const shared = defineMessages<Shared>(
     more: "Show more",
     pageOf: (page, pages) => `${page} of ${pages}`,
     description: "A map of the neighbourhoods of Iran's cities, with safety scores and tips from people who know them.",
+    needsConnection: "You have no connection now. Try again when you are back online.",
     errors: {
       invalid: "Something in the form is not right. Check it and try again.",
       unauthenticated: "Log in to do this.",
@@ -106,6 +107,7 @@ export const shared = defineMessages<Shared>(
       more: "نمایش بیشتر",
       pageOf: (page, pages) => `${page} از ${pages}`,
       description: "نقشهٔ محله‌های شهرهای ایران، با امتیاز امنیت و نکته‌هایی از کسانی که آن‌ها را می‌شناسند.",
+      needsConnection: "اکنون اتصال ندارید. وقتی دوباره وصل شدید تلاش کنید.",
       errors: {
         invalid: "بخشی از فرم درست نیست. آن را بررسی و دوباره تلاش کنید.",
         unauthenticated: "برای این کار وارد شوید.",
