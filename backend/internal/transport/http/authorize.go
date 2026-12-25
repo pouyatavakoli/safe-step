@@ -1,6 +1,14 @@
 package httpapi
 
-import "net/http"
+import (
+	"context"
+	"net/http"
+
+	"github.com/pouyatavakoli/safe-step/backend/internal/service"
+)
+
+// accessKey is the context key for the access resolved by RequireAdmin.
+type accessKey struct{}
 
 // RequireLogin returns 401 for guests.
 func (a *authAPI) RequireLogin(next http.Handler) http.Handler {
@@ -26,7 +34,9 @@ func (a *authAPI) RequireAdmin(next http.Handler) http.Handler {
 			a.writeErrorStatus(w, http.StatusForbidden, "not_allowed", "admin access required")
 			return
 		}
-		next.ServeHTTP(w, r)
+		// Reuse the access loaded for this request in the handler.
+		ctx := context.WithValue(r.Context(), accessKey{}, access)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	}))
 }
 
@@ -49,10 +59,14 @@ func (a *authAPI) adminMe(w http.ResponseWriter, r *http.Request) {
 		a.writeErrorStatus(w, http.StatusUnauthorized, "unauthorized", "login required")
 		return
 	}
-	access, err := a.service.Access(user.ID)
-	if err != nil {
-		a.writeError(w, err)
-		return
+	access, ok := r.Context().Value(accessKey{}).(service.Access)
+	if !ok {
+		var err error
+		access, err = a.service.Access(user.ID)
+		if err != nil {
+			a.writeError(w, err)
+			return
+		}
 	}
 	a.writeJSON(w, http.StatusOK, map[string]any{
 		"user":        newUserResponse(user),

@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
+	"github.com/pouyatavakoli/safe-step/backend/internal/repository"
 	"gorm.io/gorm"
 )
 
@@ -71,28 +72,18 @@ func (s *Service) Access(userID uint) (Access, error) {
 		role = RoleUser
 	}
 
-	// Guests are represented by no session; this method is for known users.
-	// Banned or removed admins have no permissions.
-	if role == RoleAdmin {
-		banned, err := s.hasActiveBan(userID)
-		if err != nil {
-			return Access{}, err
-		}
-		if banned {
-			return Access{Role: role, Permissions: []PermissionGrant{}}, nil
-		}
+	// Reuse the repository's active-ban rule so access and actions agree.
+	banned, err := repository.HasActiveBan(s.DB, userID, s.Now())
+	if err != nil {
+		return Access{}, mapDBError(err)
+	}
+	if banned {
+		return Access{Role: role, Permissions: []PermissionGrant{}}, nil
 	}
 
+	// Guests are represented by no session; this method is for known users.
+	// A removed admin has role user and no permissions.
 	if role == RoleOwner {
-		// Owner has every permission. If banned, they also lose write access via
-		// guards; reflect no permissions in that case for consistency.
-		banned, err := s.hasActiveBan(userID)
-		if err != nil {
-			return Access{}, err
-		}
-		if banned {
-			return Access{Role: role, Permissions: []PermissionGrant{}}, nil
-		}
 		perms := make([]PermissionGrant, 0, len(allPermissionKeys()))
 		for _, key := range allPermissionKeys() {
 			perms = append(perms, PermissionGrant{Key: key, CityID: nil})
@@ -109,7 +100,7 @@ func (s *Service) Access(userID uint) (Access, error) {
 		CityID *uint
 	}
 	var rows []grantRow
-	err := s.DB.Table("admin_grants").
+	err = s.DB.Table("admin_grants").
 		Select("permissions.key AS key, admin_grants.city_id AS city_id").
 		Joins("JOIN permissions ON permissions.id = admin_grants.permission_id").
 		Where("admin_grants.admin_id = ? AND admin_grants.revoked_at IS NULL", userID).
@@ -142,17 +133,6 @@ func (s *Service) Access(userID uint) (Access, error) {
 	})
 
 	return Access{Role: role, Permissions: perms}, nil
-}
-
-func (s *Service) hasActiveBan(userID uint) (bool, error) {
-	var count int64
-	err := s.DB.Model(&models.Ban{}).
-		Where("user_id = ? AND lifted_at IS NULL AND (ends_at IS NULL OR ends_at > ?)", userID, s.Now()).
-		Count(&count).Error
-	if err != nil {
-		return false, mapDBError(err)
-	}
-	return count > 0, nil
 }
 
 // HasPermission reports whether the access includes the given permission as a
