@@ -1,5 +1,6 @@
 "use client";
 
+import { BackButton } from "@/components/BackButton";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, ButtonLink } from "@/components/Button";
@@ -39,6 +40,7 @@ export function TestPayment({ id }: { id: string }) {
 
   return (
     <main id="main" className="page max-w-[520px]">
+      <BackButton to="/cats" />
       <h1 className="text-3xl">{t.test}</h1>
       <p className="mt-2 rounded-lg bg-warn-soft px-4 py-3 text-warn">{t.testLead}</p>
       {error ? (

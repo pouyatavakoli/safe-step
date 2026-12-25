@@ -1,17 +1,15 @@
 "use client";
 
-import { XMarkIcon } from "@heroicons/react/24/outline";
-import { useEffect, useId, useRef, type ReactNode } from "react";
-import { useMessages } from "@/lib/i18n/client";
-import { shared } from "./messages";
+import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { CloseButton } from "./CloseButton";
 
 /** A window over the page. Render it only while it is needed. */
-export function Dialog({ title, onClose, children }: { title: ReactNode; onClose: () => void; children: ReactNode }) {
-  const t = useMessages(shared);
+export function Dialog({ title, actions, onClose, children }: { title: ReactNode; /** Buttons beside the one that closes. */ actions?: ReactNode; onClose: () => void; children: ReactNode }) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
 
-  useEffect(() => {
+  // Before the browser removes the window, so that it can give the focus back to the button that opened it.
+  useLayoutEffect(() => {
     const element = dialog.current;
     element?.showModal();
     return () => element?.close();
@@ -31,9 +29,10 @@ export function Dialog({ title, onClose, children }: { title: ReactNode; onClose
         <h2 id={id} className="text-xl">
           {title}
         </h2>
-        <button type="button" aria-label={t.close} onClick={onClose} className="-m-2 grid size-11 shrink-0 place-items-center rounded-lg hover:bg-wash">
-          <XMarkIcon className="size-5" />
-        </button>
+        <div className="-m-2 flex">
+          {actions}
+          <CloseButton onClick={onClose} />
+        </div>
       </div>
       {children}
     </dialog>

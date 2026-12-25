@@ -1,5 +1,6 @@
 "use client";
 
+import { BackButton } from "@/components/BackButton";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/Button";
@@ -45,6 +46,7 @@ export function SettingsForm({ me }: { me: Me }) {
 
   return (
     <form onSubmit={submit} noValidate className="grid max-w-xl gap-6">
+      <BackButton to="/account" />
       <h1 className="text-3xl">{t.settingsTitle}</h1>
       <section className="card grid gap-4">
         <h2 className="text-lg">{t.publicPart}</h2>

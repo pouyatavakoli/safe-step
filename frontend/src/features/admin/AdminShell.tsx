@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowUturnLeftIcon, Bars3Icon, AdjustmentsHorizontalIcon, BuildingOffice2Icon, FlagIcon, HeartIcon, LightBulbIcon, MapIcon, Squares2X2Icon, UserGroupIcon, UsersIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { ArrowUturnLeftIcon, Bars3Icon, AdjustmentsHorizontalIcon, BuildingOffice2Icon, FlagIcon, HeartIcon, LightBulbIcon, MapIcon, Squares2X2Icon, UserGroupIcon, UsersIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ComponentType, type ReactNode } from "react";
+import { CloseButton } from "@/components/CloseButton";
 import { EmptyState } from "@/components/EmptyState";
 import { LanguageButton } from "@/components/LanguageButton";
 import { Logo } from "@/components/Logo";
@@ -49,13 +50,12 @@ export function AdminShell({ children }: { children: ReactNode }) {
     <div className="grid min-h-dvh bg-wash md:grid-cols-[240px_minmax(0,1fr)]">
       {open && <div className="fixed inset-0 z-40 bg-ink/60 md:hidden" onClick={() => setOpen(false)} />}
       <aside
+        onKeyDown={(event) => event.key === "Escape" && setOpen(false)}
         className={`sticky top-0 flex h-dvh flex-col gap-0.5 overflow-auto bg-ink p-3 text-white max-md:fixed max-md:inset-y-0 max-md:start-0 max-md:z-50 max-md:w-64 ${open ? "" : "max-md:hidden"}`}
       >
         <div className="flex items-center justify-between pb-3 ps-2">
           <Logo href="/admin" />
-          <button type="button" aria-label={s.close} onClick={() => setOpen(false)} className="grid size-11 place-items-center rounded-lg hover:bg-white/10 md:hidden">
-            <XMarkIcon className="size-5" />
-          </button>
+          <CloseButton onClick={() => setOpen(false)} className="hover:bg-white/10 md:hidden" />
         </div>
         <nav aria-label={t.area} className="grid gap-0.5" onClick={() => setOpen(false)}>
           {items

@@ -21,6 +21,15 @@ describe("post page", () => {
     expect(screen.getByRole("link", { name: /See scores and more posts/ })).toHaveAttribute("href", "/tehran?place=bazaar");
   });
 
+  it("leads to the posts beside it, from new to old", async () => {
+    const { call } = connectSampleApi();
+    const posts = (call("GET", "/api/cities/tehran/neighborhoods/bazaar/contents?sort=new&limit=100").body as Page<Content>).items.filter((post) => post.status === "visible");
+    show(<PostPage id={String(posts[1]!.id)} />);
+    expect(await screen.findByRole("link", { name: /^Previous: / })).toHaveAttribute("href", `/posts/${posts[0]!.id}`);
+    expect(screen.getByRole("link", { name: /^Next: / })).toHaveAttribute("href", `/posts/${posts[2]!.id}`);
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/tehran?place=bazaar");
+  });
+
   it("copies the link where there is no share menu", async () => {
     const { call } = connectSampleApi();
     const post = firstPost(call);

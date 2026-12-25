@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useMessages } from "@/lib/i18n/client";
 import { shared } from "./messages";
 
@@ -15,17 +15,27 @@ export function restingPlace(covers: number, speed: number): "closed" | "half" |
   return heading > (halfSheet + fullSheet) / 2 ? "full" : "half";
 }
 
-type Props = { label: string; header: ReactNode; onClose: () => void; children: ReactNode };
+type Props = { label: string; header: ReactNode; /** Changes with the content, so that a new page starts at its top. */ page?: string; onClose: () => void; children: ReactNode };
 
 /**
  * A panel beside the page on wide screens. On phones it is a sheet that people drag up, down and away.
  * A button does the same for those who cannot drag.
  */
-export function Sheet({ label, header, onClose, children }: Props) {
+export function Sheet({ label, header, page, onClose, children }: Props) {
   const t = useMessages(shared);
   const sheet = useRef<HTMLElement>(null);
   const [full, setFull] = useState(false);
   const drag = useRef<{ id: number; from: number; y: number; time: number; speed: number; moved: boolean } | null>(null);
+
+  // The button that opened the sheet gets the focus back.
+  useLayoutEffect(() => {
+    const opener = document.activeElement;
+    const element = sheet.current!;
+    return () => {
+      if (element.contains(document.activeElement) && opener instanceof Element && opener !== document.body && opener.isConnected) (opener as HTMLElement).focus({ preventScroll: true });
+    };
+  }, []);
+
   const viewHeight = () => sheet.current!.parentElement!.clientHeight || 1;
 
   const down = (event: PointerEvent) => {
@@ -85,7 +95,7 @@ export function Sheet({ label, header, onClose, children }: Props) {
         />
         {header}
       </div>
-      <div className="min-h-0 flex-1 overflow-auto overscroll-contain px-5 pb-8 pt-4">{children}</div>
+      <div key={page} className="min-h-0 flex-1 overflow-auto overscroll-contain px-5 pb-8 pt-4">{children}</div>
     </section>
   );
 }

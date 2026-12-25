@@ -1,5 +1,5 @@
 import { cityName, placeName, samePlace } from "@/features/cities/cities";
-import type { Activity, CatActivity, City, PlaceRef, CatBreed, CatShop, PermissionKey, PlaceStatus, Rating, Relationship } from "@/lib/types";
+import type { Activity, CatActivity, City, PlaceRef, CatBreed, CatShop, PermissionKey, PlaceStatus, PostKind, PostNeighbors, Rating, Relationship } from "@/lib/types";
 import { matches } from "@/lib/text";
 import { settingAllows, settingRules } from "@/lib/settings";
 import { catNamePattern, maxCatName } from "@/features/cats/rules";
@@ -349,6 +349,16 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     const row = visible(c, c.params[0]!);
     if (row.kind === "comment") throw notFound();
     return ok(view.content(c.store, row, c.user));
+  }],
+  ["GET", "/contents/:id/neighbors", (c) => {
+    const row = visible(c, c.params[0]!);
+    const rows = c.store.contents
+      .filter((x) => samePlace(x, row) && x.kind !== "comment" && x.status === "visible")
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
+    const at = rows.indexOf(row);
+    if (at < 0) throw notFound();
+    const beside = (x?: StoredContent) => (x ? { id: x.id, title: x.title, kind: x.kind as PostKind } : null);
+    return ok({ previous: beside(rows[at - 1]), next: beside(rows[at + 1]) } satisfies PostNeighbors);
   }],
   ["PATCH", "/contents/:id", (c) => {
     const user = writer(c);

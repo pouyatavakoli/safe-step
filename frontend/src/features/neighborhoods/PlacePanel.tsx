@@ -1,10 +1,11 @@
 "use client";
 
-import { LockClosedIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { LockClosedIcon } from "@heroicons/react/24/outline";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/Button";
-import { shared } from "@/components/messages";
+import { CloseButton } from "@/components/CloseButton";
 import { Sheet } from "@/components/Sheet";
+import { Steps, type Step } from "@/components/Steps";
 import { Loading, LoadError } from "@/components/Status";
 import { Tabs } from "@/components/Tabs";
 import { useGate } from "@/components/useGate";
@@ -24,41 +25,42 @@ import { placeMessages } from "./messages";
 import { RateDialog } from "./RateDialog";
 import { ScoreTable } from "./ScoreTable";
 
-type Props = { city: CityMap; place: Place; locked: boolean; onClose: () => void; /** Called when scores may have changed. */ onChanged: () => void; /** Every cat on the map. */ cats?: readonly Cat[]; onCat?: (cat: Cat) => void };
+type Props = { city: CityMap; place: Place; locked: boolean; onClose: () => void; /** Called when scores may have changed. */ onChanged: () => void; /** Every cat on the map. */ cats?: readonly Cat[]; onCat?: (cat: Cat) => void; /** The open neighbourhoods before and after this one. */ steps?: { previous: Step; next: Step } | null };
 
-export function PlacePanel({ city, place, locked, onClose, onChanged, cats = [], onCat = () => {} }: Props) {
+export function PlacePanel({ city, place, locked, onClose, onChanged, cats = [], onCat = () => {}, steps = null }: Props) {
   const ref: PlaceRef = { city_slug: city.slug, neighborhood_slug: place.slug };
   const landmarks = <Landmarks list={city.landmarksIn(place.slug)} />;
   return (
-    <Frame place={place} onClose={onClose}>
-      {locked ? <Locked landmarks={landmarks} /> : <Open place={ref} onChanged={onChanged} landmarks={landmarks} cats={<CatsHere place={ref} cats={cats.filter((cat) => samePlace(cat, ref))} onCat={onCat} />} />}
+    <Frame place={place} onClose={onClose} steps={steps}>
+      {locked ? <Locked landmarks={landmarks} /> : <Open key={place.slug} place={ref} onChanged={onChanged} landmarks={landmarks} cats={<CatsHere place={ref} cats={cats.filter((cat) => samePlace(cat, ref))} onCat={onCat} />} />}
     </Frame>
   );
 }
 
-function Frame({ place, onClose, children }: { place: Place; onClose: () => void; children: ReactNode }) {
+function Frame({ place, onClose, steps, children }: { place: Place; onClose: () => void; steps: Props["steps"]; children: ReactNode }) {
   const t = useMessages(mapMessages);
-  const s = useMessages(shared);
   const format = useFormat();
   const fa = useLocale() === "fa";
   const name = fa ? place.fa : place.en;
   return (
     <Sheet
       label={name}
+      page={place.slug}
       onClose={onClose}
       header={
-        <header className="flex items-center gap-3.5 px-5 md:pt-4">
+        <header className="flex items-center gap-3.5 pe-2 ps-5 md:pt-4">
           <PlaceShape place={place} />
-          <div className="min-w-0">
+          <div className="min-w-0" aria-live="polite">
             <h2 className="text-xl">{name}</h2>
             <p className="text-sm text-muted">
               <bdi lang={fa ? "en" : "fa"}>{fa ? place.en : place.fa}</bdi>
               {place.district && ` · ${t.district(format.number(place.district))}`}
             </p>
           </div>
-          <button type="button" aria-label={s.close} onClick={onClose} className="ms-auto grid size-11 shrink-0 place-items-center self-start rounded-lg hover:bg-wash">
-            <XMarkIcon className="size-5" />
-          </button>
+          <div className="ms-auto flex shrink-0 self-start">
+            {steps && <Steps {...steps} />}
+            <CloseButton onClick={onClose} />
+          </div>
         </header>
       }
     >

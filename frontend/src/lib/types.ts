@@ -116,6 +116,10 @@ export type Content = PlaceRef & {
   created_at: string;
 };
 
+/** A post beside another one, in the order from new to old. */
+export type PostNeighbor = Pick<Content, "id" | "title"> & { kind: PostKind };
+export type PostNeighbors = { previous: PostNeighbor | null; next: PostNeighbor | null };
+
 export type Notification = {
   id: number;
   kind: "reply" | "post_removed" | "cat_hidden" | "cat_leaving" | "application_approved" | "application_rejected";

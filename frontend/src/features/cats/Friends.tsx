@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { Avatar } from "@/components/Avatar";
+import { BackButton } from "@/components/BackButton";
 import { Button, ButtonLink } from "@/components/Button";
 import { SelectField } from "@/components/Field";
 import { Marked, SearchField } from "@/components/SearchField";
@@ -18,7 +20,7 @@ import { useApi } from "@/lib/useApi";
 import { useFilter } from "@/lib/useFilter";
 import { careMessages } from "./careMessages";
 import { CatPicture } from "./CatArt";
-import { CatOwner } from "./CatCard";
+import { CatDialog, CatOwner } from "./CatCard";
 import { catMessages } from "./messages";
 
 /** The names of the home of a cat in every language, so that a search finds it in any of them. */
@@ -35,6 +37,7 @@ export function Friends() {
   const [query, setQuery] = useFilter("q", "");
   const [breed, setBreed] = useFilter<CatBreed | "">("breed", "");
   const [city, setCity] = useFilter("city", "");
+  const [met, setMet] = useState<Cat | null>(null);
   const { data, error, reload } = useApi<CatFriends>("/cats/friends");
   const breeds = [...new Set(data?.cats.map((cat) => cat.breed))];
   const cities = [...new Set(data?.cats.map((cat) => cat.city_slug))];
@@ -43,6 +46,7 @@ export function Friends() {
   const filtered = Boolean(query.trim() || breed || city);
   return (
     <main id="main" className="page">
+      <BackButton to="/cats" />
       <h1 className="text-3xl">{t.friends}</h1>
       <p className="mt-1 max-w-[60ch] text-lg text-muted">{t.friendsLead}</p>
       {error ? (
@@ -78,7 +82,9 @@ export function Friends() {
             <ul className="mt-3 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
               {cats.map((cat) => (
                 <li key={cat.id} className="card p-3 sm:p-4">
-                  <CatPicture breed={cat.breed} activity={cat.activity} className="h-28 w-full" />
+                  <button type="button" aria-label={t.meet(cat.name)} onClick={() => setMet(cat)} className="block w-full rounded-lg hover:bg-wash">
+                    <CatPicture breed={cat.breed} activity={cat.activity} className="h-28 w-full" />
+                  </button>
                   <strong className="mt-2 block truncate text-lg">
                     <bdi>
                       <Marked text={cat.name} query={query} />
@@ -132,6 +138,7 @@ export function Friends() {
           )}
         </>
       )}
+      {met && <CatDialog cat={met} among={cats} onCat={setMet} onClose={() => setMet(null)} />}
     </main>
   );
 }

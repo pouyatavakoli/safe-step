@@ -1,3 +1,4 @@
+import { BackButton } from "@/components/BackButton";
 import type { ReactNode } from "react";
 
 export type Section = { title: string; text?: string; points?: string[] };
@@ -7,6 +8,7 @@ export function InfoPage({ title, lead, sections, children }: { title: string; l
   return (
     <main id="main" className="page grid max-w-[760px] gap-8">
       <div>
+        <BackButton to="/" />
         <h1 className="text-3xl">{title}</h1>
         <p className="mt-2 text-lg text-muted">{lead}</p>
       </div>

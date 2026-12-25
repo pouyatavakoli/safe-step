@@ -1,10 +1,11 @@
 "use client";
 
 import { MoonIcon, SunIcon } from "@heroicons/react/24/outline";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { Loading, LoadError } from "@/components/Status";
 import { halfSheet } from "@/components/Sheet";
+import { around } from "@/components/Steps";
 import { useToast } from "@/components/Toast";
 import { ApiError } from "@/lib/api";
 import { CatDialog } from "@/features/cats/CatCard";
@@ -16,7 +17,7 @@ import { hereStore } from "@/features/location/locate";
 import { LocateButton } from "@/features/location/LocateButton";
 import { PlacePanel } from "@/features/neighborhoods/PlacePanel";
 import { usePhone } from "@/lib/useMediaQuery";
-import { useFormat, useMessages } from "@/lib/i18n/client";
+import { useLocale, useFormat, useMessages } from "@/lib/i18n/client";
 import type { Cat, MapArea } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { Board } from "./Board";
@@ -35,6 +36,7 @@ export function MapView({ city: slug }: { city: string }) {
   const city = useCity(slug);
   const cityName = useCityName()({ slug });
   const nameOf = usePlaceName();
+  const locale = useLocale();
   const toast = useToast();
   const [time, setTime] = useState<Time>("day");
   const place = useSelectedPlace(city);
@@ -55,6 +57,16 @@ export function MapView({ city: slug }: { city: string }) {
     else toast(t.locked(nameOf({ city_slug: slug, neighborhood_slug: place })));
   }
 
+  // By name, like the list of neighbourhoods. A locked place steps to the open ones around its name.
+  const steps = useMemo(() => {
+    if (!areas || !place) return null;
+    const named = (slugOf: string) => ({ slug: slugOf, name: nameOf({ city_slug: slug, neighborhood_slug: slugOf }) });
+    const list = [...new Set([place.slug, ...areas.filter((area) => area.status === "open").map((area) => area.slug)])].map(named).sort((a, b) => a.name.localeCompare(b.name, locale));
+    const sides = around(list, list.findIndex((one) => one.slug === place.slug));
+    const step = ({ slug: to, name }: { slug: string; name: string }) => ({ name, go: () => showPlace(slug, to, { step: true }) });
+    return sides && { previous: step(sides[0]), next: step(sides[1]) };
+  }, [areas, place, slug, nameOf, locale]);
+
   if (!areas) {
     return (
       <div className="page">
@@ -74,8 +86,8 @@ export function MapView({ city: slug }: { city: string }) {
   const status = areas.find((area) => area.slug === place?.slug)?.status;
   return (
     <div className="relative flex h-full">
-      {place && <PlacePanel city={city} key={place.slug} place={place} locked={status !== "open"} onClose={() => showPlace(slug, null)} onChanged={reload} cats={cats} onCat={setMet} />}
-      {met && <CatDialog cat={met} onClose={() => setMet(null)} />}
+      {place && <PlacePanel city={city} place={place} locked={status !== "open"} onClose={() => showPlace(slug, null)} onChanged={reload} cats={cats} onCat={setMet} steps={steps} />}
+      {met && <CatDialog cat={met} among={cats} onCat={setMet} onClose={() => setMet(null)} />}
       <div className="relative min-w-0 flex-1">
         <Board
           city={city}
