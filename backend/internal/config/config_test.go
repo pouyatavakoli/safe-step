@@ -140,3 +140,25 @@ func TestLoad_DotenvFillsMissingValues(t *testing.T) {
 		t.Fatalf("expected AdminPassword from .env, got %q", cfg.AdminPassword)
 	}
 }
+
+func TestLoad_HTTPAddr(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/safestep_test?sslmode=disable")
+
+	for _, tc := range []struct{ name, value, want string }{
+		{"empty uses default", "", "127.0.0.1:8080"},
+		{"blank uses default", "   ", "127.0.0.1:8080"},
+		{"set value is used", "127.0.0.1:9000", "127.0.0.1:9000"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HTTP_ADDR", tc.value)
+
+			cfg, err := Load()
+			if err != nil {
+				t.Fatalf("Load() returned error: %v", err)
+			}
+			if cfg.HTTPAddr != tc.want {
+				t.Fatalf("expected HTTPAddr %q, got %q", tc.want, cfg.HTTPAddr)
+			}
+		})
+	}
+}
