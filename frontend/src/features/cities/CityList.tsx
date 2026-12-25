@@ -21,7 +21,7 @@ export function CityList() {
   if (!cities) return <Loading />;
   const frame = "overflow-hidden rounded-xl border border-line bg-paper";
   return (
-    <ul className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <ul className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
       {cities.map((city) =>
         city.status === "open" ? (
           <li key={city.id} className="col-span-full">
@@ -29,15 +29,17 @@ export function CityList() {
               <div className="relative h-60 md:h-96">
                 <BoardPicture city={city.slug} />
               </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 p-4">
-                <h2 className="text-xl">{nameOf(city)}</h2>
-                <span className="text-muted">{t.open(format.number(city.open_count))}</span>
-                <span className="link ms-auto group-hover:text-ink">{t.visit}</span>
+              <div className="flex items-center justify-between gap-4 p-4">
+                <div className="sm:flex sm:items-center sm:gap-4">
+                  <h2 className="text-xl">{nameOf(city)}</h2>
+                  <p className="text-muted">{t.open(format.number(city.open_count))}</p>
+                </div>
+                <span className="link shrink-0 group-hover:text-ink">{t.visit}</span>
               </div>
             </Link>
           </li>
         ) : (
-          <li key={city.id} className={frame}>
+          <li key={city.id} className={`max-sm:flex ${frame}`}>
             <FaceDown />
             <div className="p-4">
               <h2 className="text-lg">{nameOf(city)}</h2>
@@ -57,7 +59,7 @@ export function CityList() {
 function FaceDown() {
   const id = useId();
   return (
-    <svg className="h-28 w-full bg-teal-bright" aria-hidden="true">
+    <svg className="h-28 w-full bg-teal-bright max-sm:h-20 max-sm:w-28 max-sm:shrink-0" aria-hidden="true">
       <pattern id={id} width="28" height="32" patternUnits="userSpaceOnUse" patternTransform="scale(1.4)">
         <path
           d="M14 5l2.6 5.4L22 8l-2.4 5.4L25 16l-5.4 2.6L22 24l-5.4-2.4L14 27l-2.6-5.4L6 24l2.4-5.4L3 16l5.4-2.6L6 8l5.4 2.4Z"

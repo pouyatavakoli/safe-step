@@ -31,17 +31,20 @@ export const creditMessages = defineMessages(
 export function Credit({ locale, className = "" }: { locale: Locale; className?: string }) {
   const t = creditMessages[locale];
   return (
-    <p className={`flex flex-wrap items-center gap-x-1.5 ${className}`}>
-      <a href={repository} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 hover:underline">
+    <p className={`flex flex-wrap items-center ${className}`}>
+      <a href={repository} target="_blank" rel="noreferrer" className="me-1.5 inline-flex min-h-11 items-center gap-1.5 hover:underline">
         {t.before}
         <span role="img" aria-label={t.love}>
           <HeartIcon className="size-5 text-accent" />
         </span>
       </a>
-      {t.by}
-      <a href={contributors} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center font-semibold hover:underline">
-        {t.team}
-      </a>
+      {/* One piece, so that a narrow screen never leaves "by" alone. */}
+      <span className="inline-flex items-center gap-1.5">
+        {t.by}
+        <a href={contributors} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center font-semibold hover:underline">
+          {t.team}
+        </a>
+      </span>
     </p>
   );
 }

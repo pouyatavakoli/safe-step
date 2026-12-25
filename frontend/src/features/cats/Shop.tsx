@@ -91,7 +91,7 @@ function Hero() {
   return (
     <header className="overflow-hidden rounded-2xl bg-teal text-white">
       <div className="px-5 pt-7 md:px-10 md:pt-10">
-        <h1 className="font-display text-4xl font-normal leading-tight md:text-5xl">{t.title}</h1>
+        <h1 className="font-display text-3xl font-normal leading-tight min-[360px]:text-4xl md:text-5xl">{t.title}</h1>
         <p className="mt-3 max-w-[58ch] text-lg">{t.lead}</p>
       </div>
       <div className="cat-parade" dir="ltr">
