@@ -74,6 +74,27 @@ func (s *Service) SessionUser(rawToken string) (models.User, error) {
 	return user, nil
 }
 
+// DeleteSession ends one session. A token with no session is not an error.
+func (s *Service) DeleteSession(rawToken string) error {
+	if !validSessionToken(rawToken) {
+		return nil
+	}
+	return mapDBError(repository.DeleteSessionByHash(s.DB, hashSessionToken(rawToken)))
+}
+
+// DeleteUserSessions ends every session of one user.
+func (s *Service) DeleteUserSessions(userID uint) error {
+	if userID == 0 {
+		return ErrInvalid
+	}
+	return mapDBError(repository.DeleteSessionsByUser(s.DB, userID))
+}
+
+// DeleteExpiredSessions removes the sessions that can no longer be used.
+func (s *Service) DeleteExpiredSessions() error {
+	return mapDBError(repository.DeleteSessionsExpiredBy(s.DB, s.Now()))
+}
+
 func validSessionToken(rawToken string) bool {
 	decoded, err := hex.DecodeString(rawToken)
 	return err == nil && len(decoded) == sessionTokenBytes

@@ -166,3 +166,77 @@ func TestSession_BannedUser(t *testing.T) {
 		t.Fatalf("SessionUser = user %d, %v", got.ID, err)
 	}
 }
+
+func countSessions(t *testing.T, s *Service) int64 {
+	t.Helper()
+
+	var count int64
+	if err := s.DB.Model(&models.Session{}).Count(&count).Error; err != nil {
+		t.Fatalf("count sessions: %v", err)
+	}
+	return count
+}
+
+func TestSession_Delete(t *testing.T) {
+	s, _ := sessionService(t)
+	user := testutil.User(t, s.DB)
+	deleted, _ := mustCreateSession(t, s, user.ID, false)
+	kept, _ := mustCreateSession(t, s, user.ID, false)
+
+	// The second call, and the other tokens, match no session.
+	for _, token := range []string{deleted, deleted, "", "not-a-token", strings.Repeat("0", 64)} {
+		if err := s.DeleteSession(token); err != nil {
+			t.Fatalf("DeleteSession(%q): %v", token, err)
+		}
+	}
+
+	if _, err := s.SessionUser(deleted); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("deleted session: err = %v, want ErrNotFound", err)
+	}
+	if _, err := s.SessionUser(kept); err != nil {
+		t.Fatalf("other session: %v", err)
+	}
+}
+
+func TestSession_DeleteAllForUser(t *testing.T) {
+	s, _ := sessionService(t)
+	user := testutil.User(t, s.DB)
+	other := testutil.User(t, s.DB)
+	mustCreateSession(t, s, user.ID, false)
+	mustCreateSession(t, s, user.ID, true)
+	otherToken, _ := mustCreateSession(t, s, other.ID, false)
+
+	if err := s.DeleteUserSessions(user.ID); err != nil {
+		t.Fatalf("DeleteUserSessions: %v", err)
+	}
+	if got := countSessions(t, s); got != 1 {
+		t.Fatalf("sessions left = %d, want 1", got)
+	}
+	if _, err := s.SessionUser(otherToken); err != nil {
+		t.Fatalf("other user's session: %v", err)
+	}
+	if err := s.DeleteUserSessions(user.ID); err != nil {
+		t.Fatalf("DeleteUserSessions with none left: %v", err)
+	}
+	if err := s.DeleteUserSessions(0); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("DeleteUserSessions(0) = %v, want ErrInvalid", err)
+	}
+}
+
+func TestSession_DeleteExpired(t *testing.T) {
+	s, now := sessionService(t)
+	user := testutil.User(t, s.DB)
+	_, shortExpiry := mustCreateSession(t, s, user.ID, false)
+	long, _ := mustCreateSession(t, s, user.ID, true)
+
+	*now = shortExpiry
+	if err := s.DeleteExpiredSessions(); err != nil {
+		t.Fatalf("DeleteExpiredSessions: %v", err)
+	}
+	if got := countSessions(t, s); got != 1 {
+		t.Fatalf("sessions left = %d, want 1", got)
+	}
+	if _, err := s.SessionUser(long); err != nil {
+		t.Fatalf("unexpired session: %v", err)
+	}
+}

@@ -20,3 +20,15 @@ func GetUnexpiredSession(tx *gorm.DB, tokenHash string, now time.Time) (models.S
 
 	return session, err
 }
+
+func DeleteSessionByHash(tx *gorm.DB, tokenHash string) error {
+	return tx.Where("token_hash = ?", tokenHash).Delete(&models.Session{}).Error
+}
+
+func DeleteSessionsByUser(tx *gorm.DB, userID uint) error {
+	return tx.Where("user_id = ?", userID).Delete(&models.Session{}).Error
+}
+
+func DeleteSessionsExpiredBy(tx *gorm.DB, now time.Time) error {
+	return tx.Where("expires_at <= ?", now).Delete(&models.Session{}).Error
+}
