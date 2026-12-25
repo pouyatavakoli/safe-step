@@ -84,3 +84,85 @@ func (a *authAPI) me(w http.ResponseWriter, r *http.Request) {
 	}
 	a.writeJSON(w, http.StatusOK, newUserResponse(user))
 }
+
+type registerRequest struct {
+	Email       string `json:"email"`
+	Password    string `json:"password"`
+	DisplayName string `json:"display_name"`
+}
+
+type loginRequest struct {
+	Email        string `json:"email"`
+	Password     string `json:"password"`
+	StaySignedIn bool   `json:"stay_signed_in"`
+}
+
+func (a *authAPI) register(w http.ResponseWriter, r *http.Request) {
+	var req registerRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+
+	user, err := a.service.Register(req.Email, req.Password, req.DisplayName)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+
+	// Registration always gives the short session.
+	if err := a.startSession(w, r, user.ID, false); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	a.writeJSON(w, http.StatusCreated, newUserResponse(user))
+}
+
+func (a *authAPI) login(w http.ResponseWriter, r *http.Request) {
+	var req loginRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+
+	user, err := a.service.Authenticate(req.Email, req.Password)
+	if errors.Is(err, service.ErrNotAllowed) {
+		// One message, so that login does not reveal who has an account.
+		a.writeErrorStatus(w, http.StatusUnauthorized, "unauthorized", "invalid email or password")
+		return
+	}
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+
+	if err := a.startSession(w, r, user.ID, req.StaySignedIn); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	a.writeJSON(w, http.StatusOK, newUserResponse(user))
+}
+
+// startSession gives the browser a new session and ends the one it had.
+func (a *authAPI) startSession(w http.ResponseWriter, r *http.Request, userID uint, staySignedIn bool) error {
+	token, expiresAt, err := a.service.CreateSession(userID, staySignedIn)
+	if err != nil {
+		return err
+	}
+	// The old session goes only after the new one exists.
+	if err := a.service.DeleteSession(sessionToken(r)); err != nil {
+		return err
+	}
+	setSessionCookie(w, token, expiresAt, a.cookieSecure)
+	return nil
+}
+
+func (a *authAPI) logout(w http.ResponseWriter, r *http.Request) {
+	// DeleteSession accepts a missing or unknown token.
+	if err := a.service.DeleteSession(sessionToken(r)); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	clearSessionCookie(w, a.cookieSecure)
+	w.WriteHeader(http.StatusNoContent)
+}
