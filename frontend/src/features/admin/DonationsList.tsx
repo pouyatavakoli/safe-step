@@ -68,13 +68,13 @@ export function DonationsList() {
                     <bdi>{donation.id}</bdi>
                   </Link>
                 </th>
-                <td>
+                <td data-label={t.person}>
                   <bdi>
                     <Marked text={donation.person?.display_name ?? t.formerMember} query={query} />
                   </bdi>
                   {donation.anonymous && <span className="block text-sm text-muted">{t.unnamed}</span>}
                 </td>
-                <td>
+                <td data-label={t.kind}>
                   {t.kinds[donation.kind]}
                   {donation.cat && (
                     <bdi className="block text-sm text-muted">
@@ -82,9 +82,9 @@ export function DonationsList() {
                     </bdi>
                   )}
                 </td>
-                <td>{format.number(donation.amount)}</td>
-                <td>{format.date(donation.created_at)}</td>
-                <td>
+                <td data-label={t.amount}>{format.number(donation.amount)}</td>
+                <td data-label={t.date}>{format.date(donation.created_at)}</td>
+                <td data-label={t.status}>
                   <DonationStatus status={donation.deleted ? "deleted" : donation.status} />
                 </td>
               </tr>

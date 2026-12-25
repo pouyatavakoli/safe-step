@@ -187,7 +187,7 @@ function PlaceTable({ city, areas, setStatus }: { city: CityMap; areas: MapArea[
             label={t.neighborhoods}
             head={
               <>
-                <th scope="col">
+                <th scope="col" className="pick" data-label={t.selectPage}>
                   <label className="-m-3 grid size-11 place-items-center">
                     <input type="checkbox" className={box} aria-label={t.selectPage} checked={allPicked} onChange={(e) => pick(rows.map((area) => area.id), e.target.checked)} />
                   </label>
@@ -195,7 +195,7 @@ function PlaceTable({ city, areas, setStatus }: { city: CityMap; areas: MapArea[
                 <th scope="col">{t.name}</th>
                 {city.districts.length > 0 && <th scope="col">{t.district}</th>}
                 <th scope="col">{t.statusLabel}</th>
-                <th scope="col" className="max-sm:hidden">
+                <th scope="col">
                   {t.ratings}
                 </th>
                 <th scope="col">
@@ -209,18 +209,18 @@ function PlaceTable({ city, areas, setStatus }: { city: CityMap; areas: MapArea[
               const isOpen = area.status === "open";
               return (
                 <tr key={area.id}>
-                  <td>
+                  <td className="pick">
                     <label className="-m-3 grid size-11 place-items-center">
                       <input type="checkbox" className={box} aria-label={name} checked={picked.has(area.id)} onChange={(e) => pick([area.id], e.target.checked)} />
                     </label>
                   </td>
                   <th scope="row">{name}</th>
-                  {city.districts.length > 0 && <td>{format.number(city.find(area.slug)?.district ?? 0)}</td>}
-                  <td>
+                  {city.districts.length > 0 && <td data-label={t.district}>{format.number(city.find(area.slug)?.district ?? 0)}</td>}
+                  <td data-label={t.statusLabel}>
                     <StatusBadge status={area.status} />
                   </td>
-                  <td className="max-sm:hidden">{format.number(area.score?.rating_count ?? 0)}</td>
-                  <td className="text-end">
+                  <td data-label={t.ratings}>{format.number(area.score?.rating_count ?? 0)}</td>
+                  <td className="actions">
                     <Button size="sm" variant="plain" aria-label={isOpen ? t.lockPlace(name) : t.openPlace(name)} onClick={() => void setStatus([area], other(area.status))}>
                       {isOpen ? t.lock : t.open}
                     </Button>

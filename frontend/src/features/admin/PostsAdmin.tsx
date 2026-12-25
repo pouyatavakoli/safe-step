@@ -133,7 +133,7 @@ function AllPosts() {
                       )}
                     </span>
                   </th>
-                  <td>
+                  <td data-label={t.writer}>
                     {post.author ? (
                       <Link href={`/users/${post.author.id}`} className="link">
                         <bdi>{post.author.display_name}</bdi>
@@ -142,13 +142,13 @@ function AllPosts() {
                       c.formerMember
                     )}
                   </td>
-                  <td>{nameOf(post)}</td>
-                  <td>{format.date(post.created_at)}</td>
-                  <td>{format.number(post.score)}</td>
-                  <td>
+                  <td data-label={t.place}>{nameOf(post)}</td>
+                  <td data-label={t.date}>{format.date(post.created_at)}</td>
+                  <td data-label={t.score}>{format.number(post.score)}</td>
+                  <td data-label={t.status}>
                     <Badge tone={visible ? "ok" : "bad"}>{visible ? t.visible : t.hiddenPost}</Badge>
                   </td>
-                  <td className="text-end">
+                  <td className="actions">
                     <Button size="sm" variant="plain" aria-label={`${visible ? c.remove : c.restore}: ${title}`} onClick={() => setChosen(post)}>
                       {visible ? c.remove : c.restore}
                     </Button>
