@@ -10,6 +10,7 @@ import { useToast } from "@/components/Toast";
 import { useErrorText } from "@/components/useErrorText";
 import { EmailStatus } from "@/features/auth/EmailStatus";
 import { isEmail, isPassword } from "@/features/auth/rules";
+import { saveRecent } from "@/features/search/recent";
 import { api, ApiError } from "@/lib/api";
 import { useMessages } from "@/lib/i18n/client";
 import type { Me } from "@/lib/types";
@@ -182,6 +183,7 @@ function DeleteAccount({ me }: { me: Me }) {
     setChecked(true);
     if (!password) return;
     await api.post("/me/delete", { password });
+    saveRecent([]);
     toast(t.deleted);
     router.push("/");
     router.refresh();

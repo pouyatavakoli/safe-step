@@ -17,6 +17,7 @@ import { PlaceShape } from "@/features/map/PlaceShape";
 import { placePath } from "@/features/cities/cities";
 import { useCity } from "@/features/cities/useCity";
 import { useFullPlaceName } from "@/features/map/usePlaceName";
+import { InstallCard } from "@/features/pwa/InstallCard";
 import { isAdmin } from "@/lib/access";
 import { useFormat, useMessages } from "@/lib/i18n/client";
 import type { Content, Me, PlaceRef, Rating } from "@/lib/types";
@@ -74,6 +75,7 @@ export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first
         <p className="mt-2 text-sm text-muted">{t.trustHint}</p>
       </div>
 
+      <InstallCard className="mb-6" />
       {askCities && (
         <section className="card mb-6 grid gap-4">
           <div>

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { CityList } from "@/features/cities/CityList";
 import { cityMessages } from "@/features/cities/messages";
+import { InstallCard } from "@/features/pwa/InstallCard";
 import { getLocale } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -14,6 +15,7 @@ export default async function CitiesPage() {
     <main id="main" className="page">
       <h1 className="text-3xl">{t.title}</h1>
       <p className="mt-1 text-muted">{t.lead}</p>
+      <InstallCard className="mt-5" />
       <CityList />
     </main>
   );
