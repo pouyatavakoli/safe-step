@@ -145,6 +145,14 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 
 The backend needs one change before it can serve all of this: neighbourhoods have no `status` yet, only cities do.
 
+## Installing and offline
+
+- `features/pwa/sw.js` is the service worker, and `/sw.js` serves it with the time of the build on top. It runs only in production builds. A development server removes a worker that an earlier production run left at the same address.
+- It saves the files under `/_next/static`, and a copy of the offline page in each language. It asks for pages without cookies, so a copy never holds an account. It never saves answers of the API.
+- A new version waits until the visitor presses the button in the notice.
+- Logging out also removes the recent searches from the device. Whatever you store on the device for a person belongs there too.
+- Browser tests block the service worker, except `e2e/pwa.spec.ts`.
+
 ## Languages
 
 The site speaks English and Persian. The `locale` cookie holds the choice.

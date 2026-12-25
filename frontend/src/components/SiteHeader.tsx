@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { cityOnMap } from "@/features/cities/cities";
+import { saveRecent } from "@/features/search/recent";
+import { InstallItem } from "@/features/pwa/InstallCard";
 import { Bell } from "@/features/notifications/Bell";
 import { isAdmin } from "@/lib/access";
 import { api } from "@/lib/api";
@@ -37,6 +39,8 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
   async function logOut() {
     try {
       await api.post("/auth/logout");
+      // What they searched for is theirs too.
+      saveRecent([]);
       router.push("/");
       router.refresh();
     } catch (error) {
@@ -114,6 +118,7 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
             </div>
           )}
           <div className={`grid ${me ? "mt-1.5 border-t border-line pt-1.5" : "max-lg:mt-1.5 max-lg:border-t max-lg:border-line max-lg:pt-1.5"}`}>
+            <InstallItem />
             {infoLinks.map(({ href, key }) => (
               <Link key={href} href={href} className={menuItem}>
                 {t[key]}

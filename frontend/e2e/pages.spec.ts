@@ -60,6 +60,7 @@ const pages: { path: string; as?: string; open?: (page: Page) => Promise<void> }
     },
   },
   { path: "/about" },
+  { path: "/offline" },
   { path: "/help" },
   { path: "/rules" },
   { path: "/privacy" },
