@@ -3,10 +3,15 @@ package database
 import (
 	_ "embed"
 	"fmt"
+	"io"
+	"log"
+	"os"
+	"time"
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 //go:embed constraints.sql
@@ -14,7 +19,22 @@ var constraintsSQL string
 
 // Connect opens a connection to the PostgreSQL database at the given URL.
 func Connect(url string) (*gorm.DB, error) {
-	return gorm.Open(postgres.Open(url), &gorm.Config{TranslateError: true})
+	return ConnectWithLogger(url, os.Stderr)
+}
+
+// ConnectWithLogger opens a connection whose GORM logger writes to out.
+// Parameter values are never logged, so emails and password hashes stay out of
+// the server log; record-not-found lookups are not logged as errors either.
+func ConnectWithLogger(url string, out io.Writer) (*gorm.DB, error) {
+	return gorm.Open(postgres.Open(url), &gorm.Config{
+		TranslateError: true,
+		Logger: logger.New(log.New(out, "", log.LstdFlags), logger.Config{
+			SlowThreshold:             200 * time.Millisecond,
+			LogLevel:                  logger.Warn,
+			IgnoreRecordNotFoundError: true,
+			ParameterizedQueries:      true,
+		}),
+	})
 }
 
 // Migrate runs the full schema migration inside a single PostgreSQL transaction:

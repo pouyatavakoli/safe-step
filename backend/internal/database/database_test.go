@@ -1,6 +1,9 @@
 package database_test
 
 import (
+	"bytes"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
@@ -9,6 +12,41 @@ import (
 	"github.com/pouyatavakoli/safe-step/backend/internal/testutil"
 	"gorm.io/gorm"
 )
+
+func TestConnect_LogsNoValues(t *testing.T) {
+	testutil.NewDB(t)
+
+	var buf bytes.Buffer
+	db, err := database.ConnectWithLogger(os.Getenv("TEST_DATABASE_URL"), &buf)
+	if err != nil {
+		t.Fatalf("ConnectWithLogger: %v", err)
+	}
+
+	const email = "log-check@example.test"
+	const passwordHash = "$2a$10$test-hash-that-must-not-appear-in-logs"
+	for i := 0; i < 2; i++ {
+		err := db.Create(&models.User{
+			Email:        email,
+			PasswordHash: passwordHash,
+			DisplayName:  "Log Check",
+			TrustScore:   1,
+		}).Error
+		if i == 0 && err != nil {
+			t.Fatalf("first insert: %v", err)
+		}
+		if i == 1 && err == nil {
+			t.Fatal("expected duplicate email insert to fail")
+		}
+	}
+
+	logged := buf.String()
+	if !strings.Contains(logged, `INSERT INTO "users"`) {
+		t.Fatalf("expected SQL statement in log, got %q", logged)
+	}
+	if strings.Contains(logged, email) || strings.Contains(logged, passwordHash) {
+		t.Fatalf("log contains email or password hash: %q", logged)
+	}
+}
 
 func TestMigrate_Twice(t *testing.T) {
 	db := testutil.NewDB(t)

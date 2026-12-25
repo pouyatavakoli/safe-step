@@ -1,0 +1,247 @@
+/* The cats move slowly and only with transforms, so many can share the map. */
+.cat-art * {
+  transform-box: view-box;
+}
+
+.cat-breath {
+  transform-origin: 2px 0;
+  animation: cat-breathe 3.4s ease-in-out infinite;
+}
+
+.cat-dream > g {
+  animation: cat-dream 3.4s ease-in-out infinite;
+}
+
+.cat-dream > g + g {
+  animation-delay: 0.5s;
+}
+
+.cat-tail {
+  animation: cat-swish 2.6s ease-in-out infinite;
+}
+
+.cat-eyes {
+  transform-origin: 0 0;
+  animation: cat-blink 5.2s infinite;
+}
+
+.is-walk .cat-leg {
+  animation: cat-step 0.9s ease-in-out infinite alternate;
+}
+
+.is-walk .cat-leg.is-far {
+  animation-direction: alternate-reverse;
+}
+
+.is-walk .cat-head {
+  animation: cat-nod 0.9s ease-in-out infinite;
+}
+
+.is-groom .cat-paw {
+  animation: cat-wash 1.1s ease-in-out infinite;
+}
+
+.is-groom .cat-head {
+  animation: cat-tilt 1.1s ease-in-out infinite;
+}
+
+.is-play .cat-bat {
+  animation: cat-bat 1.4s ease-in-out infinite;
+}
+
+.is-play .cat-ball {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cat-roll 1.4s ease-in-out infinite;
+}
+
+.is-guard .cat-head {
+  animation: cat-look 6s ease-in-out infinite;
+}
+
+.cat-wing {
+  transform-origin: 0 2px;
+  animation: cat-flap 3s ease-in-out infinite;
+}
+
+@keyframes cat-breathe {
+  50% {
+    transform: scale(1.02, 1.05);
+  }
+}
+
+@keyframes cat-dream {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(1.5px);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-1.5px);
+  }
+}
+
+@keyframes cat-swish {
+  50% {
+    transform: rotate(9deg);
+  }
+}
+
+@keyframes cat-blink {
+  0%,
+  94%,
+  100% {
+    transform: none;
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes cat-step {
+  from {
+    transform: rotate(-17deg);
+  }
+  to {
+    transform: rotate(17deg);
+  }
+}
+
+@keyframes cat-nod {
+  50% {
+    transform: translateY(0.7px);
+  }
+}
+
+@keyframes cat-wash {
+  50% {
+    transform: rotate(13deg) translateY(-1.4px);
+  }
+}
+
+@keyframes cat-tilt {
+  50% {
+    transform: rotate(-7deg);
+  }
+}
+
+@keyframes cat-bat {
+  30% {
+    transform: rotate(16deg);
+  }
+  50% {
+    transform: rotate(-5deg);
+  }
+}
+
+@keyframes cat-roll {
+  50% {
+    transform: translateX(-3px) rotate(-70deg);
+  }
+}
+
+@keyframes cat-look {
+  0%,
+  20%,
+  100% {
+    transform: none;
+  }
+  35%,
+  55% {
+    transform: translateX(-1.4px) rotate(-3deg);
+  }
+  70%,
+  85% {
+    transform: translateX(1.4px) rotate(3deg);
+  }
+}
+
+@keyframes cat-flap {
+  50% {
+    transform: rotate(-8deg) scaleY(1.06);
+  }
+}
+
+/* Walks to and fro, and turns around at both ends. */
+.cat-stroll {
+  transform-box: view-box;
+  animation: cat-stroll 12s linear infinite;
+}
+
+@keyframes cat-stroll {
+  0%,
+  100% {
+    transform: translateX(12px);
+  }
+  47% {
+    transform: translateX(-12px);
+  }
+  50% {
+    transform: translateX(-12px) scaleX(-1);
+  }
+  97% {
+    transform: translateX(12px) scaleX(-1);
+  }
+}
+
+.cat-scene {
+  background: #17858a;
+}
+
+.cat-tag {
+  fill: #fff;
+  stroke: #17324dcc;
+  stroke-width: 1.6px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.cat-parade {
+  display: flex;
+  justify-content: space-around;
+  margin-top: 12px;
+  padding: 0 16px 10px;
+  background: linear-gradient(transparent 62%, var(--meadow) 62%);
+}
+
+.cat-parade > svg {
+  width: 30%;
+  max-width: 210px;
+}
+
+.cat-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  background: var(--color-paper);
+  transition: border-color 0.15s;
+}
+
+.cat-card:hover {
+  border-color: var(--color-teal);
+}
+
+.cat-card:has(:checked) {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
+
+.cat-card:has(:focus-visible) {
+  outline: 3px solid var(--color-sun);
+  outline-offset: 4px;
+}
+
+.cat-stage {
+  display: block;
+  aspect-ratio: 4 / 3;
+  padding: 10px;
+}
+
+/* Only the chosen cat moves, so the page stays calm and light. */
+.cat-card:not(:has(:checked)) .cat-art * {
+  animation: none;
+}
