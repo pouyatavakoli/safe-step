@@ -1,8 +1,8 @@
 # Load .env if it exists
 -include .env
-export DATABASE_URL TEST_DATABASE_URL ADMIN_EMAIL ADMIN_PASSWORD API_URL
+export DATABASE_URL TEST_DATABASE_URL ADMIN_EMAIL ADMIN_PASSWORD API_URL HTTP_ADDR COOKIE_SECURE
 
-.PHONY: db-up db-down db-reset psql migrate seed test check web web-sample web-check web-e2e
+.PHONY: db-up db-down db-reset psql migrate seed api test check web web-sample web-check web-e2e
 
 db-up:
 	@docker compose up -d db

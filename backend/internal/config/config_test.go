@@ -162,3 +162,33 @@ func TestLoad_HTTPAddr(t *testing.T) {
 		})
 	}
 }
+
+func TestLoad_CookieSecure(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/safestep_test?sslmode=disable")
+
+	for _, tc := range []struct {
+		name, value string
+		want        bool
+	}{
+		{"empty uses default", "", true},
+		{"true", "true", true},
+		{"false", "false", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("COOKIE_SECURE", tc.value)
+
+			cfg, err := Load()
+			if err != nil {
+				t.Fatalf("Load() returned error: %v", err)
+			}
+			if cfg.CookieSecure != tc.want {
+				t.Fatalf("expected CookieSecure %v, got %v", tc.want, cfg.CookieSecure)
+			}
+		})
+	}
+
+	t.Setenv("COOKIE_SECURE", "nope")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected an error for an invalid COOKIE_SECURE")
+	}
+}

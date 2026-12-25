@@ -2,7 +2,9 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/joho/godotenv"
@@ -18,6 +20,8 @@ type Config struct {
 	AdminEmail    string
 	AdminPassword string
 	HTTPAddr      string
+	// CookieSecure limits the session cookie to HTTPS. It defaults to true.
+	CookieSecure bool
 }
 
 // Load reads configuration from environment variables, optionally loading a .env
@@ -35,9 +39,17 @@ func Load() (Config, error) {
 		AdminEmail:    os.Getenv("ADMIN_EMAIL"),
 		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
 		HTTPAddr:      strings.TrimSpace(os.Getenv("HTTP_ADDR")),
+		CookieSecure:  true,
 	}
 	if cfg.HTTPAddr == "" {
 		cfg.HTTPAddr = defaultHTTPAddr
+	}
+	if value := strings.TrimSpace(os.Getenv("COOKIE_SECURE")); value != "" {
+		secure, err := strconv.ParseBool(value)
+		if err != nil {
+			return Config{}, fmt.Errorf("COOKIE_SECURE must be true or false, got %q", value)
+		}
+		cfg.CookieSecure = secure
 	}
 
 	if strings.TrimSpace(cfg.DatabaseURL) == "" {
