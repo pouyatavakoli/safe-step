@@ -49,7 +49,12 @@ describe("votes", () => {
     const { fetch } = connectSampleApi("neda");
     const { user } = show(list, { me: person() });
     const card = within(await post(taxiTip));
-    fetch.mockRejectedValueOnce(new TypeError("down"));
+    // Only the vote fails. Other requests may still be on their way.
+    const answer = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (path, init) => {
+      if (path.endsWith("/vote")) throw new TypeError("down");
+      return answer(path, init);
+    });
     await user.click(card.getByRole("button", { name: "Vote up" }));
     expect(await screen.findByText(/cannot reach SafeStep/)).toBeInTheDocument();
     expect(card.getByText("86")).toBeInTheDocument();
