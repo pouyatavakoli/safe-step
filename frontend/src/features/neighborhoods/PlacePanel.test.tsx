@@ -48,12 +48,13 @@ describe("neighbourhood panel", () => {
     expect(scores).toHaveTextContent("not enough ratings");
   });
 
-  it("sends guests to login and back", async () => {
+  it("asks guests to log in, and brings them back", async () => {
     connectSampleApi();
     window.history.replaceState(null, "", "/tehran?place=tajrish");
     const { user } = show(panel("tajrish"));
     await user.click(await screen.findByRole("button", { name: "Rate it" }));
-    expect(push).toHaveBeenCalledWith("/login?next=%2F%3Fplace%3Dtajrish");
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute("href", "/login?next=%2F%3Fplace%3Dtajrish");
   });
 
   it("tells banned users why they cannot rate", async () => {

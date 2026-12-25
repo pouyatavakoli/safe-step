@@ -14,21 +14,24 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));
-vi.mock("@/lib/auth", async () => {
-  const { redirect } = await import("next/navigation");
-  const { loginPath } = await import("@/lib/access");
-  const getMe = vi.fn();
-  return { getMe, requireUser: async (path: string) => (await getMe()) ?? redirect(loginPath(path)) };
-});
+vi.mock("@/lib/auth", () => ({ getMe: vi.fn() }));
 
 const visit = vi.mocked(getMe);
 beforeEach(() => visit.mockReset());
 
 describe("protected pages", () => {
-  it("sends guests to login", async () => {
+  it("ask guests to log in, without a jump", async () => {
     visit.mockResolvedValue(null);
-    await expect(AccountPage({ params: Promise.resolve({}), searchParams: Promise.resolve({}) })).rejects.toThrow("redirect /login?next=%2Faccount");
-    await expect(AdminLayout({ children: "secret" })).rejects.toThrow("redirect /login?next=%2Fadmin");
+    show(await AccountPage({ params: Promise.resolve({}), searchParams: Promise.resolve({}) }));
+    expect(screen.getByRole("heading", { name: "Log in to see this page" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute("href", "/login?next=%2Fadmin");
+  });
+
+  it("show guests nothing of the admin area", async () => {
+    visit.mockResolvedValue(null);
+    show(await AdminLayout({ children: "secret" }));
+    expect(screen.getByRole("heading", { name: "Log in to see this page" })).toBeInTheDocument();
+    expect(screen.queryByText("secret")).not.toBeInTheDocument();
   });
 
   it("shows ordinary users that they have no access to admin", async () => {

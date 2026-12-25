@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { LoginNeeded } from "@/components/AskLogin";
 import { shared } from "@/components/messages";
 import { Security } from "@/features/account/Security";
 import { SettingsForm } from "@/features/account/SettingsForm";
 import { SavedMaps } from "@/features/pwa/SavedMaps";
-import { requireUser } from "@/lib/auth";
+import { getMe } from "@/lib/auth";
 import { getLocale } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -11,7 +12,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function SettingsPage() {
-  const me = await requireUser("/account/settings");
+  const me = await getMe();
+  if (!me) return <LoginNeeded />;
   return (
     <main id="main" className="page">
       <SettingsForm me={me} />

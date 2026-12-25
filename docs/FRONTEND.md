@@ -44,6 +44,7 @@ Names and slugs are unique inside one city, so a neighbourhood is always a pair:
 - A landmarks file for each city, such as `tehranLandmarks.ts`, holds the real positions. `landmarks.tsx` holds their drawings, `drawings.tsx` the small pieces.
 - `components/SearchField.tsx` is the only search field. `lib/text.ts` decides what matches and what is marked, and `lib/useFilter.ts` keeps searches and filters in the address. `features/search` is the search in the header.
 - `Loading` in `components/Status.tsx` is the only loading state. It shows `Rosette`, the carved rosette of Persepolis, after 200 ms.
+- `useGate` runs an action that needs an account. It asks guests before they go to login. A page that needs an account shows `LoginNeeded` from `components/AskLogin.tsx`, so nothing jumps to login by itself.
 - `Table` in `components/Table.tsx` measures itself. When it does not fit, each row becomes a card, so every `<td>` needs `data-label`.
 - `BackButton`, `Steps` and `CloseButton` in `components/` are the only buttons for moving around. `lib/trail.ts` knows whether going back stays on the site.
 - `features/location` finds the neighbourhood around the visitor. The position stays on the device. `cities/world.ts` holds the place of each city in the world, also for cities without a map.

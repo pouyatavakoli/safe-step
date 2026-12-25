@@ -8,7 +8,14 @@ test("a guest explores, logs in to vote, and lands back in the same place", asyn
   await panel.getByRole("tab", { name: "Reviews and posts" }).click();
   await panel.getByRole("article").first().getByRole("button", { name: "Vote up" }).click();
 
+  // Nobody is sent away without a question.
+  const question = page.getByRole("dialog", { name: "This needs an account" });
+  await question.getByRole("button", { name: "Not now" }).click();
+  await expect(page).toHaveURL(/\/tehran\?place=bazaar$/);
+  await panel.getByRole("article").first().getByRole("button", { name: "Vote up" }).click();
+  await question.getByRole("link", { name: "Log in" }).click();
   await expect(page).toHaveURL(/\/login\?next=/);
+  await expect(question).toHaveCount(0);
   await page.getByLabel("Email").fill("neda@example.test");
   await page.getByLabel("Password", { exact: true }).fill(samplePassword);
   await page.getByRole("button", { name: "Log in", exact: true }).click();
@@ -150,10 +157,30 @@ test("the language changes everywhere and stays", async ({ page, isMobile }) => 
 });
 
 test.describe("access", () => {
-  test("guests must log in for their own pages and the admin area", async ({ page }) => {
-    for (const path of ["/account", "/account/settings", "/admin", "/admin/users"]) {
+  test("everything that needs an account asks a guest first", async ({ page }) => {
+    test.slow();
+    const actions: [path: string, button: string | RegExp][] = [
+      ["/posts/1000", "Vote up"], ["/posts/1000", "Vote down"], ["/posts/1000", "Report"], ["/posts/1000", "Reply"], ["/posts/1000", "Write a reply"],
+      ["/tehran?place=bazaar", "Rate it"], ["/users/4", "Report"], ["/cats/give", "Continue to payment"],
+    ];
+    const question = page.getByRole("dialog", { name: "This needs an account" });
+    for (const [path, name] of actions) {
       await page.goto(path);
-      await expect(page).toHaveURL(/\/login\?next=/);
+      await page.waitForLoadState("networkidle");
+      await page.getByRole("main").getByRole("button", { name, exact: true }).first().click();
+      await expect(question, `${name} on ${path}`).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(question).toHaveCount(0);
+      expect(page.url()).toContain(path);
+    }
+  });
+
+  test("guests must log in for their own pages and the admin area", async ({ page }) => {
+    for (const path of ["/account?tab=cats", "/account/settings", "/notifications", "/cats/result/1", "/admin", "/admin/users"]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { name: "Log in to see this page" })).toBeAttached();
+      expect(page.url()).toContain(path);
+      await expect(page.getByRole("main").getByRole("link", { name: "Log in" })).toHaveAttribute("href", `/login?next=${encodeURIComponent(path)}`);
     }
   });
 
@@ -203,6 +230,8 @@ test("a guest chooses a cat, logs in, cancels once, pays, and finds the cat a ho
   await page.getByRole("radio", { name: /^90 days/ }).check({ force: true });
   await expect(page.getByRole("img", { name: "Simorgh in Tajrish" })).toBeVisible();
   await page.getByRole("button", { name: "Continue to payment" }).click();
+
+  await page.getByRole("dialog").getByRole("link", { name: "Log in" }).click();
 
   // The choices survive the login.
   await expect(page).toHaveURL(/\/login/);

@@ -3,7 +3,7 @@ import { defineMessages } from "@/lib/i18n";
 
 type Shared = {
   skip: string; map: string; cities: string; neighborhoods: string; about: string; help: string; rules: string; privacy: string; terms: string; moreLinks: string; mainPages: string; me: string; areas: string; cats: string; showMore: string; showLess: string; login: string; register: string; logout: string; account: string;
-  profile: string; settings: string; admin: string; menu: string; close: string; cancel: string; showPassword: string; save: string; saved: string;
+  profile: string; settings: string; admin: string; menu: string; close: string; cancel: string; showPassword: string; askLogin: string; askLoginLead: string; notNow: string; loginNeeded: string; loginNeededLead: string; loggedOut: string; save: string; saved: string;
   loading: string; back: string; stepTo: (step: string, name: string) => string; retry: string; clearSearch: string; previous: string; next: string; more: string; pageOf: (page: string, pages: string) => string; description: string;
   unsent: string; keepWriting: string; throwAway: string; share: string; copied: string; home: (city: string) => string; needsConnection: string; errors: Record<ApiErrorCode, string>;
   waitMinutes: (minutes: string) => string;
@@ -40,6 +40,12 @@ export const shared = defineMessages<Shared>(
     close: "Close",
     cancel: "Cancel",
     showPassword: "Show password",
+    askLogin: "This needs an account",
+    askLoginLead: "Anyone can read. To vote, rate, write, report or give, log in first. You will come back to this page.",
+    notNow: "Not now",
+    loginNeeded: "Log in to see this page",
+    loginNeededLead: "It belongs to an account. You will come back here after you log in.",
+    loggedOut: "You are no longer logged in.",
     save: "Save",
     saved: "Saved",
     loading: "Loading…",
@@ -103,6 +109,12 @@ export const shared = defineMessages<Shared>(
       close: "بستن",
       cancel: "انصراف",
       showPassword: "نمایش رمز عبور",
+      askLogin: "این کار حساب می‌خواهد",
+      askLoginLead: "خواندن برای همه آزاد است. برای رأی، امتیاز، نوشتن، گزارش یا کمک، ابتدا وارد شوید. بعد به همین صفحه برمی‌گردید.",
+      notNow: "الان نه",
+      loginNeeded: "برای دیدن این صفحه وارد شوید",
+      loginNeededLead: "این صفحه به یک حساب تعلق دارد. بعد از ورود به همین‌جا برمی‌گردید.",
+      loggedOut: "دیگر وارد حساب خود نیستید.",
       save: "ذخیره",
       saved: "ذخیره شد",
       loading: "در حال بارگذاری…",

@@ -3,7 +3,7 @@ import { expect, test } from "./site";
 
 const site = ["/tehran", "/tehran?place=bazaar", "/tehran?place=bazaar#posts", "/tehran?place=punak", "/neighborhoods", "/cities", "/cats", "/cats/give", "/cats/friends", "/posts/1000", "/users/4", "/help", "/about"];
 const people = {
-  guest: [...site, "/login", "/register", "/forgot-password", "/nothing-here"],
+  guest: [...site, "/login", "/register", "/forgot-password", "/nothing-here", "/account"],
   neda: [...site, "/account", "/account?tab=cats", "/account?tab=ratings", "/account/settings", "/notifications"],
   owner: [...["", "/neighborhoods", "/cities", "/reports", "/posts", "/users", "/team", "/safety", "/cats", "/cats?tab=donations", "/settings"].map((path) => `/admin${path}`), "/tehran?place=bazaar", "/tehran?place=punak"],
 };

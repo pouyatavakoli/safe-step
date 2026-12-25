@@ -60,11 +60,16 @@ describe("votes", () => {
     expect(card.getByText("86")).toBeInTheDocument();
   });
 
-  it("sends guests to login", async () => {
+  it("asks guests before it sends them to login", async () => {
     connectSampleApi();
     const { user } = show(list);
     await user.click(within(await post(taxiTip)).getByRole("button", { name: "Vote up" }));
-    expect(push).toHaveBeenCalledWith(expect.stringMatching(/^\/login/));
+    const question = within(screen.getByRole("dialog", { name: "This needs an account" }));
+    expect(question.getByRole("link", { name: "Log in" })).toHaveAttribute("href", expect.stringMatching(/^\/login\?next=/));
+    expect(question.getByRole("link", { name: "Sign up" })).toHaveAttribute("href", expect.stringMatching(/^\/register\?next=/));
+    await user.click(question.getByRole("button", { name: "Not now" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
   });
 });
 
