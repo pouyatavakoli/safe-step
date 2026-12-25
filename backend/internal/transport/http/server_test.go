@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"log/slog"
@@ -106,5 +107,96 @@ func TestServe_GracefulShutdown(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Serve() did not return")
+	}
+}
+
+func TestCrossOriginPost_Rejected(t *testing.T) {
+	a := testAPI(io.Discard)
+	changed := false
+	handler := a.middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		changed = true
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	for _, tc := range []struct {
+		name    string
+		method  string
+		headers map[string]string
+		allowed bool
+	}{
+		{"cross-site POST", http.MethodPost, map[string]string{"Sec-Fetch-Site": "cross-site"}, false},
+		{"same-site DELETE", http.MethodDelete, map[string]string{"Sec-Fetch-Site": "same-site"}, false},
+		{"foreign Origin", http.MethodPost, map[string]string{"Origin": "https://evil.example.test"}, false},
+		{"same-origin POST", http.MethodPost, map[string]string{"Sec-Fetch-Site": "same-origin"}, true},
+		{"cross-site GET", http.MethodGet, map[string]string{"Sec-Fetch-Site": "cross-site"}, true},
+		{"not a browser", http.MethodPost, nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			changed = false
+			req := httptest.NewRequest(tc.method, "/api/test", nil)
+			for key, value := range tc.headers {
+				req.Header.Set(key, value)
+			}
+			rec := httptest.NewRecorder()
+
+			handler.ServeHTTP(rec, req)
+
+			if changed != tc.allowed {
+				t.Fatalf("handler ran = %v, want %v", changed, tc.allowed)
+			}
+			if !tc.allowed {
+				assertError(t, rec, http.StatusForbidden, "not_allowed")
+			}
+		})
+	}
+}
+
+func TestPanic_Returns500(t *testing.T) {
+	var logs bytes.Buffer
+	handler := testAPI(&logs).middleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic("database exploded")
+	}))
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/test", nil))
+
+	assertError(t, rec, http.StatusInternalServerError, "internal")
+	if strings.Contains(rec.Body.String(), "exploded") {
+		t.Fatalf("response exposes the panic: %q", rec.Body.String())
+	}
+	for _, want := range []string{"database exploded", "status=500"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Fatalf("logs lack %q: %q", want, logs.String())
+		}
+	}
+}
+
+func TestPanic_AfterResponseStartedAborts(t *testing.T) {
+	handler := testAPI(io.Discard).middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		panic("late")
+	}))
+
+	defer func() {
+		if got := recover(); got != http.ErrAbortHandler {
+			t.Fatalf("panic = %v, want http.ErrAbortHandler", got)
+		}
+	}()
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/test", nil))
+}
+
+func TestRequestLog_LeavesOutSecrets(t *testing.T) {
+	var logs bytes.Buffer
+	req := httptest.NewRequest(http.MethodPost, "/api/health?token=query-secret", strings.NewReader("body-secret"))
+	req.Header.Set("Cookie", "session=cookie-secret")
+	req.Header.Set("Authorization", "Bearer header-secret")
+
+	testHandler(&logs).ServeHTTP(httptest.NewRecorder(), req)
+
+	if !strings.Contains(logs.String(), "path=/api/health") {
+		t.Fatalf("request not logged: %q", logs.String())
+	}
+	if strings.Contains(logs.String(), "secret") {
+		t.Fatalf("logs hold a secret: %q", logs.String())
 	}
 }

@@ -4,9 +4,11 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
+	"runtime/debug"
 	"time"
 )
 
@@ -25,8 +27,92 @@ func NewHandler(logger *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", a.health)
 
-	return a.routes(mux)
+	return a.middleware(a.routes(mux))
 }
+
+// middleware wraps every request. Logging is outermost, so it also records
+// rejected requests and recovered panics.
+func (a *api) middleware(next http.Handler) http.Handler {
+	return a.logRequests(a.recoverPanics(a.rejectCrossOrigin(next)))
+}
+
+// logRequests logs one line per request. It leaves out the query string,
+// headers and bodies, which can carry tokens and cookies.
+func (a *api) logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		recorder := &statusRecorder{ResponseWriter: w}
+		defer func() {
+			status := recorder.status
+			if status == 0 {
+				status = http.StatusOK
+			}
+			a.logger.Info("request",
+				"method", r.Method,
+				"path", r.URL.Path,
+				"status", status,
+				"duration", time.Since(start))
+		}()
+		next.ServeHTTP(recorder, r)
+	})
+}
+
+// recoverPanics turns a panic into a logged 500. If the response has already
+// started, it aborts the connection so the client sees it is incomplete.
+func (a *api) recoverPanics(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		recorder := &statusRecorder{ResponseWriter: w}
+		defer func() {
+			value := recover()
+			if value == nil {
+				return
+			}
+			if value == http.ErrAbortHandler {
+				panic(value)
+			}
+			a.logger.Error("panic", "value", fmt.Sprint(value), "stack", string(debug.Stack()))
+			if recorder.status != 0 {
+				panic(http.ErrAbortHandler)
+			}
+			a.writeErrorStatus(w, http.StatusInternalServerError, "internal", "internal error")
+		}()
+		next.ServeHTTP(recorder, r)
+	})
+}
+
+// rejectCrossOrigin refuses state-changing requests sent by another origin.
+// GET, HEAD and OPTIONS always pass, so they must never change data.
+func (a *api) rejectCrossOrigin(next http.Handler) http.Handler {
+	protection := http.NewCrossOriginProtection()
+	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		a.writeErrorStatus(w, http.StatusForbidden, "not_allowed", "cross-origin request not allowed")
+	}))
+	return protection.Handler(next)
+}
+
+// statusRecorder remembers the status of a response.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusRecorder) WriteHeader(status int) {
+	// 1xx responses are interim; the final status follows.
+	if s.status == 0 && status >= http.StatusOK {
+		s.status = status
+	}
+	s.ResponseWriter.WriteHeader(status)
+}
+
+func (s *statusRecorder) Write(b []byte) (int, error) {
+	if s.status == 0 {
+		s.status = http.StatusOK
+	}
+	return s.ResponseWriter.Write(b)
+}
+
+// Unwrap lets http.ResponseController reach the underlying writer.
+func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
 func (a *api) health(w http.ResponseWriter, _ *http.Request) {
 	a.writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
