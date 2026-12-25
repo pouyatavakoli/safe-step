@@ -28,7 +28,9 @@ export function RateDialog({ place, onSaved, onClose }: Props) {
   const nameOf = usePlaceName();
   const toast = useToast();
   const errorText = useErrorText();
-  const [answers, setAnswers] = useState<Partial<Rating>>(place.my_rating ?? {});
+  const [first] = useState<Partial<Rating>>(place.my_rating ?? {});
+  const [answers, setAnswers] = useState(first);
+  const unsent = keys.some((key) => answers[key] !== first[key]);
   const [checked, setChecked] = useState(false);
   const [removing, setRemoving] = useState(false);
   const ref = { city_slug: place.city_slug, neighborhood_slug: place.slug };
@@ -44,7 +46,7 @@ export function RateDialog({ place, onSaved, onClose }: Props) {
 
   return (
     <>
-      <Dialog title={t.rateTitle(nameOf(ref))} onClose={onClose}>
+      <Dialog title={t.rateTitle(nameOf(ref))} unsent={unsent} onClose={onClose}>
         <form onSubmit={submit} noValidate className="grid gap-5">
           {questions.map((key) => (
             <Choice
