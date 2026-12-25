@@ -1,8 +1,8 @@
 # Load .env if it exists
 -include .env
-export DATABASE_URL TEST_DATABASE_URL ADMIN_EMAIL ADMIN_PASSWORD HTTP_ADDR
+export DATABASE_URL TEST_DATABASE_URL ADMIN_EMAIL ADMIN_PASSWORD API_URL HTTP_ADDR COOKIE_SECURE APP_URL MAILER
 
-.PHONY: db-up db-down db-reset psql migrate seed api test check
+.PHONY: db-up db-down db-reset psql migrate seed api test check web web-sample web-check web-e2e
 
 db-up:
 	@docker compose up -d db
@@ -48,3 +48,15 @@ check:
 	fi
 	@cd backend && go vet ./...
 	@cd backend && go test -p 1 ./...
+
+web:
+	@cd frontend && npm run dev
+
+web-sample:
+	@cd frontend && npm run dev:sample
+
+web-check:
+	@cd frontend && npm run lint && npm run typecheck && npm test && npm run build
+
+web-e2e:
+	@cd frontend && npm run e2e
