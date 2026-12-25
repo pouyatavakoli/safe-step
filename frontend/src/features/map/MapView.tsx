@@ -1,7 +1,7 @@
 "use client";
 
 import { MoonIcon, SunIcon } from "@heroicons/react/24/outline";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { Loading, LoadError } from "@/components/Status";
 import { halfSheet } from "@/components/Sheet";
@@ -12,6 +12,8 @@ import { cityCookie } from "@/features/cities/cities";
 import { CityMenu } from "@/features/cities/CityMenu";
 import { useCity } from "@/features/cities/useCity";
 import { useCityName } from "@/features/cities/useCityName";
+import { hereStore } from "@/features/location/locate";
+import { LocateButton } from "@/features/location/LocateButton";
 import { PlacePanel } from "@/features/neighborhoods/PlacePanel";
 import { usePhone } from "@/lib/useMediaQuery";
 import { useFormat, useMessages } from "@/lib/i18n/client";
@@ -21,7 +23,7 @@ import { Board } from "./Board";
 import { mapMessages, type Time } from "./messages";
 import { usePlaceName } from "./usePlaceName";
 import { showPlace, useSelectedPlace } from "./useSelectedPlace";
-import { ZoomButtons } from "./ZoomButtons";
+import { mapButton, ZoomButtons } from "./ZoomButtons";
 
 const noCats: Cat[] = [];
 const box = "rounded-xl border border-line bg-paper";
@@ -41,6 +43,7 @@ export function MapView({ city: slug }: { city: string }) {
 
   // Without cats the map still works, so a failure here stays quiet.
   const { data: cats = noCats } = useApi<Cat[]>(`/cities/${slug}/cats`);
+  const here = useSyncExternalStore(hereStore.subscribe, hereStore.get, () => null);
   const [met, setMet] = useState<Cat | null>(null);
 
   useEffect(() => {
@@ -79,6 +82,7 @@ export function MapView({ city: slug }: { city: string }) {
           areas={areas}
           cats={cats}
           onCat={setMet}
+          here={here?.city === slug ? here.at : null}
           label={t.board(cityName)}
           time={time}
           selected={place?.slug ?? null}
@@ -101,7 +105,9 @@ export function MapView({ city: slug }: { city: string }) {
                     <span className={small}>{t.night}</span>
                   </button>
                 </div>
-                <ZoomButtons camera={camera} />
+                <ZoomButtons camera={camera}>
+                  <LocateButton city={slug} className={mapButton} />
+                </ZoomButtons>
               </div>
             </>
           )}

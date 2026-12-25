@@ -1,7 +1,8 @@
 import type { Landmark } from "@/features/map/city";
+import { onBoard } from "../world";
 
 /** Longitude and latitude turned into a point on the board. The same sums as for the shapes. */
-const at = (longitude: number, latitude: number) => [(longitude - 51.09) * 3018.87, (35.835 - latitude) * 3717.4] as const;
+const at = onBoard("tehran");
 
 /** Places people know in Tehran, where they really stand. Positions come from OpenStreetMap. */
 export const tehranLandmarks: Landmark[] = [
