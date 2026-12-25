@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wholeNumber } from "@/lib/i18n/digits";
 import type { CatShop, Donation } from "@/lib/types";
+import { samplePassword } from "@/sample/data";
 import { connectSampleApi, signIn } from "@/test/api";
 import { show } from "@/test/render";
 import { Give } from "./Give";
@@ -33,6 +34,7 @@ afterEach(() => {
 
 const lion = { kind: "cat", breed: "lion", name: "Rakhsh", city_slug: "tehran", neighborhood_slug: "tajrish", activity: "sleep", days: 30 };
 type Api = ReturnType<typeof connectSampleApi>;
+type SignedIn = ReturnType<typeof signIn>;
 const start = (api: Api, body: Record<string, unknown> = lion) => api.call("POST", "/api/donations", body);
 const finish = (api: Api, id: number, result: string) => api.call("POST", `/api/sample/payments/${id}`, { result });
 const shopOf = (api: Api) => api.call("GET", "/api/cats/shop").body as CatShop;
@@ -200,7 +202,7 @@ describe("payment", () => {
     finish(api, id, "paid");
     await user.click(screen.getByRole("button", { name: "Check again" }));
     expect(await screen.findByRole("heading", { name: "Rakhsh has moved in" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "See it on the map" })).toHaveAttribute("href", "/tehran?place=tajrish");
+    expect(screen.getByRole("link", { name: "See it on the map" })).toHaveAttribute("href", expect.stringMatching(/^\/tehran\?cat=\d+$/));
   });
 
   it("offers the same cat again after a cancelled payment", async () => {
@@ -209,5 +211,80 @@ describe("payment", () => {
     finish(api, id, "cancelled");
     show(<Result id={String(id)} />, { me: api.me });
     expect(await screen.findByRole("link", { name: "Try again" })).toHaveAttribute("href", "/cats?cat=lion&name=Rakhsh&city=tehran&place=tajrish&does=sleep&days=30");
+  });
+});
+
+describe("thanks", () => {
+  const menu = vi.fn();
+  beforeEach(() => {
+    menu.mockReset().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "share", { value: menu, configurable: true });
+  });
+  afterEach(() => void Reflect.deleteProperty(navigator, "share"));
+
+  const paid = (api: Api, body?: Record<string, unknown>) => {
+    const { id } = start(api, body).body as { id: number };
+    finish(api, id, "paid");
+    return api.call("GET", `/api/donations/${id}`).body as Donation;
+  };
+  /** Opens the page of a donation, presses Share and returns what the phone got. */
+  async function shared(api: SignedIn, donation: Donation, locale: "en" | "fa" = "en") {
+    const { user, unmount } = show(<Result id={String(donation.id)} />, { me: api.me, locale });
+    await user.click(await screen.findByRole("button", { name: locale === "en" ? "Share" : "هم‌رسانی" }));
+    unmount();
+    return menu.mock.lastCall![0] as { text: string; url: string };
+  }
+
+  it("shares who gave the cat a home and for how long", async () => {
+    const api = signIn("neda");
+    const [week, month] = [paid(api, { ...lion, days: 7 }), paid(api, { ...lion, days: 30 })];
+    expect(await shared(api, week)).toMatchObject({ text: "I gave Rakhsh the cat a home in Tajrish for a week.", url: expect.stringMatching(new RegExp(`/tehran\\?cat=${week.cat!.id}$`)) });
+    expect((await shared(api, month)).text).toBe("I gave Rakhsh the cat a home in Tajrish for 30 days.");
+    expect((await shared(api, week, "fa")).text).toBe("یک هفته به گربه‌ای به نام Rakhsh در تجریش خانه دادم.");
+    expect((await shared(api, month, "fa")).text).toBe("۳۰ روز به گربه‌ای به نام Rakhsh در تجریش خانه دادم.");
+  });
+
+  it("shares how much longer a cat stays", async () => {
+    const api = signIn("neda");
+    const cat_id = paid(api).cat!.id;
+    const [week, season] = [7, 90].map((days) => paid(api, { kind: "extend", cat_id, days })) as [Donation, Donation];
+    expect((await shared(api, week)).text).toBe("Rakhsh the cat stays in Tajrish for another week, thanks to me.");
+    expect((await shared(api, season)).text).toBe("Rakhsh the cat stays in Tajrish for 90 more days, thanks to me.");
+    expect((await shared(api, week, "fa")).text).toBe("Rakhsh با کمک من یک هفتهٔ دیگر در تجریش می‌ماند.");
+  });
+
+  it("does not share the name of unnamed people", async () => {
+    const api = signIn("neda");
+    expect((await shared(api, paid(api, { ...lion, anonymous: true }))).text).toBe("Rakhsh the cat lives in Tajrish");
+    const gift = paid(api, { kind: "gift", amount: 200_000, anonymous: true });
+    expect((await shared(api, gift)).text).toBe("Help run SafeStep");
+    show(<Result id={String(gift.id)} />, { me: api.me });
+    expect(await screen.findByText(/Your name is not shown/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "See everyone who gave" })).not.toBeInTheDocument();
+  });
+
+  it("lets people share a gift", async () => {
+    const api = signIn("neda");
+    const gift = paid(api, { kind: "gift", amount: 200_000, anonymous: false });
+    expect(await shared(api, gift)).toMatchObject({ text: "I gave to help run SafeStep.", url: expect.stringMatching(/\/cats$/) });
+    show(<Result id={String(gift.id)} />, { me: api.me });
+    expect(await screen.findByText(/Your name is on the thank-you list/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See everyone who gave" })).toHaveAttribute("href", "/cats/friends");
+    expect(screen.getByRole("link", { name: "Your cats and donations" })).toHaveAttribute("href", "/account?tab=cats");
+  });
+
+  it("says that a donation was deleted", async () => {
+    const api = signIn("neda");
+    const { id, deleted_reason } = paid(api);
+    expect(deleted_reason).toBeNull();
+    api.call("POST", "/api/auth/login", { email: "owner@example.test", password: samplePassword });
+    api.call("POST", `/api/admin/donations/${id}/delete`, { reason: "Paid twice" });
+    api.call("POST", "/api/auth/login", { email: "neda@example.test", password: samplePassword });
+    show(<Result id={String(id)} />, { me: api.me });
+    expect(await screen.findByRole("heading", { name: "This donation was deleted" })).toBeInTheDocument();
+    expect(screen.getByText(/Paid twice/)).toBeInTheDocument();
+    expect(screen.queryByText(/has moved in/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Share" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Your cats and donations" })).toHaveAttribute("href", "/account?tab=cats");
   });
 });

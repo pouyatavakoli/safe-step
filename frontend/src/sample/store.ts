@@ -55,7 +55,7 @@ export type StoredArea = {
 export type StoredNotification = Omit<Notification, "actor"> & { user_id: number; actor_id: number | null };
 
 export type StoredCat = Omit<Cat, "owner"> & { owner_id: number; anonymous: boolean; hidden_reason: string | null; /** The owner heard that it leaves soon. */ warned: boolean };
-export type StoredDonation = Omit<Donation, "cat"> & { deleted: AdminDonation["deleted"]; user_id: number; cat_id: number | null };
+export type StoredDonation = Omit<Donation, "cat" | "deleted_reason"> & { deleted: AdminDonation["deleted"]; user_id: number; cat_id: number | null };
 
 /** Something that happened to the cat of a donation. */
 export type StoredCatEvent = DonationEvent & { cat_id: number };

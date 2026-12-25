@@ -206,9 +206,9 @@ export function warnLeaving(store: Store, u: StoredUser) {
   }
 }
 
-export function donation(store: Store, { id, kind, status, amount, days, anonymous, created_at, cat_id }: StoredDonation): Donation {
+export function donation(store: Store, { id, kind, status, amount, days, anonymous, created_at, cat_id, deleted }: StoredDonation): Donation {
   const found = store.cats.find((x) => x.id === cat_id);
-  return { id, kind, status, amount, days, anonymous, created_at, cat: found ? cat(store, found) : null };
+  return { id, kind, status, amount, days, anonymous, created_at, cat: found ? cat(store, found) : null, deleted_reason: deleted?.reason ?? null };
 }
 
 export function adminDonation(store: Store, row: StoredDonation): AdminDonation {

@@ -5,7 +5,7 @@ import { shared } from "@/components/messages";
 import { useToast } from "@/components/Toast";
 import { useErrorText } from "@/components/useErrorText";
 import { useFormat, useMessages } from "@/lib/i18n/client";
-import type { MyDonation } from "@/lib/types";
+import type { Donation } from "@/lib/types";
 import { usePages } from "@/lib/usePages";
 import { DonationStatus } from "./DonationStatus";
 import { donationMessages } from "./donationMessages";
@@ -19,7 +19,7 @@ export function MyDonations() {
   const format = useFormat();
   const toast = useToast();
   const errorText = useErrorText();
-  const { items, hasMore, loadMore, loadingMore } = usePages<MyDonation>("/me/donations?");
+  const { items, hasMore, loadMore, loadingMore } = usePages<Donation>("/me/donations?");
   if (!items?.length) return null;
   return (
     <section className="mt-8">

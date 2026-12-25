@@ -478,7 +478,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     const user = signedIn(c);
     const { limit, offset } = page(c.query);
     const rows = c.store.donations.filter((d) => d.user_id === user.id).sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
-    return ok({ items: rows.slice(offset, offset + limit).map((d) => ({ ...view.donation(c.store, d), deleted_reason: d.deleted?.reason ?? null })), total: rows.length });
+    return ok({ items: rows.slice(offset, offset + limit).map((d) => view.donation(c.store, d)), total: rows.length });
   }],
   ["GET", "/me/cats", (c) => {
     const user = signedIn(c);

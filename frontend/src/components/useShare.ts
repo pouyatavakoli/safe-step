@@ -25,26 +25,27 @@ function copyOldWay(text: string) {
   }
 }
 
-/** Opens the share menu of the phone. Other devices copy the link. */
+/** Opens the share menu of the phone. Other devices copy the link, below `text` when there is one. */
 export function useShare() {
   const t = useMessages(shared);
   const toast = useToast();
-  return async (path: string, title: string) => {
+  return async (path: string, title: string, text?: string) => {
     const url = new URL(path, window.location.origin).href;
     if (navigator.share) {
       try {
-        return await navigator.share({ title, url });
+        return await navigator.share(text ? { title, text, url } : { title, url });
       } catch (error) {
         // Closing the share menu is not a problem to report.
         if ((error as Error).name === "AbortError") return;
       }
     }
+    const words = text ? `${text}\n${url}` : url;
     let copied = false;
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(words);
       copied = true;
     } catch {
-      copied = copyOldWay(url);
+      copied = copyOldWay(words);
     }
     toast(copied ? t.copied : t.copyYourself(url));
   };

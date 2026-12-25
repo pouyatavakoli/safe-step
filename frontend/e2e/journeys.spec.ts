@@ -252,8 +252,7 @@ test("a guest chooses a cat, logs in, cancels once, pays, and finds the cat a ho
   await page.getByRole("button", { name: "Pay", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Simorgh has moved in" })).toBeVisible();
   await page.getByRole("link", { name: "See it on the map" }).click();
-  await expect(page).toHaveURL(/\/tehran\?place=tajrish$/);
-  await page.getByRole("button", { name: "Simorgh, a cat" }).click();
+  await expect(page).toHaveURL(/\/tehran\?cat=\d+$/);
   await expect(page.getByRole("dialog", { name: "Simorgh" }).getByRole("link", { name: "Neda" })).toBeVisible();
 });
 
