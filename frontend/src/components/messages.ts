@@ -5,7 +5,7 @@ type Shared = {
   skip: string; map: string; cities: string; neighborhoods: string; about: string; help: string; rules: string; privacy: string; terms: string; moreLinks: string; mainPages: string; me: string; areas: string; cats: string; showMore: string; showLess: string; login: string; register: string; logout: string; account: string;
   profile: string; settings: string; admin: string; menu: string; close: string; cancel: string; showPassword: string; askLogin: string; askLoginLead: string; notNow: string; loginNeeded: string; loginNeededLead: string; loggedOut: string; save: string; saved: string;
   loading: string; back: string; stepTo: (step: string, name: string) => string; retry: string; clearSearch: string; previous: string; next: string; more: string; pageOf: (page: string, pages: string) => string; description: string;
-  unsent: string; keepWriting: string; throwAway: string; share: string; copied: string; home: (city: string) => string; needsConnection: string; errors: Record<ApiErrorCode, string>;
+  unsent: string; keepWriting: string; throwAway: string; share: string; copied: string; copyYourself: (link: string) => string; home: (city: string) => string; needsConnection: string; errors: Record<ApiErrorCode, string>;
   waitMinutes: (minutes: string) => string;
   banned: string;
   bannedUntil: (date: string) => string;
@@ -63,6 +63,7 @@ export const shared = defineMessages<Shared>(
     throwAway: "Throw it away",
     share: "Share",
     copied: "Link copied",
+    copyYourself: (link) => `Your browser could not copy the link. Copy it here: ${link}`,
     home: (city) => `The map of ${city} on SafeStep`,
     needsConnection: "You have no connection now. Try again when you are back online.",
     errors: {
@@ -132,6 +133,7 @@ export const shared = defineMessages<Shared>(
       throwAway: "دور ریختن",
       share: "هم‌رسانی",
       copied: "پیوند رونوشت شد",
+      copyYourself: (link) => `مرورگر نتوانست پیوند را رونوشت کند. آن را از اینجا بردارید: \u2066${link}\u2069`,
       home: (city) => `نقشهٔ ${city} در سیف‌استپ`,
       needsConnection: "اکنون اتصال ندارید. وقتی دوباره وصل شدید تلاش کنید.",
       errors: {
