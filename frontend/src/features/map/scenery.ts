@@ -1,14 +1,28 @@
-import type { Land, Place } from "./city";
+import type { Feature, Land, Place } from "./city";
 import type { PieceName } from "./drawings";
-import { bounds, contains, edgeDistance, liftAt, project, type Point } from "./geometry";
+import { emblemNames, type EmblemName } from "./emblems";
+import { area, bounds, contains, edgeDistance, liftAt, project, type Point, type Ring } from "./geometry";
 
 const mix: Record<Land, PieceName[]> = {
-  forest: ["tree", "cypress", "tree", "hill"],
-  meadow: ["tree", "house", "tree", "flats"],
-  wheat: ["flats", "house", "tree", "flats"],
-  brick: ["house", "dome", "house", "house"],
-  stone: ["hill", "cypress", "hill", "house"],
-  sand: ["house", "flats", "cypress", "house"],
+  forest: ["tree", "cypress", "tree", "tree", "pomegranate", "cypress"],
+  meadow: ["tree", "house", "tree", "flats", "pomegranate", "house"],
+  wheat: ["flats", "house", "tree", "flats", "house", "shop"],
+  brick: ["house", "courtyard", "house", "dome", "courtyard", "tree"],
+  stone: ["hill", "cypress", "hill", "house", "goat", "tree"],
+  sand: ["house", "flats", "cypress", "house", "highrise", "tree"],
+};
+
+/** What a tile is known for. These drawings come first, so every tile shows them. */
+const signs: Record<Feature, PieceName[]> = {
+  park: ["pool", "tree", "tree"],
+  farm: ["field", "field", "field"],
+  factory: ["factory", "factory"],
+  train: ["train"],
+  market: ["shop", "shop", "shop"],
+  campus: ["highrise", "flats"],
+  sport: ["pitch"],
+  water: ["pool", "cypress"],
+  ruins: ["ruin"],
 };
 
 /** Numbers that look random but are the same on every visit, so the city never rearranges itself. */
@@ -21,29 +35,95 @@ function steadyRandom(text: string) {
 
 export type PlacedPiece = { name: PieceName; x: number; y: number; scale: number };
 
-const maxPieces = 9;
+/** Large tiles hold more drawings than small ones. */
+const piecesFor = (place: Place) => Math.round(Math.max(4, Math.min(20, Math.abs(area(place.rings[0]!)) / 210)));
 
-/** Places drawings on a tile, clear of its edge, its token, its name and each other. */
-export function scatter(place: Place): PlacedPiece[] {
+/** The way from the middle of a tile to a point on its edge, if it stays on the tile. */
+const reaches = (ring: Ring, from: Point, to: Point) => [0.25, 0.5, 0.75, 0.93].every((part) => contains(ring, [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part]));
+
+/** Two or three streets that leave the middle of the tile in different directions. */
+export function streets(place: Place): { ends: Point[]; path: string } {
+  const ring = place.rings[0]!;
+  const { centre } = place;
+  const sides = ring
+    .map((a, i): { middle: Point; length: number } => {
+      const b = ring[(i + 1) % ring.length]!;
+      return { middle: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], length: Math.hypot(a[0] - b[0], a[1] - b[1]) };
+    })
+    .sort((a, b) => b.length - a.length);
+  const angle = ([x, y]: Point) => Math.atan2(y - centre[1], x - centre[0]);
+  const ends: Point[] = [];
+  for (const { middle } of sides) {
+    if (ends.length === 3) break;
+    const apart = ends.every((end) => Math.cos(angle(end) - angle(middle)) < 0.35);
+    if (apart && reaches(ring, centre, middle)) ends.push(middle);
+  }
+  const lift = liftAt(centre, true);
+  const [x, y] = project(centre, lift);
+  const n = (value: number) => value.toFixed(1);
+  const path = ends
+    .map((end) => {
+      const [ex, ey] = project(end, lift);
+      return `M${n(x)} ${n(y)}Q${n((x + ex) / 2 + (ey - y) * 0.09)} ${n((y + ey) / 2 - (ex - x) * 0.09)} ${n(ex)} ${n(ey)}`;
+    })
+    .join("");
+  return { ends, path };
+}
+
+/** Places drawings on a tile, clear of its edge, its token, its name, its streets and landmarks, and each other. */
+export function scatter(place: Place, landmarks: readonly Point[] = []): PlacedPiece[] {
   const ring = place.rings[0]!;
   const random = steadyRandom(place.slug);
   const box = bounds(ring);
+  const most = piecesFor(place);
+  const { ends } = streets(place);
+  const onStreet = (spot: Point) => ends.some((end) => edgeDistance([place.centre, end], spot) < 3.4);
   const spots: Point[] = [];
-  for (let i = 0; i < 260 && spots.length < maxPieces; i++) {
-    const spot: Point = [box.left + random() * (box.right - box.left), box.top + random() * (box.bottom - box.top)];
+  const free = (spot: Point, edge: number, gap: number, token: number) => {
     const [dx, dy] = [spot[0] - place.centre[0], spot[1] - place.centre[1]];
-    if (!contains(ring, spot) || edgeDistance(ring, spot) < 4.5) continue;
-    if (Math.abs(dx) < 17 && dy > -15 && dy < 30) continue;
-    if (spots.some((other) => Math.hypot(other[0] - spot[0], (other[1] - spot[1]) * 1.2) < 11)) continue;
-    spots.push(spot);
+    return (
+      contains(ring, spot) &&
+      edgeDistance(ring, spot) >= edge &&
+      !(Math.abs(dx) < 15 * token && dy > -15 * token && dy < 24 * token) &&
+      !landmarks.some((at) => Math.abs(at[0] - spot[0]) < 19 && spot[1] - at[1] > -24 && spot[1] - at[1] < 9) &&
+      !spots.some((other) => Math.hypot(other[0] - spot[0], (other[1] - spot[1]) * 1.25) < gap)
+    );
+  };
+  // Small tiles have little room, so the rules get softer until at least two drawings fit.
+  for (const [edge, gap, token, street] of [[4.5, 10, 1, true], [3, 7, 1, true], [1.6, 5, 0.7, false], [0.6, 3, 0.4, false]] as const) {
+    for (let i = 0; i < 320 && spots.length < most; i++) {
+      const spot: Point = [box.left + random() * (box.right - box.left), box.top + random() * (box.bottom - box.top)];
+      if (free(spot, edge, gap, token) && !(street && onStreet(spot))) spots.push(spot);
+    }
+    if (spots.length >= Math.min(2, most)) break;
   }
+  const first = place.has.flatMap((feature) => signs[feature]);
+  const names = spots.map((_, i) => first[i] ?? mix[place.land][Math.floor(random() * 6)]!);
   const lift = liftAt(place.centre, true);
   return spots
-    .sort((a, b) => a[1] - b[1])
-    .map((spot) => {
+    .map((spot, i) => {
       const [x, y] = project(spot, lift);
-      return { name: mix[place.land][Math.floor(random() * 4)]!, x, y, scale: 0.62 + random() * 0.12 };
-    });
+      return { name: names[i]!, x, y, scale: 0.6 + random() * 0.14 };
+    })
+    .sort((a, b) => a.y - b.y);
+}
+
+/** Moves a landmark aside when it would stand behind the score of its tile. */
+export function standClear(at: Point, place: Place | undefined): Point {
+  if (!place) return at;
+  const [dx, dy] = [at[0] - place.centre[0], at[1] - place.centre[1]];
+  if (Math.abs(dx) > 24 || dy < -20 || dy > 44) return at;
+  const inside = [Math.sign(dx) || 1, -(Math.sign(dx) || 1)]
+    .map((side): Point => [place.centre[0] + side * 26, place.centre[1] + Math.max(-4, Math.min(12, dy))])
+    .find((spot) => contains(place.rings[0]!, spot));
+  return inside ?? at;
+}
+
+/** The carving on the back of a locked tile: always the same one for the same place. */
+export function carving(place: Place): { name: EmblemName; x: number; y: number; scale: number } {
+  const [x, y] = project(place.centre, liftAt(place.centre, false));
+  const room = edgeDistance(place.rings[0]!, place.centre);
+  return { name: emblemNames[Math.floor(steadyRandom(place.slug)() * emblemNames.length)]!, x, y, scale: Math.min(2.1, (room * 0.8) / 12) };
 }
 
 export type Peak = { front: string; shade: string; snow: string | null; near: boolean };

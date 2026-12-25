@@ -14,6 +14,12 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
+it("tells the story of an ancient place, also while its tile is locked", () => {
+  connectSampleApi();
+  show(<PlacePanel place={findPlace("safayieh")!} locked onClose={vi.fn()} onChanged={vi.fn()} />);
+  expect(screen.getByRole("region")).toHaveTextContent(/Cheshmeh Ali.*more than 7,000 years/);
+});
+
 const panel = (slug: string, onChanged = vi.fn()) => <PlacePanel place={findPlace(slug)!} locked={false} onClose={vi.fn()} onChanged={onChanged} />;
 
 describe("neighbourhood panel", () => {

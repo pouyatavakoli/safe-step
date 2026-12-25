@@ -9,7 +9,8 @@ import { Tabs } from "@/components/Tabs";
 import { useGate } from "@/components/useGate";
 import { contentMessages } from "@/features/content/messages";
 import { PostList } from "@/features/content/PostList";
-import type { Place } from "@/features/map/city";
+import { landmarksIn, type Place } from "@/features/map/city";
+import { landmarkPieces } from "@/features/map/landmarks";
 import { mapMessages } from "@/features/map/messages";
 import { PlaceShape } from "@/features/map/PlaceShape";
 import { SafetySummary } from "@/features/safety/SafetySummary";
@@ -25,7 +26,7 @@ type Props = { place: Place; locked: boolean; onClose: () => void; /** Called wh
 export function PlacePanel({ place, locked, onClose, onChanged }: Props) {
   return (
     <Frame place={place} onClose={onClose}>
-      {locked ? <Locked /> : <Open slug={place.slug} onChanged={onChanged} />}
+      {locked ? <Locked slug={place.slug} /> : <Open slug={place.slug} onChanged={onChanged} />}
     </Frame>
   );
 }
@@ -66,16 +67,45 @@ function Frame({ place, onClose, children }: { place: Place; onClose: () => void
   );
 }
 
-function Locked() {
+function Locked({ slug }: { slug: string }) {
   const t = useMessages(placeMessages);
   return (
-    <div className="flex gap-3 rounded-lg bg-wash p-4">
-      <LockClosedIcon className="mt-0.5 size-5 shrink-0" />
-      <div>
-        <p className="font-semibold">{t.lockedTitle}</p>
-        <p className="text-muted">{t.lockedLead}</p>
+    <div className="grid gap-6">
+      <div className="flex gap-3 rounded-lg bg-wash p-4">
+        <LockClosedIcon className="mt-0.5 size-5 shrink-0" />
+        <div>
+          <p className="font-semibold">{t.lockedTitle}</p>
+          <p className="text-muted">{t.lockedLead}</p>
+        </div>
       </div>
+      <Landmarks slug={slug} />
     </div>
+  );
+}
+
+/** The famous places on a tile, and stories about the oldest ones. */
+function Landmarks({ slug }: { slug: string }) {
+  const t = useMessages(placeMessages);
+  const language = useLocale() === "fa" ? "fa" : "en";
+  const list = landmarksIn(slug);
+  if (!list.length) return null;
+  return (
+    <section>
+      <h3 className="text-lg">{t.landmarks}</h3>
+      <ul className="mt-2 grid gap-2.5">
+        {list.map((landmark) => (
+          <li key={landmark.en} className="flex items-center gap-3.5 rounded-lg bg-wash p-3">
+            <svg viewBox={landmark.kind === "milad" ? "-34 -64 68 66" : "-26 -34 52 44"} className="h-16 w-16 shrink-0" aria-hidden="true">
+              {landmarkPieces[landmark.kind]}
+            </svg>
+            <div>
+              <strong>{landmark[language]}</strong>
+              {landmark.ancient && <p className="text-[15px] text-muted">{landmark.ancient[language]}</p>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -100,6 +130,7 @@ function Open({ slug, onChanged }: { slug: string; onChanged: () => void }) {
             {data.my_rating ? t.changeRating : t.rate}
           </Button>
           <SafetySummary lines={data.safety} />
+          <Landmarks slug={slug} />
           {rating && (
             <RateDialog
               place={data}

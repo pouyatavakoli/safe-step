@@ -18,7 +18,9 @@
   --gap: #0f6d73;
   --locked: #4fabaa;
   --locked-side: #2c8688;
-  --locked-line: #6fc0bd;
+  --carving: #86cfcb;
+  --road: #fff8e580;
+  --snow: #ffffff;
   --token-face: var(--color-token);
   --token-rim: var(--color-token-edge);
   --peak-far: #7fa3b5;
@@ -38,7 +40,13 @@
   --gap: #0b2338;
   --locked: #2a526d;
   --locked-side: #1a3b54;
-  --locked-line: #3a6684;
+  --carving: #46779a;
+  --road: #ffe7a62e;
+  --snow: #93a7ba;
+  --peak-far: #40566a;
+  --peak-far-shade: #344a5e;
+  --peak-near: #364e5e;
+  --peak-near-shade: #2a404f;
   --token-face: #ffe7a6;
   --token-rim: #c49a3c;
   --forest: #2b5f4c;
@@ -173,35 +181,20 @@
   transition: transform 1.1s cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 
-.board .win {
-  fill: #fff;
-  opacity: 0.75;
+.board .mountains path {
   transition: fill 0.7s;
 }
 
-.board .beacon {
-  opacity: 0;
+.board .road {
+  fill: none;
+  stroke: var(--road);
+  stroke-width: 2.4;
+  stroke-linecap: round;
 }
 
-.board[data-time="night"] .win {
-  fill: #ffd45e;
-  opacity: 1;
-}
-
-.board[data-time="night"] .beacon {
-  opacity: 1;
-}
-
-.board[data-time="night"] :is(.leaf, .wall) {
-  filter: brightness(0.62);
-}
-
-.board .mountains {
-  transition: filter 0.7s;
-}
-
-.board[data-time="night"] .mountains {
-  filter: brightness(0.5) saturate(0.8);
+.board .emblem {
+  color: var(--carving);
+  --carved: var(--locked);
 }
 
 .board .credit {
