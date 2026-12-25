@@ -1,6 +1,6 @@
 "use client";
 
-import { BuildingOffice2Icon, ListBulletIcon, MapIcon, UserCircleIcon } from "@heroicons/react/24/outline";
+import { BuildingOffice2Icon, HeartIcon, ListBulletIcon, MapIcon, UserCircleIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMessages } from "@/lib/i18n/client";
@@ -16,6 +16,7 @@ export function TabBar() {
     { href: "/", label: t.map, icon: MapIcon, here: path === "/" },
     { href: "/neighborhoods", label: t.areas, icon: ListBulletIcon, here: path === "/neighborhoods" },
     { href: "/cities", label: t.cities, icon: BuildingOffice2Icon, here: path === "/cities" },
+    { href: "/cats", label: t.cats, icon: HeartIcon, here: path.startsWith("/cats") },
     me
       ? { href: "/account", label: t.me, icon: UserCircleIcon, here: path.startsWith("/account") || path === `/users/${me.id}` }
       : { href: "/login", label: t.login, icon: UserCircleIcon, here: path === "/login" },

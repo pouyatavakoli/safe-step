@@ -1,0 +1,237 @@
+"use client";
+
+import { SparklesIcon } from "@heroicons/react/24/outline";
+import { useSearchParams } from "next/navigation";
+import { useRef, useState } from "react";
+import { Button, ButtonLink } from "@/components/Button";
+import { Choice } from "@/components/Choice";
+import { SelectField, TextField } from "@/components/Field";
+import { FormError } from "@/components/FormError";
+import { Loading, LoadError } from "@/components/Status";
+import { Switch } from "@/components/Switch";
+import { useErrorText } from "@/components/useErrorText";
+import { useGate } from "@/components/useGate";
+import type { Land } from "@/features/map/city";
+import { usePlaceName } from "@/features/map/usePlaceName";
+import { ApiError } from "@/lib/api";
+import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
+import type { CatActivity, CatBreed, CatShop } from "@/lib/types";
+import { useApi } from "@/lib/useApi";
+import { useSubmit } from "@/lib/useSubmit";
+import { CatPicture } from "./CatArt";
+import { CatScene } from "./CatScene";
+import { catMessages, nameIdeas } from "./messages";
+import { catNamePattern, maxCatName, priceOf } from "./rules";
+import { usePay } from "./usePay";
+
+const activities: CatActivity[] = ["sleep", "walk", "groom", "play", "guard"];
+
+export function Shop() {
+  const t = useMessages(catMessages);
+  const { data: shop, error, reload } = useApi<CatShop>("/cats/shop");
+  return (
+    <main id="main" className="page">
+      <Hero />
+      {error ? <LoadError error={error} retry={reload} /> : !shop ? <Loading /> : shop.homes.length ? <Maker shop={shop} reload={reload} /> : null}
+      <section className="mt-12 grid items-start gap-5 md:grid-cols-2">
+        <div>
+          <h2 className="text-xl">{t.goodToKnow}</h2>
+          <ul className="mt-2 list-disc space-y-1.5 ps-5 text-muted">
+            {t.facts.map((fact) => (
+              <li key={fact}>{fact}</li>
+            ))}
+          </ul>
+        </div>
+        <div className="card">
+          <p className="font-semibold">{t.justGiveText}</p>
+          <ButtonLink href="/cats/give" variant="plain" className="mt-3">
+            {t.justGive}
+          </ButtonLink>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function Hero() {
+  const t = useMessages(catMessages);
+  return (
+    <header className="overflow-hidden rounded-2xl bg-teal text-white">
+      <div className="px-5 pt-7 md:px-10 md:pt-10">
+        <h1 className="font-display text-4xl font-normal leading-tight md:text-5xl">{t.title}</h1>
+        <p className="mt-3 max-w-[58ch] text-lg">{t.lead}</p>
+      </div>
+      <div className="cat-parade" dir="ltr">
+        <CatPicture breed="griffin" activity="walk" className="max-md:hidden" />
+        <CatPicture breed="lion" activity="walk" />
+        <CatPicture breed="lotus" activity="walk" />
+        <CatPicture breed="gardener" activity="play" className="max-md:hidden" />
+        <CatPicture breed="immortal" activity="guard" />
+      </div>
+    </header>
+  );
+}
+
+function Maker({ shop, reload }: { shop: CatShop; reload: () => void }) {
+  const t = useMessages(catMessages);
+  const format = useFormat();
+  const locale = useLocale();
+  const nameOf = usePlaceName();
+  const gate = useGate();
+  const pay = usePay();
+  const errorText = useErrorText();
+  const query = useSearchParams();
+  const nameField = useRef<HTMLDivElement>(null);
+
+  const homes = shop.homes.map((home) => ({ ...home, name: nameOf(home.slug) })).sort((a, b) => a.name.localeCompare(b.name, locale));
+  const free = homes.filter((home) => home.free > 0);
+  const [breed, setBreed] = useState<CatBreed>(() => shop.cats.find((cat) => cat.breed === query.get("cat"))?.breed ?? "lion");
+  const [name, setName] = useState(() => (query.get("name") ?? "").slice(0, maxCatName));
+  const [slug, setSlug] = useState(() => (free.find((home) => home.slug === query.get("place")) ?? free[0] ?? homes[0]!).slug);
+  const [activity, setActivity] = useState<CatActivity>(() => activities.find((one) => one === query.get("does")) ?? "walk");
+  const [days, setDays] = useState(() => shop.stays.find((stay) => stay.days === Number(query.get("days")))?.days ?? shop.stays[Math.min(1, shop.stays.length - 1)]!.days);
+  const [anonymous, setAnonymous] = useState(query.get("unnamed") === "1");
+  const [checked, setChecked] = useState(false);
+
+  const nameOk = catNamePattern.test(name.trim());
+  const placeOk = homes.find((home) => home.slug === slug)!.free > 0;
+  const { busy, error, submit } = useSubmit(async () => {
+    try {
+      await pay({ kind: "cat", breed, name: name.trim(), neighborhood_slug: slug, activity, days, anonymous });
+    } catch (problem) {
+      if (problem instanceof ApiError && problem.code === "conflict") reload();
+      throw problem;
+    }
+  });
+
+  /** Keeps the choices in the address, so they survive a login and a payment that is cancelled. */
+  function remember() {
+    const choices = new URLSearchParams({ cat: breed, name: name.trim(), place: slug, does: activity, days: String(days), ...(anonymous && { unnamed: "1" }) });
+    window.history.replaceState(null, "", `/cats?${choices}`);
+  }
+
+  function start() {
+    setChecked(true);
+    if (!nameOk || !placeOk) {
+      nameField.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+      if (!nameOk) nameField.current?.querySelector("input")?.focus();
+      return;
+    }
+    remember();
+    gate(() => void submit());
+  }
+
+  const leaves = new Date();
+  leaves.setDate(leaves.getDate() + days);
+  const shownName = name.trim() || t.noName;
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        start();
+      }}
+      noValidate
+    >
+      <fieldset className="mt-8">
+        <legend className="text-2xl font-bold">{t.choose}</legend>
+        <div className="mt-3 grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
+          {shop.cats.map((cat) => (
+            <label key={cat.breed} className="cat-card">
+              <input type="radio" name="breed" checked={breed === cat.breed} onChange={() => setBreed(cat.breed)} className="absolute inset-0 cursor-pointer opacity-0" />
+              <span className="cat-stage" style={{ background: `var(--${stages[cat.breed].land})` }}>
+                <CatPicture breed={cat.breed} activity={stages[cat.breed].does} className="h-full w-full" />
+              </span>
+              <span className="block px-3 pb-3 pt-2.5">
+                <strong className="block">{t.breeds[cat.breed].name}</strong>
+                <span className="block text-sm text-muted">{t.fromPrice(format.number(cat.weekly_price))}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        <p aria-live="polite" className="mt-4 max-w-[70ch] border-s-4 border-sun ps-4 text-lg">
+          {t.breeds[breed].story}
+        </p>
+      </fieldset>
+
+      <h2 className="mt-10 text-2xl">{t.makeYours}</h2>
+      <div className="mt-3 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)]">
+        <div className="lg:col-start-2 lg:row-start-1">
+          <CatScene slug={slug} breed={breed} activity={activity} tag={shownName} label={t.preview(shownName, nameOf(slug))} />
+        </div>
+        <div ref={nameField} className="card grid gap-5 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <TextField label={t.name} hint={t.nameHint} error={checked && !nameOk && t.nameError} value={name} maxLength={maxCatName} autoComplete="off" onChange={(event) => setName(event.target.value)} />
+            </div>
+            <Button
+              variant="plain"
+              className="mt-[30px]"
+              onClick={() => {
+                const ideas = nameIdeas[locale];
+                setName(ideas[(ideas.indexOf(name) + 1) % ideas.length]!);
+              }}
+            >
+              <SparklesIcon className="size-5" />
+              {t.suggest}
+            </Button>
+          </div>
+          <SelectField label={t.place} error={checked && !placeOk && t.placeError} value={slug} onChange={(event) => setSlug(event.target.value)}>
+            {homes.map((home) => (
+              <option key={home.slug} value={home.slug} disabled={!home.free}>
+                {`${home.name} (${home.free ? t.freeHere(home.free, format.number(home.free)) : t.full})`}
+              </option>
+            ))}
+          </SelectField>
+          <Choice legend={t.does} options={activities.map((value) => ({ value, label: t.activities[value] }))} value={activity} onChange={setActivity} />
+          <Choice
+            legend={t.stay}
+            options={shop.stays.map((stay) => ({
+              value: stay.days,
+              label: (
+                <>
+                  <strong className="block">{t.days(format.number(stay.days))}</strong>
+                  <span className="block text-sm">{t.toman(format.number(priceOf(shop, breed, stay.days)))}</span>
+                </>
+              ),
+            }))}
+            value={days}
+            onChange={setDays}
+          />
+          <div>
+            <Switch label={t.unnamed} checked={anonymous} onChange={setAnonymous} />
+            <p className="text-sm text-muted">{t.unnamedHint}</p>
+          </div>
+        </div>
+        <div className="card lg:col-start-2 lg:row-start-2">
+          <p className="flex items-baseline justify-between gap-3">
+            <span className="font-semibold">{t.total}</span>
+            <strong className="font-display text-3xl font-normal">{t.toman(format.number(priceOf(shop, breed, days)))}</strong>
+          </p>
+          <p className="mt-1 text-[15px] text-muted">
+            {t.leaves(format.date(leaves.toISOString()))}. {t.once}
+          </p>
+          <Button type="submit" disabled={busy} className="mt-4 w-full">
+            {t.pay}
+          </Button>
+          <div className="mt-3 grid gap-3">
+            <FormError>{error ? (error instanceof ApiError && error.code === "conflict" ? t.tooLate : errorText(error)) : null}</FormError>
+            <p className="text-sm text-muted">{t.payNote}</p>
+          </div>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+/** How each cat poses on its card, on a colour that suits it. */
+const stages: Record<CatBreed, { land: Land; does: CatActivity }> = {
+  lotus: { land: "forest", does: "groom" },
+  lion: { land: "meadow", does: "walk" },
+  griffin: { land: "wheat", does: "walk" },
+  immortal: { land: "sand", does: "guard" },
+  scribe: { land: "brick", does: "groom" },
+  ibex: { land: "forest", does: "guard" },
+  courier: { land: "sand", does: "walk" },
+  gardener: { land: "meadow", does: "play" },
+};

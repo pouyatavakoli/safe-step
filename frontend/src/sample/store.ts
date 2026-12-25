@@ -1,5 +1,5 @@
 import { places } from "@/features/map/city";
-import type { Activity, ApplicationStatus, Ban, City, Notification, PermissionKey, PlaceStatus, Rating, Relationship, Role, SafetyDimension } from "@/lib/types";
+import type { Activity, ApplicationStatus, Ban, Cat, CatBreed, City, Donation, Notification, PermissionKey, PlaceStatus, Rating, Relationship, Role, SafetyDimension } from "@/lib/types";
 import * as seed from "./data";
 
 export type StoredUser = {
@@ -49,6 +49,9 @@ export type StoredArea = {
 
 export type StoredNotification = Omit<Notification, "actor"> & { user_id: number; actor_id: number | null };
 
+export type StoredCat = Omit<Cat, "owner"> & { owner_id: number; anonymous: boolean };
+export type StoredDonation = Omit<Donation, "cat"> & { user_id: number; cat_id: number | null };
+
 export type Store = {
   nextId: number;
   users: StoredUser[];
@@ -63,6 +66,9 @@ export type Store = {
   settings: Record<string, number>;
   activity: Activity[];
   notifications: StoredNotification[];
+  cats: StoredCat[];
+  donations: StoredDonation[];
+  catPrices: Record<CatBreed, number>;
 };
 
 const day = 86_400_000;
@@ -137,6 +143,12 @@ export function createStore(): Store {
 
   return {
     notifications,
+    cats: seed.cats.map((cat) => ({
+      id: id(), owner_id: cat.owner, breed: cat.breed, name: cat.name, neighborhood_slug: cat.slug, activity: cat.activity, anonymous: cat.anonymous ?? false,
+      ends_at: new Date(Date.now() + cat.daysLeft * day).toISOString(),
+    })),
+    donations: [],
+    catPrices: { ...seed.catPrices },
     users: seed.users.map((u) => ({
       id: u.id,
       email: u.email,

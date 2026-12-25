@@ -1,4 +1,4 @@
-import type { City, PermissionKey, PostKind, SafetyDimension } from "@/lib/types";
+import type { CatActivity, CatBreed, CatShop, City, PermissionKey, PostKind, SafetyDimension } from "@/lib/types";
 
 /** Invented accounts for trying the site locally. They all use this password. */
 export const samplePassword = "walk-safely-1";
@@ -42,6 +42,24 @@ export const cities: Omit<City, "open_count">[] = [
   { id: 3, name: "Shiraz", slug: "shiraz", status: "locked" },
   { id: 4, name: "Tabriz", slug: "tabriz", status: "locked" },
   { id: 5, name: "Yazd", slug: "yazd", status: "locked" },
+];
+
+/** Sample prices for a week, in toman. */
+export const catPrices: Record<CatBreed, number> = { lotus: 60_000, lion: 80_000, griffin: 90_000, immortal: 80_000, scribe: 50_000, ibex: 70_000, courier: 50_000, gardener: 60_000 };
+export const catStays: CatShop["stays"] = [
+  { days: 7, weeks_paid: 1 },
+  { days: 30, weeks_paid: 3 },
+  { days: 90, weeks_paid: 7 },
+];
+
+/** Cats that already live on the map. */
+export const cats: { owner: number; breed: CatBreed; name: string; slug: string; activity: CatActivity; anonymous?: boolean; daysLeft: number }[] = [
+  { owner: 4, breed: "lion", name: "Kourosh", slug: "tajrish", activity: "guard", daysLeft: 41 },
+  { owner: 3, breed: "gardener", name: "Anar", slug: "bazaar", activity: "play", daysLeft: 12 },
+  { owner: 6, breed: "griffin", name: "Homa", slug: "vanak", activity: "walk", daysLeft: 23 },
+  { owner: 1, breed: "scribe", name: "دبیر", slug: "tehran-university", activity: "sleep", anonymous: true, daysLeft: 5 },
+  { owner: 2, breed: "lotus", name: "Atossa", slug: "keshavarz-park-laleh", activity: "groom", daysLeft: 64 },
+  { owner: 6, breed: "courier", name: "Chapar", slug: "saadat-abad", activity: "walk", daysLeft: 30 },
 ];
 
 export const openSlugs = new Set(

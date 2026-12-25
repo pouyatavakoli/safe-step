@@ -32,7 +32,7 @@ const sizes = [
   [1024, 768],
   [844, 390],
 ] as const;
-const paths = ["/", "/?place=bazaar", "/neighborhoods", "/cities", "/posts/1000", "/account", "/account/settings", "/notifications", "/help", "/admin", "/admin/neighborhoods", "/admin/reports", "/admin/users"];
+const paths = ["/", "/?place=bazaar", "/neighborhoods", "/cities", "/cats", "/cats/give", "/posts/1000", "/account", "/account/settings", "/notifications", "/help", "/admin", "/admin/neighborhoods", "/admin/reports", "/admin/users"];
 
 for (const [width, height] of sizes) {
   test(`every page fits ${width} × ${height}, with room for fingers`, async ({ page, logIn, speak }) => {

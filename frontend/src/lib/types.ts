@@ -155,3 +155,37 @@ export type Activity = {
   created_at: string;
 };
 export type Stats = { open_reports: number; pending_applications: number; open_neighborhoods: number; banned_users: number };
+
+export type CatBreed = "lotus" | "lion" | "griffin" | "immortal" | "scribe" | "ibex" | "courier" | "gardener";
+export type CatActivity = "sleep" | "walk" | "groom" | "play" | "guard";
+/** A cat on the map. Its owner is empty when they asked to stay unnamed. */
+export type Cat = {
+  id: number;
+  breed: CatBreed;
+  name: string;
+  neighborhood_slug: string;
+  activity: CatActivity;
+  owner: { id: number; display_name: string } | null;
+  /** Empty until the payment arrives. */
+  ends_at: string | null;
+};
+export type CatShop = {
+  /** Prices for one week, in toman. */
+  cats: { breed: CatBreed; weekly_price: number }[];
+  /** A stay costs the weekly price times `weeks_paid`, so longer stays cost less for each week. */
+  stays: { days: number; weeks_paid: number }[];
+  min_gift: number;
+  max_gift: number;
+  /** Every open neighbourhood, and how many more cats fit there. */
+  homes: { slug: string; free: number }[];
+};
+export type Donation = {
+  id: number;
+  kind: "gift" | "cat";
+  status: "pending" | "paid" | "cancelled" | "failed";
+  amount: number;
+  days: number | null;
+  anonymous: boolean;
+  cat: Cat | null;
+  created_at: string;
+};

@@ -28,6 +28,19 @@ const pages: { path: string; as?: string; open?: (page: Page) => Promise<void> }
   { path: "/neighborhoods" },
   { path: "/posts/1000" },
   { path: "/notifications", as: "neda" },
+  { path: "/cats" },
+  { path: "/cats", open: (page) => page.locator("form button[type=submit]").click() },
+  { path: "/cats/give", as: "neda" },
+  { path: "/cats/pay/404", as: "neda" },
+  {
+    path: "/cats/give",
+    as: "neda",
+    open: async (page) => {
+      await page.locator("form button[type=submit]").click();
+      await expect(page).toHaveURL(/\/cats\/pay\//);
+      await expect(page.getByRole("main").getByRole("button")).toHaveCount(3);
+    },
+  },
   { path: "/about" },
   { path: "/help" },
   { path: "/rules" },
