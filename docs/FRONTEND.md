@@ -151,7 +151,7 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `PATCH /api/admin/contents/{id}` | Remove or restore a post, with a reason |
 | `GET /api/admin/users`, `POST`, `DELETE /api/admin/users/{id}/ban` | Users and bans |
 | `GET /api/admin/applications`, `POST /api/admin/applications/{id}/decide` | Applications |
-| `GET /api/admin/team`, `POST /api/admin/team/{id}/grants`, `DELETE /api/admin/grants/{id}` | Permissions |
+| `GET /api/admin/team`, `DELETE /api/admin/team/{id}`, `POST /api/admin/team/{id}/grants`, `DELETE /api/admin/grants/{id}` | Admins and their permissions. The first `DELETE` makes an admin an ordinary user |
 | `PATCH /api/admin/safety/dimensions/{id}`, `POST /api/admin/safety/dimensions/{id}/options`, `PATCH /api/admin/safety/options/{id}` | Safety choices |
 | `GET /api/admin/settings`, `PUT /api/admin/settings/{key}` | Score settings |
 
