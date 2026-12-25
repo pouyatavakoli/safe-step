@@ -131,20 +131,41 @@ export function createStore(): Store {
     contents.push(row);
     return row;
   };
-  const reported: StoredContent[] = [];
-  for (const { city_slug, slug } of areas.filter((area) => area.status === "open")) {
-    const place = { city_slug, neighborhood_slug: slug };
-    // The bazaar has the first posts, which the reports and tests point to. Other places get a few each.
-    seed.posts.forEach((p, i) => {
-      if (slug === "bazaar" ? i > 7 : steady(`${slug} ${i}`) > 0.2) return;
-      const root = add({ kind: p.kind, author_id: p.author, ...place, title: p.title, body: p.body, option_ids: p.options ?? [], base_score: p.score, created_at: ago(p.days) });
-      if (slug === "bazaar") reported[i] = root;
-      if (i > 1) return;
-      seed.replies.forEach((r, j) =>
-        add({ kind: "comment", author_id: r.author, ...place, body: r.body, parent_id: root.id, root_id: root.id, depth: 1, base_score: r.score, created_at: ago(p.days - 0.5 - j * 0.1) }),
-      );
+  const reply = (root: StoredContent, turn: number, days: number, by = seed.writers.filter((writer) => writer !== root.author_id)) =>
+    add({
+      kind: "comment", author_id: by[turn % by.length]!, city_slug: root.city_slug, neighborhood_slug: root.neighborhood_slug, body: seed.replies[turn % seed.replies.length]!,
+      parent_id: root.id, root_id: root.id, depth: 1, base_score: Math.round(steady(`reply ${turn}`) * 14), created_at: ago(days),
     });
-  }
+
+  // The bazaar comes first, because reports and tests point to its posts.
+  const reported = seed.posts.map((p, i) => {
+    const root = add({ kind: p.kind, author_id: p.author, city_slug: "tehran", neighborhood_slug: "bazaar", title: p.title, body: p.body, option_ids: p.options ?? [], base_score: p.score, created_at: ago(p.days) });
+    if (i < 2) [6, 4].forEach((author, j) => reply(root, j, p.days - 0.5 - j * 0.1, [author]));
+    return root;
+  });
+
+  // Every other place has two to five posts. They take turns, so that the newest posts of a place, of a person and of
+  // the whole site all say something different.
+  const others = maps
+    .flatMap((city) => city.places.map((place) => ({ ...place, city: city.slug })))
+    .filter((place) => seed.openSlugs[place.city]?.has(place.slug) && place.slug !== "bazaar")
+    .sort((a, b) => steady(a.city + a.slug) - steady(b.city + b.slug));
+  let replyTurn = 2;
+  others.forEach((place, i) => {
+    const posts = 2 + Math.floor(steady(`${place.slug} posts`) * 4);
+    for (let n = 0; n < posts; n++) {
+      const turn = i + n * others.length;
+      const text = seed.texts[turn % seed.texts.length]!;
+      const named = (words: string) => words.replace("{place}", text.fa ? place.fa : place.en);
+      const days = 0.3 + turn * 0.14;
+      const root = add({
+        kind: text.kind, author_id: seed.writers[turn % seed.writers.length]!, city_slug: place.city, neighborhood_slug: place.slug, title: named(text.title), body: named(text.body),
+        option_ids: text.options ?? [], base_score: Math.round(steady(`${place.slug} ${n} votes`) ** 2 * 130) - 3, created_at: ago(days),
+      });
+      const answers = Math.floor(steady(`${place.slug} ${n} replies`) * 3);
+      for (let j = 0; j < answers; j++) reply(root, replyTurn++, days * (0.8 - j * 0.2));
+    }
+  });
 
   // The newest replies in the bazaar are news for the people they answer.
   const notifications = contents

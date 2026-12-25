@@ -41,6 +41,30 @@ describe("sample accounts", () => {
   });
 });
 
+describe("sample posts", () => {
+  const words = (posts: Content[]) => posts.map((post) => post.title || post.body);
+
+  it("are all different among the newest of every person", () => {
+    for (const person of [2, 3, 4, 6]) {
+      const posts = (call("GET", `/users/${person}/contents`).body as Page<Content>).items;
+      expect(posts.length, `person ${person}`).toBeGreaterThan(9);
+      expect(new Set(words(posts)).size, `person ${person}`).toBe(posts.length);
+    }
+  });
+
+  it("are all different in one place, and between places", () => {
+    const [tajrish, vanak] = ["tajrish", "vanak"].map((slug) => (call("GET", `/cities/tehran/neighborhoods/${slug}/contents`).body as Page<Content>).items);
+    expect(new Set(words(tajrish!)).size).toBe(tajrish!.length);
+    expect(tajrish!.map((post) => post.score)).not.toEqual(vanak!.map((post) => post.score));
+    expect(tajrish!.length).toBeGreaterThan(1);
+  });
+
+  it("name the place they are about", () => {
+    const posts = (call("GET", "/users/2/contents").body as Page<Content>).items;
+    expect(words(posts).join()).not.toContain("{place}");
+  });
+});
+
 describe("sample rules", () => {
   it("guest cannot vote", () => {
     expect(call("PUT", `/contents/${firstPost().id}/vote`, { body: { value: 1 } }).status).toBe(401);

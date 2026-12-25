@@ -95,6 +95,7 @@ export const unratedSlugs = new Set(["jahad", "kaveh"]);
 
 type SeedPost = { kind: PostKind; author: number; title: string; body: string; score: number; days: number; options?: number[] };
 
+/** The posts of the bazaar, which the reports and tests point to. */
 export const posts: SeedPost[] = [
   { kind: "review", author: 3, score: 128, days: 6, title: "Lovely after sunset, bring a coat", body: "The main street stays busy until late. Side lanes get quiet after eleven." },
   { kind: "tip", author: 2, score: 86, days: 3, title: "Agree the taxi fare first", body: "Or use a ride app and skip the maths." },
@@ -104,23 +105,71 @@ export const posts: SeedPost[] = [
   { kind: "tip", author: 6, score: 33, days: 12, title: "کفش راحت بپوشید", body: "سربالایی‌ها جدی‌تر از چیزی است که روی نقشه می‌بینید." },
   { kind: "note", author: 3, score: 22, days: 2, title: "", body: "Shops are open late, so there are always people around.", options: [1, 4, 8] },
   { kind: "post", author: 2, score: 19, days: 1, title: "Where is the best tea near here?", body: "Asking for a friend. The friend is me." },
-  { kind: "tip", author: 3, score: 27, days: 5, title: "Carry small notes for the bakery", body: "The card reader has moods." },
-  { kind: "review", author: 6, score: 45, days: 18, title: "A quiet place to sit and read", body: "Benches under the plane trees. Bring something for the cats." },
-  { kind: "tip", author: 4, score: 38, days: 7, title: "عصرها دیدنی‌تر است", body: "بعد از ساعت پنج مغازه‌ها باز می‌شوند و خیابان جان می‌گیرد." },
-  { kind: "review", author: 2, score: 14, days: 21, title: "Steep, but the view pays you back", body: "Go up slowly and stop for tea on the way." },
-  { kind: "post", author: 6, score: 9, days: 4, title: "Is the pedestrian bridge open again?", body: "It was closed for repairs when I last passed." },
-  { kind: "review", author: 3, score: 61, days: 28, title: "Easy to walk with children", body: "Wide pavements and two playgrounds close together." },
-  { kind: "tip", author: 2, score: 52, days: 11, title: "Use the metro exit on the south side", body: "It saves you two busy crossings." },
-  { kind: "review", author: 4, score: 24, days: 16, title: "شلوغ اما دوست‌داشتنی", body: "آخر هفته‌ها جمعیت زیاد است، ولی همه راهنمایی می‌کنند." },
-  { kind: "note", author: 6, score: 17, days: 8, title: "", body: "Hardly anyone around after the offices close.", options: [1, 5, 9] },
-  { kind: "note", author: 2, score: 12, days: 10, title: "", body: "Families in the park until late.", options: [1, 4, 8] },
-  { kind: "post", author: 3, score: 31, days: 13, title: "Thank you to the florist on the corner", body: "I was lost. I left with directions and a carnation." },
-  { kind: "tip", author: 6, score: 20, days: 19, title: "Ask before you take photos in shops", body: "Most people say yes, and some pose." },
+];
+
+/** The people who write in every other neighbourhood. */
+export const writers = [2, 3, 4, 6];
+
+/**
+ * What people write elsewhere, in turn. `{place}` becomes the name of the neighbourhood. The number of texts must be
+ * odd: then each of the four writers uses all of them before one comes back.
+ */
+export const texts: (Pick<SeedPost, "kind" | "title" | "body" | "options"> & { fa?: true })[] = [
+  { kind: "review", title: "A quiet place to sit and read", body: "Benches under the plane trees. Bring something for the cats." },
+  { kind: "tip", title: "Carry small notes for the bakery", body: "The card reader has moods." },
+  { kind: "note", title: "", body: "Families in the park until late.", options: [1, 4, 8] },
+  { kind: "review", fa: true, title: "شلوغ اما دوست‌داشتنی", body: "آخر هفته‌ها جمعیت زیاد است، ولی همه راهنمایی می‌کنند." },
+  { kind: "post", title: "Is there a pharmacy open at night in {place}?", body: "Nothing serious. I like to know before I need it." },
+  { kind: "review", title: "{place} surprised me", body: "I came for ten minutes and stayed for lunch." },
+  { kind: "tip", fa: true, title: "عصرها دیدنی‌تر است", body: "بعد از ساعت پنج مغازه‌ها باز می‌شوند و خیابان جان می‌گیرد." },
+  { kind: "note", title: "", body: "Hardly anyone around after the offices close.", options: [1, 5, 9] },
+  { kind: "review", title: "Easy to walk with children", body: "Wide pavements and two playgrounds close together." },
+  { kind: "post", title: "Thank you to the florist on the corner", body: "I was lost. I left with directions and a carnation." },
+  { kind: "tip", title: "Ask before you take photos in shops", body: "Most people say yes, and some pose." },
+  { kind: "review", fa: true, title: "{place} برای پیاده‌روی عالی است", body: "درخت‌ها سایه می‌اندازند و هر چند قدم یک نیمکت هست." },
+  { kind: "note", title: "", body: "The lamps by the bus stop work again.", options: [1, 4, 9] },
+  { kind: "review", title: "Steep, but the view pays you back", body: "Go up slowly and stop for tea on the way." },
+  { kind: "tip", title: "Cross at the lights in {place}", body: "It takes a minute longer and is much calmer." },
+  { kind: "post", fa: true, title: "کسی کلید پیدا نکرده؟", body: "دیروز نزدیک میدان افتاد. جاکلیدی‌اش یک انار سرخ است." },
+  { kind: "review", title: "Friendly, even at rush hour", body: "Someone carried my suitcase up the steps before I could ask." },
+  { kind: "tip", fa: true, title: "کفش راحت بپوشید", body: "سربالایی‌ها جدی‌تر از چیزی است که روی نقشه می‌بینید." },
+  { kind: "note", title: "", body: "One dark stretch behind the school. The main street is fine.", options: [2, 5, 9] },
+  { kind: "review", title: "Come early for warm bread", body: "By nine the queue goes round the corner." },
+  { kind: "post", title: "Is the footbridge open again?", body: "It was closed for repairs when I last passed." },
+  { kind: "review", fa: true, title: "بوی نان، صدای دوچرخه", body: "صبح زود بیایید تا محله را همان‌طور ببینید که اهالی‌اش می‌بینند." },
+  { kind: "tip", title: "Keep some water with you in summer", body: "There is little shade between noon and four." },
+  { kind: "note", fa: true, title: "", body: "تا دیروقت خانواده‌ها بیرون‌اند و خیابان روشن است.", options: [1, 4, 8] },
+  { kind: "review", title: "Good for an evening walk", body: "The bookshop stays open late and the owner recommends well." },
+  { kind: "post", title: "Which bus goes to {place} after ten?", body: "The timetable at the stop has faded away." },
+  { kind: "review", title: "Pretty lanes, narrow pavements", body: "With a pushchair, stay on the main street." },
+  { kind: "tip", fa: true, title: "قبل از سوار شدن، کرایه را بپرسید", body: "راننده‌ها معمولاً خودشان می‌گویند، ولی پرسیدن خیال را راحت می‌کند." },
+  { kind: "note", title: "", body: "Busy with students in the afternoon.", options: [1, 4, 7] },
+  { kind: "review", title: "I felt at home in {place}", body: "On the second day the greengrocer already knew my order." },
+  { kind: "tip", title: "Save the address in Persian", body: "Show it to the driver and everything gets easier." },
+  { kind: "post", fa: true, title: "بهترین فالودهٔ {place} کجاست؟", body: "دو نفر دو جای مختلف گفته‌اند و هر دو خیلی مطمئن بودند." },
+  { kind: "review", title: "Calm in the morning, lively at night", body: "Choose the hour that suits you." },
+  { kind: "note", title: "", body: "Quiet on Friday mornings, and everything is closed.", options: [1, 6, 7] },
+  { kind: "tip", title: "Take the wide street back after dark", body: "The short way is lovely by day and badly lit at night." },
+  { kind: "review", fa: true, title: "محله‌ای آرام با همسایه‌های خوب", body: "گربه‌ها هم این را می‌دانند و همه‌جا خوابیده‌اند." },
+  { kind: "post", title: "Found a blue umbrella", body: "It waits for you at the stationery shop." },
+  { kind: "review", title: "Worth the detour", body: "The old houses have doors you will want to draw." },
+  { kind: "tip", fa: true, title: "برای عکس گرفتن، غروب بیایید", body: "نور روی دیوارهای آجری می‌افتد و همه‌چیز طلایی می‌شود." },
+  { kind: "note", fa: true, title: "", body: "چراغ کوچهٔ کنار پارک خاموش است.", options: [3, 6, 9] },
+  { kind: "review", title: "Simple, clean and easy to find", body: "The signs in {place} are in both languages." },
 ];
 
 export const replies = [
-  { author: 6, body: "Same here. The corner shop sells very good saffron ice cream.", score: 12 },
-  { author: 4, body: "ممنون، خیلی به درد خورد.", score: 5 },
+  "Same here. The corner shop sells very good saffron ice cream.",
+  "ممنون، خیلی به درد خورد.",
+  "I went yesterday and you are right.",
+  "Good to know before the weekend.",
+  "من هم همین را دیدم.",
+  "It depends on the day, but mostly yes.",
+  "Try the street behind it too.",
+  "چه خوب که نوشتید.",
+  "Thank you, this saved my evening.",
+  "Still true this week.",
+  "دفعهٔ بعد حتماً امتحان می‌کنم.",
 ];
 
 const options = (dimension: number, first: number, labels: [string, string][]) =>
