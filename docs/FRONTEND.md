@@ -20,6 +20,8 @@ Before the first `make web-e2e`, run `npx playwright install chromium` in `front
 - Unit tests stand beside the code in `src/`. They use the sample API through `src/test/api.ts`.
 - `e2e/journeys.spec.ts` follows people through the site: exploring, voting, rating, writing, reporting and running it as an admin.
 - `e2e/pages.spec.ts` opens every page in English and Persian, on a desktop and a phone. It fails on accessibility problems that WCAG 2.2 AA tools can find, and on pages wider than the screen. Add new pages to its list.
+- `e2e/press.spec.ts` presses every control on every page as a guest, a member and the owner. Each press must change something. Add new pages to its lists.
+- `e2e/text.spec.ts` finds words that are cut or cover each other, at five sizes in both languages.
 - `e2e/touch.spec.ts` uses real touches. It checks seven sizes of phones and tablets for sideways scrolling, buttons lower than 44 px and letters that make a phone zoom in.
 - Each browser test gets its own data through the `sample_store` cookie, so tests run at the same time without disturbing each other.
 

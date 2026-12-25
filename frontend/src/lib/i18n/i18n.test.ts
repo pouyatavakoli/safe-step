@@ -26,5 +26,6 @@ describe("formats", () => {
     expect(format.date("2026-12-24T10:00:00Z")).toContain("۱۴۰۵");
   });
 
+  it("writes the number of a thing without commas", () => expect(createFormat("fa").id(1542)).toBe("۱۵۴۲"));
   it("shows a dash for a missing score", () => expect(createFormat("en").score(null)).toBe("–"));
 });
