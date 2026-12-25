@@ -41,7 +41,7 @@ Names and slugs are unique inside one city, so a neighbourhood is always a pair:
 - `land` is the colour of a tile and `has` lists what stands out there. `frontend/scripts/city/land.mjs` works both out from the parks, farms, factories and railways in OpenStreetMap.
 - A landmarks file for each city, such as `tehranLandmarks.ts`, holds the real positions. `landmarks.tsx` holds their drawings, `drawings.tsx` the small pieces.
 - `components/SearchField.tsx` is the only search field. `lib/text.ts` decides what matches and what is marked, and `lib/useFilter.ts` keeps searches and filters in the address. `features/search` is the search in the header.
-- `Loading` in `components/Status.tsx` is the only loading state. It shows the niloofar after 200 ms.
+- `Loading` in `components/Status.tsx` is the only loading state. It shows `Rosette`, the carved rosette of Persepolis, after 200 ms.
 - `BackButton`, `Steps` and `CloseButton` in `components/` are the only buttons for moving around. `lib/trail.ts` knows whether going back stays on the site.
 - `features/location` finds the neighbourhood around the visitor. The position stays on the device. `cities/world.ts` holds the place of each city in the world, also for cities without a map.
 - `placing.ts` decides where scores, names, landmarks and cats stand, so that none covers another. Give a new landmark its size there. Names without room are left out, so `PlaceTag` in `Board.tsx` shows the name of the place under the mouse or the keyboard.
