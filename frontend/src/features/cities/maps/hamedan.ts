@@ -9,5 +9,4 @@ export default makeCity({
   landmarks: hamedanLandmarks,
   ridge: { name: "alvand", from: 60, to: 800, height: 0.75, side: "south", rock: true },
   mascot: { home: "pardis", says: { en: "Mrrow", fa: "میاو" } },
-  taxi: "bu-ali-tomb",
 });

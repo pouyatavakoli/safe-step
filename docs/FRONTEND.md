@@ -39,7 +39,7 @@ Names and slugs are unique inside one city, so a neighbourhood is always a pair:
 
 - `land` is the colour of a tile and `has` lists what stands out there. `frontend/scripts/city/land.mjs` works both out from the parks, farms, factories and railways in OpenStreetMap.
 - A landmarks file for each city, such as `tehranLandmarks.ts`, holds the real positions. `landmarks.tsx` holds their drawings, `drawings.tsx` the small pieces.
-- `emblems.tsx` holds the carvings on locked tiles, all from Iran before the common era.
+- `placing.ts` decides where scores, names, landmarks and cats stand, so that none covers another. Give a new landmark its size there.
 
 - The outlines come from OpenStreetMap, under the ODbL licence. Every map must show "© OpenStreetMap contributors".
 - Shared borders were simplified together, so neighbouring tiles have no gaps between them.
@@ -51,7 +51,7 @@ Names and slugs are unique inside one city, so a neighbourhood is always a pair:
 
 1. Write `frontend/scripts/city/<city>.mjs`. `settings.d.ts` beside it explains every setting. Tehran is older than the script and has no settings file.
 2. Run `node scripts/city/build.mjs <city>` in `frontend/`. It downloads the shapes, says which names are missing, and writes the shapes and `names.json`. It fetches `osmtogeojson` and `mapshaper` with `npx`.
-3. Write `maps/<city>Landmarks.ts` with real positions, and `horizon` for famous places far outside the city, and `maps/<city>.ts` with its mountains, sleeping cat and taxi.
+3. Write `maps/<city>Landmarks.ts` with real positions, and `horizon` for famous places far outside the city, and `maps/<city>.ts` with its mountains and sleeping cat.
 4. Add one line to `maps` in `frontend/src/features/cities/cities.ts`, and the Persian name below it.
 5. Add the city to the API. For the sample, that is `maps` in `sample/store.ts` and `openSlugs` in `sample/data.ts`.
 

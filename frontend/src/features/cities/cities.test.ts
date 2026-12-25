@@ -54,7 +54,6 @@ describe("city files", () => {
     const expected = Object.fromEntries(city.places.map((place) => [place.slug, place.district ? [place.en, place.fa, place.district] : [place.en, place.fa]]));
     expect((names as Record<string, unknown>)[slug]).toEqual(expected);
     expect(city.find(city.mascot.home)).toBeDefined();
-    expect(city.find(city.taxi)).toBeDefined();
     const [first] = city.places;
     expect(placeName({ city_slug: slug, neighborhood_slug: first!.slug }, "fa")).toBe(first!.fa);
   });

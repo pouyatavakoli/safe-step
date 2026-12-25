@@ -10,5 +10,4 @@ export default makeCity({
   ridge: { name: "zagros", from: 560, to: 1440, height: 0.8, side: "north", rock: true },
   horizon: shirazHorizon,
   mascot: { home: "mahdi-abad", says: { en: "Purr", fa: "خُرخُر" } },
-  taxi: "zand",
 });

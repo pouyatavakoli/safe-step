@@ -4,7 +4,8 @@ import { CatsAdmin } from "@/features/admin/CatsAdmin";
 import tehran from "@/features/cities/maps/tehran";
 import { contains } from "@/features/map/geometry";
 import { MapView } from "@/features/map/MapView";
-import { catSpots, standClear } from "@/features/map/scenery";
+import { placeLandmarks } from "@/features/map/placing";
+import { catSpots } from "@/features/map/scenery";
 import { Notifications } from "@/features/notifications/Notifications";
 import type { Cat, CatFriends, Me, MyCat, Notification, Page } from "@/lib/types";
 import { connectSampleApi, signIn } from "@/test/api";
@@ -94,8 +95,9 @@ describe("cats API", () => {
 
 describe("where cats live", () => {
   it("finds a spot for three cats on every tile", () => {
+    const { landmarks } = placeLandmarks(tehran, places);
     for (const place of places) {
-      const spots = catSpots(place, landmarksIn(place.slug).map(({ at }) => standClear(at, place)), 3);
+      const spots = catSpots(place, landmarksIn(place.slug).map(({ en }) => landmarks.get(en)!.spot), 3);
       expect(new Set(spots.map((spot) => String(spot.at))).size).toBe(3);
       // A cat reaches 14 units to each side and 37 up. The score has a radius of 13.
       for (const { at, scale } of spots) {
