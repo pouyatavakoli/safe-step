@@ -1,8 +1,8 @@
 # Load .env if it exists
 -include .env
-export DATABASE_URL TEST_DATABASE_URL ADMIN_EMAIL ADMIN_PASSWORD
+export DATABASE_URL TEST_DATABASE_URL ADMIN_EMAIL ADMIN_PASSWORD HTTP_ADDR
 
-.PHONY: db-up db-down db-reset psql migrate seed test check
+.PHONY: db-up db-down db-reset psql migrate seed api test check
 
 db-up:
 	@docker compose up -d db
@@ -32,6 +32,9 @@ migrate:
 
 seed:
 	@cd backend && go run ./cmd/seed/
+
+api:
+	@cd backend && go run ./cmd/api/
 
 test:
 	@cd backend && go test -p 1 ./...
