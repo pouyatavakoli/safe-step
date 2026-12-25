@@ -1,7 +1,7 @@
 import { defineMessages } from "@/lib/i18n";
 
 type Texts = {
-  shareCat: (cat: string, place: string) => string; here: string; none: string; inviteHere: string; noRoom: string; belongsTo: string; unnamedOwner: string; until: (date: string) => string; meet: (name: string) => string;
+  shareCat: (cat: string, place: string) => string; /** `days` is null for a week. */ shareGiven: (cat: string, place: string, days: string | null) => string; shareLonger: (cat: string, place: string, days: string | null) => string; shareGift: string; mine: string; here: string; none: string; inviteHere: string; noRoom: string; belongsTo: string; unnamedOwner: string; until: (date: string) => string; meet: (name: string) => string;
   myCats: string; noCats: string; toShop: string; daysLeft: (n: number, shown: string) => string; left: (date: string) => string;
   addTime: string; addTimeTo: (name: string) => string; addLead: (date: string) => string; change: string; changeOf: (name: string) => string; again: string; againOf: (name: string) => string; hidden: string; hiddenWhy: (reason: string) => string; saved: string; show: string; showOf: (name: string) => string;
   longer: (name: string) => string; longerText: (date: string) => string;
@@ -15,6 +15,10 @@ type Texts = {
 export const careMessages = defineMessages<Texts>(
   {
     shareCat: (cat, place) => `${cat} the cat lives in ${place}`,
+    shareGiven: (cat, place, days) => `I gave ${cat} the cat a home in ${place} for ${days ? `${days} days` : "a week"}.`,
+    shareLonger: (cat, place, days) => `${cat} the cat stays in ${place} for ${days ? `${days} more days` : "another week"}, thanks to me.`,
+    shareGift: "I gave to help run SafeStep.",
+    mine: "Your cats and donations",
     here: "Cats living here",
     none: "No cat lives here yet.",
     inviteHere: "Give a cat a home here",
@@ -91,6 +95,10 @@ export const careMessages = defineMessages<Texts>(
   {
     fa: {
       shareCat: (cat, place) => `گربه‌ای به نام ${cat} در ${place} زندگی می‌کند`,
+      shareGiven: (cat, place, days) => `${days ? `${days} روز` : "یک هفته"} به گربه‌ای به نام ${cat} در ${place} خانه دادم.`,
+      shareLonger: (cat, place, days) => `${cat} با کمک من ${days ? `${days} روز` : "یک هفتهٔ"} دیگر در ${place} می‌ماند.`,
+      shareGift: "من به ادارهٔ سیف‌استپ کمک کردم.",
+      mine: "گربه‌ها و کمک‌های شما",
       here: "گربه‌های این محله",
       none: "هنوز گربه‌ای اینجا زندگی نمی‌کند.",
       inviteHere: "به گربه‌ای اینجا خانه بدهید",

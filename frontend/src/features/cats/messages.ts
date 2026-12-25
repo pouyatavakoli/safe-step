@@ -18,7 +18,7 @@ type Texts = {
   test: string; testLead: string; gift: string; catStay: (name: string, days: string) => string; payTest: string; failTest: string; cancelTest: string; testDone: string;
   paidCat: (name: string) => string; paidCatText: (place: string, date: string) => string; paidGift: string; paidGiftText: string;
   cancelled: string; cancelledText: string; failed: string; failedText: string; pending: string; pendingText: string; check: string;
-  seeOnMap: string; another: string; tryAgain: string; backToMap: string; thanksUnnamed: string;
+  seeOnMap: string; another: string; tryAgain: string; backToMap: string; thanksUnnamed: string; thanksNamed: string; everyone: string; yours: string; deleted: string;
 };
 
 export const catMessages = defineMessages<Texts>(
@@ -101,6 +101,10 @@ export const catMessages = defineMessages<Texts>(
     tryAgain: "Try again",
     backToMap: "Back to the map",
     thanksUnnamed: "Your name is not shown.",
+    thanksNamed: "Your name is on the thank-you list.",
+    everyone: "See everyone who gave",
+    yours: "Your donation",
+    deleted: "This donation was deleted",
   },
   {
     fa: {
@@ -182,6 +186,10 @@ export const catMessages = defineMessages<Texts>(
       tryAgain: "تلاش دوباره",
       backToMap: "بازگشت به نقشه",
       thanksUnnamed: "نام شما نشان داده نمی‌شود.",
+      thanksNamed: "نام شما در فهرست سپاسگزاری است.",
+      everyone: "دیدن همهٔ کسانی که کمک کرده‌اند",
+      yours: "کمک شما",
+      deleted: "این کمک حذف شده است",
     },
   },
 );

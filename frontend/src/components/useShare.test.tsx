@@ -4,9 +4,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { show } from "@/test/render";
 import { useShare } from "./useShare";
 
-function Share() {
+function Share({ text }: { text?: string }) {
   const share = useShare();
-  return <button onClick={() => void share("/tehran?place=bazaar", "Bazaar, Tehran")}>Share</button>;
+  return <button onClick={() => void share("/tehran?place=bazaar", "Bazaar, Tehran", text)}>Share</button>;
 }
 const url = `${window.location.origin}/tehran?place=bazaar`;
 const withMenu = (share: () => Promise<void>) => Object.defineProperty(navigator, "share", { value: share, configurable: true });
@@ -19,6 +19,27 @@ it("opens the share menu of the phone", async () => {
   show(<Share />);
   await user.click(screen.getByRole("button"));
   expect(menu).toHaveBeenCalledWith({ title: "Bazaar, Tehran", url });
+});
+
+it("gives the text to the share menu", async () => {
+  const menu = vi.fn().mockResolvedValue(undefined);
+  const user = userEvent.setup();
+  withMenu(menu);
+  show(<Share text="I like it here." />);
+  await user.click(screen.getByRole("button"));
+  expect(menu).toHaveBeenCalledWith({ title: "Bazaar, Tehran", text: "I like it here.", url });
+});
+
+it("copies the text with the link", async () => {
+  const user = userEvent.setup();
+  const { unmount } = show(<Share text="I like it here." />);
+  await user.click(screen.getByRole("button"));
+  expect(await screen.findByText("Link copied")).toBeInTheDocument();
+  expect(await navigator.clipboard.readText()).toBe(`I like it here.\n${url}`);
+  unmount();
+  show(<Share />);
+  await user.click(screen.getByRole("button", { name: "Share" }));
+  await vi.waitFor(async () => expect(await navigator.clipboard.readText()).toBe(url));
 });
 
 it("says nothing when somebody closes the menu", async () => {

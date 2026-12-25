@@ -4,7 +4,7 @@ import { Profile } from "@/features/account/Profile";
 import { CatDialog } from "@/features/cats/CatCard";
 import { MyCats } from "@/features/cats/MyCats";
 import { Notifications } from "@/features/notifications/Notifications";
-import type { AdminDonation, AdminDonationDetail, Cat, CatFriends, Content, Me, MapArea, MyCat, MyDonation, Page, Report } from "@/lib/types";
+import type { AdminDonation, AdminDonationDetail, Cat, CatFriends, Content, Donation, Me, MapArea, MyCat, Page, Report } from "@/lib/types";
 import { signIn } from "@/test/api";
 import { show } from "@/test/render";
 import { CatsAdmin } from "./CatsAdmin";
@@ -101,7 +101,7 @@ describe("donations for admins", () => {
     const [cat] = get<MyCat[]>(api, "/me/cats");
     const { id } = api.call("POST", "/api/donations", { kind: "extend", cat_id: cat!.id, days: 7, anonymous: false }).body as { id: number };
     api.call("POST", `/api/sample/payments/${id}`, { result: "paid" });
-    expect(get<MyDonation[] | Page<MyDonation>>(api, "/me/donations")).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ id, status: "paid", deleted_reason: null })]) });
+    expect(get<Page<Donation>>(api, "/me/donations")).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ id, status: "paid", deleted_reason: null })]) });
     switchTo(api, "owner");
     expect(api.call("POST", `/api/admin/donations/${id}/delete`, { reason: "Refunded" }).status).toBe(200);
     switchTo(api, "neda");

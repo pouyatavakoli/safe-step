@@ -207,15 +207,15 @@ export type Donation = {
   anonymous: boolean;
   cat: Cat | null;
   created_at: string;
+  /** Why an admin deleted it. Null when nobody did. */
+  deleted_reason: string | null;
 };
-/** A donation as the person who gave it sees it. */
-export type MyDonation = Donation & { deleted_reason: string | null };
 /** A cat as its own person sees it. */
 export type MyCat = Cat & { anonymous: boolean; hidden_reason: string | null };
 export type AdminCat = MyCat & { paid: number; /** The payment that brought it. */ donation_id: number | null };
 export type DonationStatus = Donation["status"];
 /** A donation as admins see it. The person is empty when that account is deleted. */
-export type AdminDonation = Omit<Donation, "cat"> & {
+export type AdminDonation = Omit<Donation, "cat" | "deleted_reason"> & {
   person: { id: number; display_name: string } | null;
   cat: AdminCat | null;
   /** A deleted donation gives nothing any more. Its record stays for the accounts. */

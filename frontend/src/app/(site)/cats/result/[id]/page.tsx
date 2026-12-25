@@ -7,7 +7,7 @@ import { getMe } from "@/lib/auth";
 import { getLocale } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: catMessages[await getLocale()].justGive };
+  return { title: catMessages[await getLocale()].yours };
 }
 
 export default async function ResultPage({ params }: PageProps<"/cats/result/[id]">) {
