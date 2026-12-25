@@ -2,23 +2,30 @@ import { expect, test } from "./site";
 
 const lists = ["neighborhoods", "cities", "posts", "users", "cats", "cats?tab=donations"];
 
-for (const width of [320, 390, 820]) {
-  test(`every button of an admin table is in sight at ${width} pixels`, async ({ page, logIn }) => {
+for (const width of [320, 390, 768, 1024, 1280]) {
+  test(`everything in an admin table is in sight at ${width} pixels`, async ({ page, logIn }) => {
     await page.setViewportSize({ width, height: 844 });
     await logIn("owner");
     for (const list of lists) {
       await page.goto(`/admin/${list}`);
       const rows = page.locator(".data-table tbody tr");
       await expect(rows.first()).toBeVisible();
-      const outside = await page.locator(`.data-table tbody ${width < 768 ? ":is(th, td):not(.pick)" : ".actions"}`).evaluateAll((cells) => {
+      const outside = await page.locator(".data-table tbody :is(th, td):not(.pick)").evaluateAll((cells) => {
         return cells.filter((cell) => {
-          // Cells without a button are not shown.
+          // Cards leave out a cell without buttons.
           if (!cell.getClientRects().length) return false;
           const frame = cell.closest("[role=region]")!.getBoundingClientRect();
           return cell.getBoundingClientRect().right > frame.right + 1 || cell.getBoundingClientRect().left < frame.left - 1 || cell.scrollWidth > cell.clientWidth + 1;
         }).map((cell) => cell.textContent);
       });
       expect(outside, list).toEqual([]);
+      const beside = await page.locator(".data-table.is-cards tbody td[data-label]").evaluateAll((cells) =>
+        cells.filter((cell) => {
+          const buttons = cell.closest("tr")!.querySelector(".actions:not(:empty)")?.getBoundingClientRect();
+          return buttons && cell.getBoundingClientRect().top < buttons.bottom && cell !== cell.closest("tr")!.querySelector("td, th");
+        }).length,
+      );
+      expect(beside, `values beside the buttons of ${list}`).toBe(0);
     }
   });
 }

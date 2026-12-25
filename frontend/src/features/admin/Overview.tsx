@@ -26,10 +26,15 @@ export function Overview() {
     <AdminPage title={t.overview}>
       <div className="grid gap-5">
         {can(me, "stats.view") && <Numbers />}
-        <div className="grid items-start gap-5 xl:grid-cols-2">
-          {can(me, "stats.view") && <LatestActions />}
+        {/* Two stacks, so that a short card leaves no hole. On a narrow screen the progress stands between the other two. */}
+        <div className={`grid items-start gap-5 ${can(me, "neighborhoods.manage") ? "xl:grid-cols-2" : ""}`}>
+          <div className="grid gap-5 max-xl:contents">
+            {can(me, "stats.view") && <LatestActions />}
+            <div className="max-xl:order-3">
+              <MyAccess />
+            </div>
+          </div>
           {can(me, "neighborhoods.manage") && <CityProgress />}
-          <MyAccess />
         </div>
       </div>
     </AdminPage>
@@ -50,7 +55,7 @@ function Numbers() {
     [t.bannedUsers, data.banned_users, can(me, "users.view") && "/admin/users"],
   ];
   return (
-    <ul className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+    <ul className="grid grid-cols-2 gap-4 lg:grid-cols-4">
       {cards.map(([label, value, href]) => {
         const content = (
           <>
