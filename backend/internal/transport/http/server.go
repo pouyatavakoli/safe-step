@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"runtime/debug"
 	"time"
+
+	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 )
 
 const (
@@ -21,13 +23,15 @@ const (
 )
 
 // NewHandler returns the root handler of the API.
-func NewHandler(logger *slog.Logger) http.Handler {
+func NewHandler(logger *slog.Logger, svc *service.Service, cookieSecure bool) http.Handler {
 	a := &api{logger: logger}
+	auth := &authAPI{api: a, service: svc, cookieSecure: cookieSecure}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", a.health)
+	mux.HandleFunc("GET /api/me", auth.me)
 
-	return a.middleware(a.routes(mux))
+	return a.middleware(auth.loadUser(a.routes(mux)))
 }
 
 // middleware wraps every request. Logging is outermost, so it also records

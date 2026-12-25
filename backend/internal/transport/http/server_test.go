@@ -11,10 +11,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 )
 
 func testHandler(logs io.Writer) http.Handler {
-	return NewHandler(slog.New(slog.NewTextHandler(logs, nil)))
+	return NewHandler(slog.New(slog.NewTextHandler(logs, nil)), service.New(nil), true)
 }
 
 func TestHealth(t *testing.T) {

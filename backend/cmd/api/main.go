@@ -11,6 +11,8 @@ import (
 	"syscall"
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/config"
+	"github.com/pouyatavakoli/safe-step/backend/internal/database"
+	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 	httpapi "github.com/pouyatavakoli/safe-step/backend/internal/transport/http"
 )
 
@@ -33,12 +35,23 @@ func run(logger *slog.Logger) error {
 	// After the first signal, a second one ends the process at once.
 	context.AfterFunc(ctx, stop)
 
+	db, err := database.Connect(cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("connect: %w", err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		return fmt.Errorf("db: %w", err)
+	}
+	defer sqlDB.Close()
+	svc := service.New(db)
+
 	listener, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
 	logger.Info("listening", "address", listener.Addr().String())
 
-	server := httpapi.NewServer(httpapi.NewHandler(logger), logger)
+	server := httpapi.NewServer(httpapi.NewHandler(logger, svc, cfg.CookieSecure), logger)
 	return httpapi.Serve(ctx, server, listener)
 }
