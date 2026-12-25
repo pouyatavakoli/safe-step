@@ -24,7 +24,7 @@ const pages: { path: string; as?: string; open?: (page: Page) => Promise<void> }
   { path: "/shiraz" },
   { path: "/shiraz?place=ghasr-e-abu-nasr", as: "neda" },
   { path: "/login" },
-  { path: "/register", open: (page) => page.locator("form button[type=submit]").click() },
+  { path: "/register", open: (page) => page.locator("form:not([role=search]) button[type=submit]").click() },
   { path: "/forgot-password" },
   { path: "/reset-password?token=sample-token" },
   { path: "/verify-email?token=sample-token" },
@@ -33,7 +33,7 @@ const pages: { path: string; as?: string; open?: (page: Page) => Promise<void> }
   { path: "/posts/1000" },
   { path: "/notifications", as: "neda" },
   { path: "/cats" },
-  { path: "/cats", open: (page) => page.locator("form button[type=submit]").click() },
+  { path: "/cats", open: (page) => page.locator("form:not([role=search]) button[type=submit]").click() },
   { path: "/cats/friends" },
   { path: "/account?tab=cats", as: "neda" },
   { path: "/account?tab=cats", as: "neda", open: (page) => page.getByRole("tabpanel").getByRole("button").nth(1).click() },
@@ -45,7 +45,7 @@ const pages: { path: string; as?: string; open?: (page: Page) => Promise<void> }
     path: "/cats/give",
     as: "neda",
     open: async (page) => {
-      await page.locator("form button[type=submit]").click();
+      await page.locator("form:not([role=search]) button[type=submit]").click();
       await expect(page).toHaveURL(/\/cats\/pay\//);
       await expect(page.getByRole("main").getByRole("button")).toHaveCount(3);
     },
