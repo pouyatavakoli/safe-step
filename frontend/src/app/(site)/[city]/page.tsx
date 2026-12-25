@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { cityName, hasMap } from "@/features/cities/cities";
+import { shared } from "@/components/messages";
+import { sharePicture } from "@/lib/share";
+import { cityName, hasMap, hasPlace, placeName } from "@/features/cities/cities";
 import { Loading } from "@/components/Status";
 import { MapView } from "@/features/map/MapView";
 import { mapMessages } from "@/features/map/messages";
@@ -16,7 +18,13 @@ async function cityOf({ params }: PageProps<"/[city]">) {
 
 export async function generateMetadata(props: PageProps<"/[city]">): Promise<Metadata> {
   const [city, locale] = [await cityOf(props), await getLocale()];
-  return { title: mapMessages[locale].title(cityName(city, locale)) };
+  const { place } = await props.searchParams;
+  const t = mapMessages[locale];
+  const name = cityName(city, locale);
+  const ref = { city_slug: city, neighborhood_slug: String(place) };
+  const known = typeof place === "string" && hasPlace(ref);
+  const title = known ? t.placeIn(placeName(ref, locale), name) : t.title(name);
+  return { title, description: known ? t.placeLead(title) : t.lead(name), ...sharePicture(city, locale, shared[locale].home(name)) };
 }
 
 export default async function CityPage(props: PageProps<"/[city]">) {

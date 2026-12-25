@@ -1,7 +1,7 @@
 import { defineMessages } from "@/lib/i18n";
 
 type Texts = {
-  here: string; none: string; inviteHere: string; noRoom: string; belongsTo: string; unnamedOwner: string; until: (date: string) => string; meet: (name: string) => string;
+  shareCat: (cat: string, place: string) => string; here: string; none: string; inviteHere: string; noRoom: string; belongsTo: string; unnamedOwner: string; until: (date: string) => string; meet: (name: string) => string;
   myCats: string; noCats: string; toShop: string; daysLeft: (n: number, shown: string) => string; left: (date: string) => string;
   addTime: string; addTimeTo: (name: string) => string; addLead: (date: string) => string; change: string; changeOf: (name: string) => string; again: string; againOf: (name: string) => string; hidden: string; hiddenWhy: (reason: string) => string; saved: string; show: string; showOf: (name: string) => string;
   longer: (name: string) => string; longerText: (date: string) => string;
@@ -14,6 +14,7 @@ type Texts = {
 
 export const careMessages = defineMessages<Texts>(
   {
+    shareCat: (cat, place) => `${cat} the cat lives in ${place}`,
     here: "Cats living here",
     none: "No cat lives here yet.",
     inviteHere: "Give a cat a home here",
@@ -88,6 +89,7 @@ export const careMessages = defineMessages<Texts>(
   },
   {
     fa: {
+      shareCat: (cat, place) => `گربه‌ای به نام ${cat} در ${place} زندگی می‌کند`,
       here: "گربه‌های این محله",
       none: "هنوز گربه‌ای اینجا زندگی نمی‌کند.",
       inviteHere: "به گربه‌ای اینجا خانه بدهید",

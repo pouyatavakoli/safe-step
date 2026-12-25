@@ -1,9 +1,12 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { ShareIcon } from "@heroicons/react/24/outline";
 import { Button, ButtonLink } from "@/components/Button";
+import { shared } from "@/components/messages";
+import { useShare } from "@/components/useShare";
 import { Loading, LoadError } from "@/components/Status";
-import { placePath } from "@/features/cities/cities";
+import { catOnMap, placePath } from "@/features/cities/cities";
 import { usePlaceName } from "@/features/map/usePlaceName";
 import { useFormat, useMessages } from "@/lib/i18n/client";
 import type { Donation } from "@/lib/types";
@@ -29,6 +32,8 @@ function Outcome({ donation, reload }: { donation: Donation; reload: () => void 
   const format = useFormat();
   const nameOf = usePlaceName();
   const care = useMessages(careMessages);
+  const share = useShare();
+  const s = useMessages(shared);
   const { cat, status } = donation;
   const longer = donation.kind === "extend";
   const again = !cat ? "/cats/give" : longer ? "/account?tab=cats" : catLink({ ...cat, anonymous: donation.anonymous }, donation.days!);
@@ -42,6 +47,10 @@ function Outcome({ donation, reload }: { donation: Donation; reload: () => void 
         text={`${longer ? care.longerText(format.date(cat.ends_at!)) : t.paidCatText(place, format.date(cat.ends_at!))}${donation.anonymous ? ` ${t.thanksUnnamed}` : ""}`}
       >
         <ButtonLink href={placePath(cat)}>{t.seeOnMap}</ButtonLink>
+        <Button variant="plain" onClick={() => void share(catOnMap(cat), care.shareCat(cat.name, place))}>
+          <ShareIcon className="size-5" />
+          {s.share}
+        </Button>
         <ButtonLink href="/cats" variant="plain">
           {t.another}
         </ButtonLink>

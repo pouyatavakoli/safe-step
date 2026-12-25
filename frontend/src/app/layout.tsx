@@ -8,13 +8,22 @@ import { ToastProvider } from "@/components/Toast";
 import { Trail } from "@/components/Trail";
 import { Pwa } from "@/features/pwa/Pwa";
 import { getMe } from "@/lib/auth";
+import { cityName, firstCity } from "@/features/cities/cities";
+import { sharePicture } from "@/lib/share";
 import { locales } from "@/lib/i18n";
 import { LocaleProvider } from "@/lib/i18n/client";
 import { getLocale } from "@/lib/i18n/server";
 import { SessionProvider } from "@/lib/session";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: { default: "SafeStep", template: "%s · SafeStep" }, description: shared[await getLocale()].description };
+  const locale = await getLocale();
+  return {
+    // Pictures of shared links need a full address. It is a setting, because the address in a request can be forged.
+    metadataBase: new URL(process.env.SITE_URL || "http://localhost:3000"),
+    title: { default: "SafeStep", template: "%s · SafeStep" },
+    description: shared[locale].description,
+    ...sharePicture(firstCity, locale, shared[locale].home(cityName(firstCity, locale))),
+  };
 }
 
 export const viewport: Viewport = { themeColor: "#ffffff", viewportFit: "cover" };

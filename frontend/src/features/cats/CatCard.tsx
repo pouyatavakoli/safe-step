@@ -1,15 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { FlagIcon } from "@heroicons/react/24/outline";
+import { FlagIcon, ShareIcon } from "@heroicons/react/24/outline";
 import { useState } from "react";
 import { Button, ButtonLink } from "@/components/Button";
+import { shared } from "@/components/messages";
+import { useShare } from "@/components/useShare";
 import { useGate } from "@/components/useGate";
 import { ReportDialog } from "@/features/content/dialogs";
 import { contentMessages } from "@/features/content/messages";
 import { useSession } from "@/lib/session";
 import { around, Steps } from "@/components/Steps";
-import { placePath } from "@/features/cities/cities";
+import { catOnMap, placePath } from "@/features/cities/cities";
 import { useFullPlaceName } from "@/features/map/usePlaceName";
 import { Dialog } from "@/components/Dialog";
 import { useFormat, useMessages } from "@/lib/i18n/client";
@@ -41,6 +43,8 @@ export function CatDialog({ cat, among = [], onCat = () => {}, onClose }: { cat:
   const post = useMessages(contentMessages);
   const me = useSession();
   const gate = useGate();
+  const share = useShare();
+  const s = useMessages(shared);
   const [reporting, setReporting] = useState<number | null>(null);
   const nameOf = useFullPlaceName();
   const sides = around(among, among.findIndex((one) => one.id === cat.id));
@@ -61,6 +65,10 @@ export function CatDialog({ cat, among = [], onCat = () => {}, onClose }: { cat:
       <p className="text-muted">{t.until(format.date(cat.ends_at!))}</p>
       <div className="mt-5 flex flex-wrap gap-2">
         <ButtonLink href={catHomeLink(cat)}>{t.toShop}</ButtonLink>
+        <Button variant="plain" onClick={() => void share(catOnMap(cat), t.shareCat(cat.name, nameOf(cat)))}>
+          <ShareIcon className="size-5" />
+          {s.share}
+        </Button>
         {(!me || cat.owner?.id !== me.id) && (
           <Button variant="plain" onClick={() => gate(() => setReporting(cat.id))}>
             <FlagIcon className="size-5" />

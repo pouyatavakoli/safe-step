@@ -62,6 +62,7 @@ export function searchCity(city: string, query: string) {
   return searches.get(city)!(query);
 }
 
+export const hasPlace = ({ city_slug, neighborhood_slug }: PlaceRef) => Object.hasOwn(namesOf(city_slug), neighborhood_slug);
 /** The name of a neighbourhood, without its shape. */
 export function placeName({ city_slug, neighborhood_slug }: PlaceRef, locale: Locale): string {
   return namesOf(city_slug)[neighborhood_slug]?.[locale === "fa" ? 1 : 0] ?? neighborhood_slug;
@@ -70,6 +71,8 @@ export function placeName({ city_slug, neighborhood_slug }: PlaceRef, locale: Lo
 /* Addresses */
 export const cityPath = (city: string) => `/${city}`;
 export const placePath = ({ city_slug, neighborhood_slug }: PlaceRef) => `/${city_slug}?place=${neighborhood_slug}`;
+/** The map with the card of one cat open. */
+export const catOnMap = (cat: { id: number; city_slug: string }) => `/${cat.city_slug}?cat=${cat.id}`;
 /** The start of every API request about one neighbourhood. */
 export const placeApi = ({ city_slug, neighborhood_slug }: PlaceRef) => `/cities/${city_slug}/neighborhoods/${neighborhood_slug}`;
 export const samePlace = (a: PlaceRef, b: PlaceRef) => a.city_slug === b.city_slug && a.neighborhood_slug === b.neighborhood_slug;
