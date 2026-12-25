@@ -115,7 +115,7 @@ export function content(store: Store, c: StoredContent, viewer?: StoredUser): Co
     status: c.status,
     score: scoreOf(c),
     my_vote: (viewer && c.votes.get(viewer.id)) || 0,
-    reply_count: store.contents.filter((r) => r.root_id === c.id && r.status === "visible").length,
+    reply_count: store.contents.filter((r) => (c.kind === "comment" ? r.parent_id : r.root_id) === c.id && r.status === "visible").length,
     edited_at: c.edited_at,
     created_at: c.created_at,
   };

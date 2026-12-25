@@ -2,7 +2,7 @@ import { expect, test } from "./site";
 
 test.beforeEach(({}, info) => test.skip(info.project.name === "phone", "Sets its own sizes"));
 
-const site = ["/tehran?place=bazaar", "/tehran?place=punak", "/neighborhoods", "/cities", "/cats", "/cats/give", "/cats/friends", "/posts/1000", "/users/4", "/help", "/about", "/account", "/account?tab=cats", "/account/settings", "/notifications"];
+const site = ["/tehran?place=bazaar", "/tehran?place=punak", "/neighborhoods", "/cities", "/cats", "/cats/give", "/cats/friends", "/posts/1000", "/users/4", "/help", "/about", "/account", "/account?tab=cats", "/account?tab=replies", "/account/settings", "/notifications"];
 const admin = ["", "/neighborhoods", "/cities", "/reports", "/posts", "/users", "/team", "/safety", "/cats", "/settings"].map((path) => `/admin${path}`);
 const sizes = [[320, 640], [390, 844], [768, 1024], [1024, 768], [1440, 900]] as const;
 

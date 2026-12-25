@@ -120,7 +120,7 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `GET /api/notifications?limit&offset`, `POST /api/notifications/read` | Replies, removed posts and application answers. The second marks all as read. `GET /api/me` holds `unread_count` |
 | `GET /api/me/ratings` | Own ratings |
 | `POST /api/me/application` | Apply to become an admin |
-| `GET /api/users/{id}`, `GET /api/users/{id}/contents` | Public profile |
+| `GET /api/users/{id}`, `GET /api/users/{id}/contents?kind&limit&offset` | Public profile. `kind` is `posts`, also when it is missing, or `replies` |
 | `GET /api/cities`, `GET /api/cities/{slug}/map` | Cities, and the status and scores of all tiles |
 | `GET /api/cities/{city}/neighborhoods/{slug}` | Scores, safety summary and own rating |
 | `PUT`, `DELETE /api/cities/{city}/neighborhoods/{slug}/rating` | Rate |

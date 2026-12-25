@@ -32,7 +32,7 @@ const sizes = [
   [1024, 768],
   [844, 390],
 ] as const;
-const paths = ["/", "/tehran?place=bazaar", "/hamedan", "/shiraz", "/shiraz?place=hafezieh", "/hamedan?place=hegmataneh", "/neighborhoods", "/cities", "/cats", "/cats/give", "/cats/friends", "/account?tab=cats", "/admin/cats", "/admin/cats?tab=donations", "/admin/posts", "/posts/1000", "/account", "/account/settings", "/notifications", "/help", "/admin", "/admin/neighborhoods", "/admin/reports", "/admin/users", "/admin/team", "/admin/safety", "/admin/cities", "/admin/settings", "/users/4", "/about", "/rules", "/tehran?place=punak"];
+const paths = ["/", "/tehran?place=bazaar", "/hamedan", "/shiraz", "/shiraz?place=hafezieh", "/hamedan?place=hegmataneh", "/neighborhoods", "/cities", "/cats", "/cats/give", "/cats/friends", "/account?tab=cats", "/account?tab=replies", "/admin/cats", "/admin/cats?tab=donations", "/admin/posts", "/posts/1000", "/account", "/account/settings", "/notifications", "/help", "/admin", "/admin/neighborhoods", "/admin/reports", "/admin/users", "/admin/team", "/admin/safety", "/admin/cities", "/admin/settings", "/users/4", "/about", "/rules", "/tehran?place=punak"];
 
 for (const [width, height] of sizes) {
   test(`every page fits ${width} × ${height}, with room for fingers`, async ({ page, logIn, speak }) => {

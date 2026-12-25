@@ -4,7 +4,7 @@ import type { PostKind, SortKey } from "@/lib/types";
 type ContentMessages = {
   tab: string; kinds: Record<PostKind, string>; all: string; filter: string; sort: string; sorts: Record<SortKey, string>;
   empty: string; emptyFilter: string; search: string; noMatch: string; write: string; up: string; down: string; score: string;
-  replies: (n: number, text: string) => string; reply: string; replyLabel: string; sendReply: string; writeReply: string; edit: string; delete: string; report: string; edited: string;
+  replies: (n: number, text: string) => string; answers: (n: number, text: string) => string; openConversation: string; reply: string; replyLabel: string; sendReply: string; writeReply: string; edit: string; delete: string; report: string; edited: string;
   removed: string; deleted: string; you: string; formerMember: string; gone: string; toMap: string; postIn: (place: string) => string; seePlace: (place: string) => string;
   writeTitle: (place: string) => string; kind: string; title: string; titleHint: string; body: string; bodyOptional: string; url: string; urlHint: string;
   notSure: string; publish: string; published: string; titleError: string; bodyError: string; urlError: string; noteError: string;
@@ -31,6 +31,8 @@ export const contentMessages = defineMessages<ContentMessages>(
     down: "Vote down",
     score: "Score",
     replies: (n, text) => (n === 0 ? "Reply" : n === 1 ? "1 reply" : `${text} replies`),
+    answers: (n, text) => (n === 1 ? "1 reply" : `${text} replies`),
+    openConversation: "Open the conversation",
     reply: "Reply",
     replyLabel: "Your reply",
     sendReply: "Send reply",
@@ -113,6 +115,8 @@ export const contentMessages = defineMessages<ContentMessages>(
       down: "رأی منفی",
       score: "امتیاز",
       replies: (n, text) => (n === 0 ? "پاسخ" : `${text} پاسخ`),
+      answers: (_, text) => `${text} پاسخ`,
+      openConversation: "دیدن گفت‌وگو",
       reply: "پاسخ",
       replyLabel: "پاسخ شما",
       sendReply: "فرستادن پاسخ",

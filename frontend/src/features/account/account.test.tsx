@@ -1,4 +1,4 @@
-import type { City, Me } from "@/lib/types";
+import type { City, Content, Me, Page } from "@/lib/types";
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectSampleApi, signIn } from "@/test/api";
@@ -49,6 +49,66 @@ describe("dashboard", () => {
     show(<Dashboard me={me} />, { me });
     expect(screen.getByRole("alert")).toHaveTextContent(/banned until \d\d\/\d\d\/\d{4}/);
     expect(screen.queryByText("Become an admin")).not.toBeInTheDocument();
+  });
+});
+
+describe("my replies", () => {
+  const reply = (call: ReturnType<typeof signIn>["call"], body: string) => {
+    const root = (call("GET", "/api/cities/tehran/neighborhoods/tajrish/contents").body as Page<Content>).items[0]!;
+    return call("POST", `/api/contents/${root.id}/replies`, { body }).body as Content;
+  };
+
+  it("lists my replies", async () => {
+    const { me, call } = signIn("neda");
+    const mine = reply(call, "The lamp works again.");
+    show(<Dashboard me={me} first="replies" />, { me });
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Posts", "Replies", "Ratings", "Cats"]);
+    const first = within((await screen.findAllByRole("article"))[0]!);
+    expect(first.getByText("The lamp works again.")).toBeInTheDocument();
+    expect(first.getByRole("link", { name: /^Tajrish/ })).toHaveAttribute("href", "/tehran?place=tajrish");
+    expect(first.getByRole("link", { name: "Open the conversation" })).toHaveAttribute("href", `/posts/${mine.root_id}`);
+    expect(first.getByText("0 replies")).toBeInTheDocument();
+    expect(screen.getByText("Posts and replies")).toBeInTheDocument();
+  });
+
+  it("removes a deleted reply from the list", async () => {
+    const { me, call } = signIn("neda");
+    const mine = reply(call, "The lamp works again.");
+    // An answer to it does not keep it here.
+    call("POST", `/api/contents/${mine.id}/replies`, { body: "Since last night." });
+    const { user } = show(<Dashboard me={me} first="replies" />, { me });
+    const card = (await screen.findByText("The lamp works again.")).closest("article")!;
+    await user.click(within(card).getByRole("button", { name: "Delete" }));
+    expect(card).toBeInTheDocument();
+    await user.click(within(screen.getByRole("dialog", { name: "Delete this?" })).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(card).not.toBeInTheDocument());
+    expect(screen.queryByText("The writer deleted this post.")).not.toBeInTheDocument();
+    expect(screen.getByText("Since last night.")).toBeInTheDocument();
+  });
+
+  it("changes a reply, and tells banned people why they cannot", async () => {
+    const { me, call } = signIn("neda");
+    reply(call, "The lamp works again.");
+    const { user, unmount } = show(<Dashboard me={me} first="replies" />, { me });
+    const card = within((await screen.findByText("The lamp works again.")).closest("article")!);
+    await user.click(card.getByRole("button", { name: "Edit" }));
+    await user.type(screen.getByLabelText("Text"), " Good.");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("The lamp works again. Good.")).toBeInTheDocument();
+    unmount();
+
+    const banned = { ...me, ban: { id: 1, reason: "", starts_at: "2026-12-20T00:00:00Z", ends_at: null } };
+    const second = show(<Dashboard me={banned} first="replies" />, { me: banned });
+    await second.user.click((await screen.findAllByRole("button", { name: "Edit" }))[0]!);
+    expect(screen.getByText(/You can read, but not write/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("says when there are no replies", async () => {
+    const { me } = signIn("sara");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ items: [], total: 0 })));
+    show(<Dashboard me={me} first="replies" />, { me });
+    expect(await screen.findByText("You have not replied to anyone yet.")).toBeInTheDocument();
   });
 });
 

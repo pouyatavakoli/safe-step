@@ -55,6 +55,12 @@ export function usePages<T extends { id: number }>(path: string) {
     loadMore,
     loadingMore,
     reload,
-    update: (change: (items: T[]) => T[]) => setState((now) => (now.items ? { ...now, items: change(now.items) } : now)),
+    update: (change: (items: T[]) => T[]) =>
+      setState((now) => {
+        if (!now.items) return now;
+        const items = change(now.items);
+        // Otherwise a deleted item would leave a "Show more" with nothing behind it.
+        return { ...now, items, total: now.total + items.length - now.items.length };
+      }),
   };
 }

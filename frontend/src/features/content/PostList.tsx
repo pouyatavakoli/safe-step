@@ -85,8 +85,9 @@ export function Posts({ pages, empty, withPlace }: { pages: ReturnType<typeof us
   if (!items) return <Loading />;
   if (!items.length) return <EmptyState title={empty} />;
 
+  // A deleted post stays while it has replies, because they are read under it. A list of replies has nothing under them.
   const change = (next: Content) =>
-    update((all) => (next.status === "deleted" && next.reply_count === 0 ? all.filter((item) => item.id !== next.id) : all.map((item) => (item.id === next.id ? next : item))));
+    update((all) => (next.status === "deleted" && (next.kind === "comment" || next.reply_count === 0) ? all.filter((item) => item.id !== next.id) : all.map((item) => (item.id === next.id ? next : item))));
   return (
     <>
       {items.map((content) => (

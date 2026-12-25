@@ -306,9 +306,12 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   ["GET", "/users/:id", (c) => ok(view.publicUser(c.store, found(c.store.users.find((u) => u.id === Number(c.params[0])))))],
   ["GET", "/users/:id/contents", (c) => {
     const { limit, offset } = page(c.query);
+    const replies = oneOf(c.query.get("kind") ?? "posts", ["posts", "replies"] as const) === "replies";
     const open = view.openAreas(c.store).map(view.refOf);
+    // A reply is read on the page of its first post.
+    const readable = (x: StoredContent) => (x.kind === "comment") === replies && (!replies || c.store.contents.some((root) => root.id === x.root_id && root.status === "visible"));
     const rows = c.store.contents
-      .filter((x) => x.author_id === Number(c.params[0]) && x.status === "visible" && x.kind !== "comment" && open.some((place) => samePlace(place, x)))
+      .filter((x) => x.author_id === Number(c.params[0]) && x.status === "visible" && readable(x) && open.some((place) => samePlace(place, x)))
       .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
     return ok({ items: rows.slice(offset, offset + limit).map((x) => view.content(c.store, x, c.user)), total: rows.length });
   }],
