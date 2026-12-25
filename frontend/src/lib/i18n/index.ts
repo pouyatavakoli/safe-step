@@ -37,6 +37,8 @@ export type Format = {
   /** A score out of 5, or a dash when there are too few ratings. */
   score: (value: number | null | undefined) => string;
   date: (iso: string) => string;
+  /** The hour and minute on the clock of the reader. Only for what the browser draws, because the server has another clock. */
+  time: (at: number) => string;
 };
 
 export function createFormat(locale: Locale): Format {
@@ -45,10 +47,12 @@ export function createFormat(locale: Locale): Format {
   const score = new Intl.NumberFormat(tag, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   // One time zone, so the server and the browser always write the same day.
   const date = new Intl.DateTimeFormat(tag, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Tehran" });
+  const time = new Intl.DateTimeFormat(tag, { hour: "2-digit", minute: "2-digit" });
   return {
     number: (value) => whole.format(value),
     id: (value) => String(value).replace(/\d/g, (digit) => whole.format(Number(digit))),
     score: (value) => (value === null || value === undefined ? "–" : score.format(value)),
     date: (iso) => date.format(new Date(iso)),
+    time: (at) => time.format(at),
   };
 }

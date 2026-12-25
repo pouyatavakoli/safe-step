@@ -133,11 +133,11 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `POST /api/contents/{id}/reports`, `POST /api/cats/{id}/reports`, `POST /api/users/{id}/reports` | Report with a `reason` and `details`. 409 for the second time, 403 for what is your own |
 | `GET /api/cats/shop` | Prices, lengths of stay, limits for gifts, and the places left in each open neighbourhood |
 | `POST /api/donations` | Start a gift (`kind: "gift"`, `amount`), add time (`kind: "extend"`, `cat_id`, `days`) or a cat (`kind: "cat"`, `breed`, `name`, `city_slug`, `neighborhood_slug`, `activity`, `days`), with `anonymous`. Answers `{id, pay_url}`, or 409 when the neighbourhood is full |
-| `GET /api/donations/{id}` | Own donation and its status |
+| `GET /api/donations/{id}` | Own donation and its status. `pay_url` is the address to go on paying while the payment waits, for 15 minutes, and otherwise null |
 | `GET /api/cities/{slug}/cats` | Cats that live on the map now |
 | `GET /api/cats/friends` | The same cats, and the people who gave and may be named |
 | `GET /api/me/cats`, `PATCH /api/cats/{id}` | Own cats. Change the name, neighbourhood, activity or `anonymous` |
-| `GET /api/me/donations?limit&offset` | Own donations, with `deleted_reason` |
+| `GET /api/me/donations?limit&offset` | Own donations, with `pay_url` and `deleted_reason` |
 | `GET /api/admin/cats`, `PATCH /api/admin/cats/{id}` | All cats. Change `name`, place, `activity` and `ends_at`, or hide with a reason |
 | `GET /api/admin/donations?query&status`, `GET /api/admin/donations/{id}` | All donations, and one with its `events` |
 | `POST /api/admin/donations/{id}/delete` | Delete with a `reason`. The record stays |
