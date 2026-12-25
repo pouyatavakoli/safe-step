@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { within, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectSampleApi } from "@/test/api";
 import { show } from "@/test/render";
@@ -79,7 +79,8 @@ describe("map", () => {
     connectSampleApi();
     address.query = "place=punak";
     show(<MapView city="tehran" />);
-    expect(await screen.findByRole("region", { name: "Punak" })).toHaveTextContent("This tile is still face down");
+    expect(await screen.findByRole("region", { name: "Punak" })).toHaveTextContent("Not open yet");
+    expect(within(screen.getByRole("region", { name: "Punak" })).getAllByRole("link", { name: /km away/ })).toHaveLength(3);
     expect(screen.queryByRole("button", { name: "Rate it" })).not.toBeInTheDocument();
   });
 

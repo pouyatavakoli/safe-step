@@ -14,6 +14,10 @@ export const onBoard = (city: keyof typeof frames) => {
 };
 export const boardPoint = (city: string, longitude: number, latitude: number): Point | null => (Object.hasOwn(frames, city) ? onBoard(city as keyof typeof frames)(longitude, latitude) : null);
 
+const kilometresPerDegree = 111.2;
+/** The distance in kilometres between two points on the board of a city. */
+export const kilometresOnBoard = (city: string, [ax, ay]: Point, [bx, by]: Point): number => (Math.hypot(bx - ax, by - ay) / frames[city as keyof typeof frames].down) * kilometresPerDegree;
+
 /** The middle of every city that people can already see on the cities page. */
 const middles: Record<string, [longitude: number, latitude: number]> = {
   tehran: [51.389, 35.7],
