@@ -137,6 +137,8 @@ type Props = {
   onChoose?: (slug: string, open: boolean) => void;
   /** Admins see every tile the same way, without scores or cats. */
   managing?: boolean;
+  /** An admin is choosing tiles to open or lock: locked ones too, and the map stays where it is. */
+  editing?: boolean;
   /** The part of the board, from the bottom, that something else covers. From 0 to 1. */
   covered?: number;
   /** Buttons that sit on the board and move its camera. */
@@ -145,7 +147,7 @@ type Props = {
 
 const noCats: readonly MapCat[] = [];
 
-export function Board({ city, areas, cats = noCats, onCat, here = null, label, time = "day", selected = null, onChoose, managing = false, covered = 0, controls }: Props) {
+export function Board({ city, areas, cats = noCats, onCat, here = null, label, time = "day", selected = null, onChoose, managing = false, editing = false, covered = 0, controls }: Props) {
   const t = useMessages(mapMessages);
   const l = useMessages(locationMessages);
   const format = useFormat();
@@ -159,7 +161,7 @@ export function Board({ city, areas, cats = noCats, onCat, here = null, label, t
   const openPlaces = useMemo(() => layout.northToSouth.filter((place) => areaOf.get(place.slug)?.status === "open"), [areaOf, layout]);
   const homeBox = useMemo(() => (managing || !openPlaces.length ? layout.closed : cornersOf(openPlaces, true)), [managing, openPlaces, layout]);
 
-  const chosen = selected && !managing ? city.find(selected) : undefined;
+  const chosen = selected && !managing && !editing ? city.find(selected) : undefined;
   const { attach, drawn, size, pad, handlers, wasDragged, zoomBy, goHome, closest, furthest, reveal: bringIntoView } = useCamera({
     interactive,
     home: homeBox,
@@ -198,14 +200,14 @@ export function Board({ city, areas, cats = noCats, onCat, here = null, label, t
     [cats, openPlaces, takenOn],
   );
 
-  const areaRef = useRef({ areaOf, onChoose });
+  const areaRef = useRef({ areaOf, onChoose, editing });
   useEffect(() => {
-    areaRef.current = { areaOf, onChoose };
+    areaRef.current = { areaOf, onChoose, editing };
   });
   const [choose] = useState(() => (slug: string) => {
-    const { areaOf: known, onChoose: tell } = areaRef.current;
+    const { areaOf: known, onChoose: tell, editing } = areaRef.current;
     const open = known.get(slug)?.status === "open";
-    if (!open && !managing) setShaking(slug);
+    if (!open && !managing && !editing) setShaking(slug);
     tell?.(slug, open);
   });
 
@@ -290,7 +292,7 @@ export function Board({ city, areas, cats = noCats, onCat, here = null, label, t
                   selected={place.slug === selected}
                   shaking={place.slug === shaking}
                   detailed={zoom >= detailZoomOf(city) && inView.has(place.slug)}
-                  label={open && !managing ? (score === null ? t.unrated(name) : t.tile(name, format.score(score))) : undefined}
+                  label={managing ? undefined : open ? (score === null ? t.unrated(name) : t.tile(name, format.score(score))) : editing ? t.lockedTile(name) : undefined}
                   choose={interactive ? choose : undefined}
                 />
               );

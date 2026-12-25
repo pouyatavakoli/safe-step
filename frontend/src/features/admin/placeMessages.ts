@@ -9,6 +9,7 @@ type PlaceAdminMessages = {
   selectPage: string; selected: (n: string) => string; openSelected: string; lockSelected: string; clear: string;
   none: string; total: (n: number, text: string) => string;
   opened: (what: string) => string; locked: (what: string) => string; many: (n: string) => string; undo: string;
+  editing: string; done: string; onlyAdmins: string;
   addCity: string; cityName: string; slug: string; slugHint: string; slugError: string; nameError: string; cityExists: string; cityAdded: string;
   openCount: string; openOf: (open: string, all: string) => string; noMap: string; lockCity: (name: string) => string; lockCityLead: string;
 };
@@ -30,7 +31,7 @@ export const placeAdminMessages = defineMessages<PlaceAdminMessages>(
     view: "View",
     table: "Table",
     map: "Map",
-    mapHint: "Choose a tile to open or lock it.",
+    mapHint: "Choose a neighbourhood to open or lock it.",
     mapLabel: "Open and locked neighbourhoods. The table has the same controls.",
     open: "Open",
     lock: "Lock",
@@ -47,6 +48,9 @@ export const placeAdminMessages = defineMessages<PlaceAdminMessages>(
     locked: (what) => `${what} is now locked.`,
     many: (n) => `A group of ${n}`,
     undo: "Undo",
+    editing: "Open and lock neighbourhoods",
+    done: "Done",
+    onlyAdmins: "Only admins see this.",
     addCity: "Add a city",
     cityName: "Name",
     slug: "Address name",
@@ -78,7 +82,7 @@ export const placeAdminMessages = defineMessages<PlaceAdminMessages>(
       view: "نما",
       table: "جدول",
       map: "نقشه",
-      mapHint: "برای باز یا قفل کردن، یک کاشی را انتخاب کنید.",
+      mapHint: "برای باز یا قفل کردن، محله‌ای را انتخاب کنید.",
       mapLabel: "محله‌های باز و قفل. جدول همین امکانات را دارد.",
       open: "باز کردن",
       lock: "قفل کردن",
@@ -95,6 +99,9 @@ export const placeAdminMessages = defineMessages<PlaceAdminMessages>(
       locked: (what) => `${what} قفل شد.`,
       many: (n) => `گروهی از ${n} محله`,
       undo: "برگرداندن",
+      editing: "باز و قفل کردن محله‌ها",
+      done: "تمام",
+      onlyAdmins: "فقط مدیران این را می‌بینند.",
       addCity: "افزودن شهر",
       cityName: "نام",
       slug: "نام در نشانی",

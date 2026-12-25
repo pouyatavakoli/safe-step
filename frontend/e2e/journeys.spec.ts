@@ -97,6 +97,23 @@ test("an admin opens a neighbourhood and visitors can see it", async ({ page, lo
   await expect(panel.getByRole("button", { name: "Rate it" })).toBeVisible();
 });
 
+test("an admin opens a neighbourhood on the map itself, and undoes it", async ({ page, logIn }) => {
+  await logIn("admin");
+  await page.goto("/tehran");
+  await page.getByRole("button", { name: "Open and lock neighbourhoods" }).click();
+  const card = page.getByRole("region", { name: "Open and lock neighbourhoods" });
+  await expect(card).toBeVisible();
+  // Beside the open part of the city, between the card and the buttons.
+  const board = (await page.locator(".board").boundingBox())!;
+  await page.mouse.click(board.x + 14, board.y + board.height * 0.55);
+  await card.getByRole("button", { name: /^Open / }).click();
+  await expect(card.getByRole("button", { name: /^Lock / })).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(card.getByRole("button", { name: /^Open / })).toBeVisible();
+  await card.getByRole("button", { name: "Done" }).click();
+  await expect(card).toHaveCount(0);
+});
+
 test("a report reaches an admin, who removes the post", async ({ page, logIn }) => {
   await logIn("omid");
   await page.goto("/tehran?place=bazaar");

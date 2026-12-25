@@ -131,7 +131,7 @@
   transform: translateY(-5px);
 }
 
-.board .tile:focus-visible {
+.board .tile:focus {
   outline: none;
 }
 

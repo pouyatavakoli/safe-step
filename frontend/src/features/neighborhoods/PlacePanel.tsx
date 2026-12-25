@@ -25,13 +25,14 @@ import { placeMessages } from "./messages";
 import { RateDialog } from "./RateDialog";
 import { ScoreTable } from "./ScoreTable";
 
-type Props = { city: CityMap; place: Place; locked: boolean; onClose: () => void; /** Called when scores may have changed. */ onChanged: () => void; /** Every cat on the map. */ cats?: readonly Cat[]; onCat?: (cat: Cat) => void; /** The open neighbourhoods before and after this one. */ steps?: { previous: Step; next: Step } | null };
+type Props = { city: CityMap; place: Place; locked: boolean; onClose: () => void; /** Called when scores may have changed. */ onChanged: () => void; /** Every cat on the map. */ cats?: readonly Cat[]; onCat?: (cat: Cat) => void; /** The open neighbourhoods before and after this one. */ steps?: { previous: Step; next: Step } | null; /** Above everything else, for admins. */ admin?: ReactNode };
 
-export function PlacePanel({ city, place, locked, onClose, onChanged, cats = [], onCat = () => {}, steps = null }: Props) {
+export function PlacePanel({ city, place, locked, onClose, onChanged, cats = [], onCat = () => {}, steps = null, admin }: Props) {
   const ref: PlaceRef = { city_slug: city.slug, neighborhood_slug: place.slug };
   const landmarks = <Landmarks list={city.landmarksIn(place.slug)} />;
   return (
     <Frame place={place} onClose={onClose} steps={steps}>
+      {admin}
       {locked ? <Locked landmarks={landmarks} /> : <Open key={place.slug} place={ref} onChanged={onChanged} landmarks={landmarks} cats={<CatsHere place={ref} cats={cats.filter((cat) => samePlace(cat, ref))} onCat={onCat} />} />}
     </Frame>
   );

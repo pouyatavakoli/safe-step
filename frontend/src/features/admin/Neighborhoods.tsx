@@ -9,13 +9,10 @@ import { Pager } from "@/components/Pager";
 import { SearchField } from "@/components/SearchField";
 import { Loading, LoadError } from "@/components/Status";
 import { Table } from "@/components/Table";
-import { useToast } from "@/components/Toast";
-import { useErrorText } from "@/components/useErrorText";
 import { useCity } from "@/features/cities/useCity";
 import type { CityMap } from "@/features/map/city";
 import { usePlaceName } from "@/features/map/usePlaceName";
 import { ZoomButtons } from "@/features/map/ZoomButtons";
-import { api } from "@/lib/api";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
 import type { MapArea, PlaceStatus } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
@@ -24,6 +21,7 @@ import { AdminPage } from "./AdminShell";
 import { placeAdminMessages } from "./placeMessages";
 import { useAdminCity } from "./useAdminCity";
 import { StatusBadge } from "./StatusBadge";
+import { other, useSetStatus, type SetStatus } from "./useSetStatus";
 
 const Board = dynamic(() => import("@/features/map/Board").then((module) => module.Board), {
   ssr: false,
@@ -34,7 +32,6 @@ const Board = dynamic(() => import("@/features/map/Board").then((module) => modu
   ),
 });
 const pageSize = 15;
-const other = (status: PlaceStatus): PlaceStatus => (status === "open" ? "locked" : "open");
 
 export function Neighborhoods() {
   const t = useMessages(placeAdminMessages);
@@ -100,41 +97,6 @@ function CityPlaces({ slug, view }: { slug: string; view: "table" | "map" }) {
       </div>
     </>
   );
-}
-
-type SetStatus = (areas: MapArea[], status: PlaceStatus) => Promise<void>;
-
-/** Opens or locks places, and offers to undo it. */
-function useSetStatus(city: string, reload: () => void): SetStatus {
-  const t = useMessages(placeAdminMessages);
-  const format = useFormat();
-  const nameOf = usePlaceName();
-  const toast = useToast();
-  const errorText = useErrorText();
-
-  return async function setStatus(areas, status) {
-    // Undo must not touch the places that already had this status.
-    const changed = areas.filter((area) => area.status !== status);
-    if (!changed.length) return;
-    const send = (next: PlaceStatus) => api.patch(`/admin/cities/${city}/neighborhoods`, { ids: changed.map((area) => area.id), status: next });
-    try {
-      await send(status);
-      const what = changed.length === 1 ? nameOf({ city_slug: city, neighborhood_slug: changed[0]!.slug }) : t.many(format.number(changed.length));
-      toast({
-        text: status === "open" ? t.opened(what) : t.locked(what),
-        action: {
-          label: t.undo,
-          run: () =>
-            void send(other(status))
-              .catch((error) => toast(errorText(error)))
-              .finally(reload),
-        },
-      });
-    } catch (error) {
-      toast(errorText(error));
-    }
-    reload();
-  };
 }
 
 function PlaceTable({ city, areas, setStatus }: { city: CityMap; areas: MapArea[]; setStatus: SetStatus }) {
