@@ -35,7 +35,7 @@ export function EditDialog({ content, onClose, onSaved }: Props & { onSaved: (co
     onClose();
   });
   return (
-    <Dialog title={t.editTitle} onClose={onClose}>
+    <Dialog title={t.editTitle} unsent={title !== content.title || body !== content.body} onClose={onClose}>
       <form onSubmit={submit} noValidate className="grid gap-4">
         {hasTitle && <TextField label={t.title} value={title} onChange={(e) => setTitle(e.target.value)} error={checked && titleWrong && t.titleError} dir="auto" />}
         <TextArea label={t.body} value={body} onChange={(e) => setBody(e.target.value)} error={checked && bodyWrong && t.bodyError} dir="auto" />
@@ -85,7 +85,7 @@ export function ReportDialog({ about, id, onClose }: { about: keyof typeof reaso
   });
   const already = error instanceof ApiError && error.code === "conflict";
   return (
-    <Dialog title={t.reportTitle} onClose={onClose}>
+    <Dialog title={t.reportTitle} unsent={Boolean(details.trim())} onClose={onClose}>
       <form onSubmit={submit} className="grid gap-4">
         <p className="text-muted">{t.reportLeads[about]}</p>
         <SelectField label={t.reason} value={reason} onChange={(e) => setReason(e.target.value)}>

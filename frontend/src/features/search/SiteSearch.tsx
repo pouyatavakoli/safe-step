@@ -161,6 +161,7 @@ export function SiteSearch() {
       <SearchField
         inputRef={input}
         label={t.label}
+        placeholder={t.short}
         value={query}
         onChange={(text) => {
           setQuery(text);

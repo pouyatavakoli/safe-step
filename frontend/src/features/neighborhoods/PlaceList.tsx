@@ -68,8 +68,8 @@ function CityPlaces({ slug, onCity }: { slug: string; onCity: (city: string) => 
       <h1 className="text-3xl">{t.title}</h1>
       <p className="mt-1 text-lg text-muted">{t.lead(cityName)}</p>
       <CityTabs value={slug} onChange={onCity} />
-      <div className={`mt-6 grid gap-3 sm:grid-cols-2 ${city.districts.length ? "lg:grid-cols-[2fr_1fr_1fr]" : "lg:grid-cols-[2fr_1fr]"}`}>
-        <div className={`self-end ${city.districts.length ? "sm:max-lg:col-span-2" : ""}`}>
+      <div className={`mt-6 grid grid-cols-2 gap-3 ${city.districts.length ? "lg:grid-cols-[2fr_1fr_1fr]" : "max-lg:*:col-span-2 lg:grid-cols-[2fr_1fr]"}`}>
+        <div className="self-end max-lg:col-span-2">
           <SearchField label={m.search} value={query} onChange={change(setQuery)} />
         </div>
         {city.districts.length > 0 && <SelectField label={t.district} value={district} onChange={(event) => change(setDistrict)(event.target.value)}>
@@ -98,7 +98,7 @@ function CityPlaces({ slug, onCity }: { slug: string; onCity: (city: string) => 
             {t.found(format.number(rows.length))}
           </p>
           {rows.length ? (
-            <ul className="mt-2 grid gap-2.5 md:grid-cols-2">
+            <ul className="mt-2 grid grid-cols-1 gap-2.5 md:grid-cols-2">
               {rows.slice(0, shown).map((row) => (
                 <PlaceRow key={row.place.slug} city={slug} {...row} sort={sort} query={query} />
               ))}

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
-import { inputClass } from "@/components/Field";
+import { Select } from "@/components/Field";
 import { Pager } from "@/components/Pager";
 import { Marked, SearchField } from "@/components/SearchField";
 import { Loading, LoadError } from "@/components/Status";
@@ -60,35 +60,35 @@ function AllPosts() {
     set(value);
     setPage(0);
   };
-  const select = `${inputClass} !w-auto max-sm:flex-1`;
+  const select = "max-sm:flex-1";
   const titleOf = (post: Content) => post.title || list.format(describe(post.option_ids)) || post.body || c.kinds.photo;
 
   return (
     <>
       <div className="mb-4 flex flex-wrap gap-2.5">
         <SearchField label={t.searchPosts} value={query} onChange={filter(setQuery)} className="w-full sm:max-w-80" />
-        <select aria-label={c.filter} value={kind} onChange={(event) => filter(setKind)(event.target.value)} className={select}>
+        <Select aria-label={c.filter} value={kind} onChange={(event) => filter(setKind)(event.target.value)} className={select}>
           <option value="">{c.all}</option>
           {Object.entries({ ...c.kinds, comment: t.reply }).map(([key, label]) => (
             <option key={key} value={key}>
               {label}
             </option>
           ))}
-        </select>
-        <select aria-label={t.status} value={status} onChange={(event) => filter(setStatus)(event.target.value)} className={select}>
+        </Select>
+        <Select aria-label={t.status} value={status} onChange={(event) => filter(setStatus)(event.target.value)} className={select}>
           <option value="">{t.everyStatus}</option>
           <option value="visible">{t.visible}</option>
           <option value="removed">{t.hiddenPost}</option>
-        </select>
+        </Select>
         {cities.length > 1 && (
-          <select aria-label={t.place} value={city} onChange={(event) => filter(setCity)(event.target.value)} className={select}>
+          <Select aria-label={t.place} value={city} onChange={(event) => filter(setCity)(event.target.value)} className={select}>
             <option value="">{t.everyCity}</option>
             {cities.map((one) => (
               <option key={one.slug} value={one.slug}>
                 {cityName(one)}
               </option>
             ))}
-          </select>
+          </Select>
         )}
       </div>
       {error ? (
@@ -125,7 +125,7 @@ function AllPosts() {
                     <span className="block text-[13px] font-normal text-muted">{post.kind === "comment" ? t.reply : c.kinds[post.kind]}</span>
                     <span dir="auto" className="line-clamp-2">
                       {visible ? (
-                        <Link href={`/posts/${post.root_id ?? post.id}`} className="hover:underline">
+                        <Link href={`/posts/${post.root_id ?? post.id}`} className="block min-h-6 hover:underline">
                           <Marked text={title} query={query} />
                         </Link>
                       ) : (
@@ -135,7 +135,7 @@ function AllPosts() {
                   </th>
                   <td data-label={t.writer}>
                     {post.author ? (
-                      <Link href={`/users/${post.author.id}`} className="link">
+                      <Link href={`/users/${post.author.id}`} className="link inline-flex min-h-6 items-center">
                         <bdi>{post.author.display_name}</bdi>
                       </Link>
                     ) : (

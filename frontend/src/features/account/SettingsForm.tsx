@@ -13,6 +13,7 @@ import { isName } from "@/features/auth/rules";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n/client";
 import type { Me } from "@/lib/types";
+import { useUnsent } from "@/lib/useUnsent";
 import { useSubmit } from "@/lib/useSubmit";
 import { CityPicker } from "./CityPicker";
 import { accountMessages } from "./messages";
@@ -27,6 +28,7 @@ export function SettingsForm({ me }: { me: Me }) {
   const errorText = useErrorText();
   const [name, setName] = useState(me.display_name);
   const [bio, setBio] = useState(me.bio);
+  useUnsent(name !== me.display_name || bio !== me.bio);
   const bioWrong = [...bio.trim()].length > longestBio;
 
   const { busy, error, submit } = useSubmit(async () => {

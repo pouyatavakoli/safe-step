@@ -1,23 +1,29 @@
 "use client";
 
 import { MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
-import { useRef, type ComponentProps, type Ref } from "react";
+import { useRef, type ComponentProps, type RefObject } from "react";
 import { useMessages } from "@/lib/i18n/client";
 import { markParts } from "@/lib/text";
 import { inputClass } from "./Field";
 import { shared } from "./messages";
+import { useEarlyText } from "./useEarlyText";
 
-type Props = Omit<ComponentProps<"input">, "value" | "onChange" | "type"> & { label: string; value: string; onChange: (value: string) => void; inputRef?: Ref<HTMLInputElement> };
+type Props = Omit<ComponentProps<"input">, "value" | "onChange" | "type"> & { /** Read aloud, and shown in the empty field when there is no shorter `placeholder`. */ label: string; value: string; onChange: (value: string) => void; inputRef?: RefObject<HTMLInputElement | null> };
 
 /** The one search field of the whole site. Escape and the button empty it. */
 export function SearchField({ label, value, onChange, className = "", inputRef, onKeyDown, ...rest }: Props) {
   const t = useMessages(shared);
   const box = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  useEarlyText(field, value, (element) => onChange(element.value));
   return (
     <div ref={box} className={`relative min-w-0 ${className}`}>
       <MagnifyingGlassIcon className="pointer-events-none absolute start-3 top-3 size-5 text-muted" />
       <input
-        ref={inputRef}
+        ref={(element) => {
+          field.current = element;
+          if (inputRef) inputRef.current = element;
+        }}
         type="search"
         aria-label={label}
         placeholder={label}
@@ -33,7 +39,7 @@ export function SearchField({ label, value, onChange, className = "", inputRef, 
             onChange("");
           }
         }}
-        className={`${inputClass} pe-11 ps-10 [&::-webkit-search-cancel-button]:hidden`}
+        className={`${inputClass} text-ellipsis ps-10 ${value ? "pe-11" : "pe-3"} [&::-webkit-search-cancel-button]:hidden`}
         {...rest}
       />
       {value && (

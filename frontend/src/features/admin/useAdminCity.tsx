@@ -1,6 +1,6 @@
 "use client";
 
-import { inputClass } from "@/components/Field";
+import { Select } from "@/components/Field";
 import { cityMessages } from "@/features/cities/messages";
 import { useCityName } from "@/features/cities/useCityName";
 import { can } from "@/lib/access";
@@ -21,13 +21,13 @@ export function useAdminCity(key: PermissionKey) {
   const city = cities?.find((one) => one.slug === wanted) ?? cities?.[0];
   const picker =
     city && cities!.length > 1 ? (
-      <select aria-label={t.city} value={city.slug} onChange={(event) => setWanted(event.target.value)} className={`${inputClass} !w-auto`}>
+      <Select aria-label={t.city} value={city.slug} onChange={(event) => setWanted(event.target.value)} className="w-auto">
         {cities!.map((one) => (
           <option key={one.slug} value={one.slug}>
             {nameOf(one)}
           </option>
         ))}
-      </select>
+      </Select>
     ) : null;
   return { city: city?.slug ?? null, picker, error, reload };
 }

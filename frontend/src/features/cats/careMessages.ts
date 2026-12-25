@@ -6,7 +6,7 @@ type Texts = {
   addTime: string; addTimeTo: (name: string) => string; addLead: (date: string) => string; change: string; changeOf: (name: string) => string; again: string; againOf: (name: string) => string; hidden: string; hiddenWhy: (reason: string) => string; saved: string; show: string; showOf: (name: string) => string;
   longer: (name: string) => string; longerText: (date: string) => string;
   friends: string; friendsLead: string; friendsLink: string; nowHere: string; people: string; peopleLead: string; nobody: string;
-  search: string; breed: string; everyBreed: string; everyCity: string; found: (n: number, shown: string) => string; noMatch: string; showAll: string; findOne: string; find: string;
+  search: string; searchShort: string; breed: string; everyBreed: string; everyCity: string; found: (n: number, shown: string) => string; noMatch: string; showAll: string; findOne: string; find: string;
   admin: string; thisMonth: string; total: string; fromGifts: string; catsNow: string; cat: string; place: string; person: string; paid: string; lastDay: string; status: string; actions: string; asksUnnamed: string;
   shown: string; gone: string; hide: string; hideOf: (name: string) => string; hideLead: string; unhide: string; unhideOf: (name: string) => string; unhideLead: string; done: string; noneYet: string; count: (n: string) => string;
   prices: string; pricesLead: string; priceError: (min: string) => string; pricesSaved: string;
@@ -50,6 +50,7 @@ export const careMessages = defineMessages<Texts>(
     peopleLead: "People who gave, and let us show their name.",
     nobody: "No cat is on the map right now. Yours could be the first.",
     search: "Search by cat, person or place",
+    searchShort: "Cat or place",
     breed: "Kind of cat",
     everyBreed: "All kinds",
     everyCity: "All cities",
@@ -125,6 +126,7 @@ export const careMessages = defineMessages<Texts>(
       peopleLead: "کسانی که کمک کرده‌اند و اجازه داده‌اند نامشان دیده شود.",
       nobody: "اکنون گربه‌ای روی نقشه نیست. گربهٔ شما می‌تواند اولی باشد.",
       search: "جست‌وجوی گربه، شخص یا محله",
+      searchShort: "گربه، محله",
       breed: "نوع گربه",
       everyBreed: "همهٔ نوع‌ها",
       everyCity: "همهٔ شهرها",
