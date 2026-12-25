@@ -51,7 +51,7 @@ describe("two cities in the API", () => {
     const bazaar = data.areas.find((area) => area.slug === "bazaar")!;
     data.areas.push({ ...bazaar, id: 9001, city_slug: "yazd", ratings: new Map() });
     data.contents.push({ ...data.contents[0]!, id: 9002, title: "In Yazd", city_slug: "yazd", neighborhood_slug: "bazaar", votes: new Map() });
-    data.reports.push({ ...data.reports[0]!, id: 9003, content_id: 9002, status: "open" });
+    data.reports.push({ ...data.reports[0]!, id: 9003, target_id: 9002, status: "open" });
   });
 
   it("keeps places with the same name apart", () => {
@@ -78,12 +78,12 @@ describe("two cities in the API", () => {
     // A place of another city does not slip in through the own one.
     expect(call("PATCH", "/admin/cities/tehran/neighborhoods", { session, body: { ids: [9001], status: "locked" } }).status).toBe(400);
 
-    expect((call("GET", "/admin/reports", { session }).body as Report[]).map((report) => report.id)).not.toContain(9003);
+    expect((call("GET", "/admin/reports", { session }).body as Page<Report>).items.map((report) => report.id)).not.toContain(9003);
     expect(call("POST", "/admin/reports/9003/resolve", { session, body: { upheld: true } }).status).toBe(403);
     expect(call("PATCH", "/admin/contents/9002", { session, body: { removed: true, reason: "x" } }).status).toBe(403);
 
     const owner = login("owner");
-    expect((call("GET", "/admin/reports", { session: owner }).body as Report[]).map((report) => report.id)).toContain(9003);
+    expect((call("GET", "/admin/reports", { session: owner }).body as Page<Report>).items.map((report) => report.id)).toContain(9003);
     const reports = (who: string) => (call("GET", "/admin/stats", { session: who }).body as Stats).open_reports;
     expect(reports(owner)).toBe(reports(session) + 1);
   });

@@ -1,10 +1,10 @@
 import { cityName, placeName, samePlace } from "@/features/cities/cities";
-import type { Activity, CatActivity, City, PlaceRef, CatBreed, CatShop, PermissionKey, PlaceStatus, PostKind, PostNeighbors, Rating, Relationship } from "@/lib/types";
+import type { DonationEvent, ReportKind, Activity, CatActivity, City, PlaceRef, CatBreed, CatShop, PermissionKey, PlaceStatus, PostKind, PostNeighbors, Rating, Relationship } from "@/lib/types";
 import { matches } from "@/lib/text";
 import { settingAllows, settingRules } from "@/lib/settings";
 import { catNamePattern, maxCatName } from "@/features/cats/rules";
 import { catStays, sampleToken } from "./data";
-import { getStore, type Store, type StoredCat, type StoredContent, type StoredDonation, type StoredNotification, type StoredUser } from "./store";
+import { getStore, type Store, type StoredCat, type StoredContent, type StoredDonation, type StoredNotification, type StoredReport, type StoredUser } from "./store";
 import * as view from "./views";
 
 export type SampleRequest = { method: string; path: string; query?: URLSearchParams; body?: Record<string, unknown>; session?: string; store?: string };
@@ -161,9 +161,43 @@ const newCat = (c: Context, user: StoredUser, anonymous: boolean): StoredCat => 
 };
 /** A cat of the person who is logged in, while it lives on the map. */
 const ownCat = (c: Context, id: number) => found(view.liveCats(c.store).find((x) => x.id === id && x.owner_id === c.user?.id));
-/** Reports about posts in these cities that nobody has decided yet. */
-const openReports = (store: Store, cities: Set<string>) =>
-  store.reports.filter((r) => r.status === "open" && cities.has(store.contents.find((x) => x.id === r.content_id)!.city_slug));
+/** Where a reported thing is. People belong to no city. */
+const reportedPlace = (store: Store, r: StoredReport): PlaceRef | null =>
+  r.kind === "post" ? (store.contents.find((x) => x.id === r.target_id) ?? null) : r.kind === "cat" ? (store.cats.find((x) => x.id === r.target_id) ?? null) : null;
+/** Whether an admin with this permission in these cities may see the report. Reports about people need every city. */
+const inReach = (store: Store, r: StoredReport, cities: Set<string>) => {
+  if (r.kind === "user") return store.users.some((u) => u.id === r.target_id) && store.cities.every((city) => cities.has(city.slug));
+  const place = reportedPlace(store, r);
+  return place !== null && cities.has(place.city_slug);
+};
+const openReports = (store: Store, cities: Set<string>) => store.reports.filter((r) => r.status === "open" && inReach(store, r, cities));
+const reportedName = (store: Store, r: StoredReport): string => {
+  if (r.kind === "post") return contentName(store, store.contents.find((x) => x.id === r.target_id)!);
+  return r.kind === "cat" ? store.cats.find((x) => x.id === r.target_id)!.name : store.users.find((x) => x.id === r.target_id)!.display_name;
+};
+const addReport = (c: Context, user: StoredUser, kind: ReportKind, target: number) => {
+  const reason = text(c.body.reason, 100);
+  const details = text(c.body.details, 500, 0);
+  if (c.store.reports.some((r) => r.kind === kind && r.target_id === target && r.reporter_id === user.id)) throw conflict();
+  c.store.reports.unshift({ id: c.store.nextId++, kind, target_id: target, reporter_id: user.id, reason, details, status: "open", created_at: new Date().toISOString(), decided_by: null, decided_at: null });
+  return { status: 201, body: {} };
+};
+const catEvent = (c: Context, cat: StoredCat, what: DonationEvent["what"], by: string | null, text = "") =>
+  c.store.catEvents.push({ cat_id: cat.id, at: new Date().toISOString(), what, by, text });
+const hideCat = (c: Context, user: StoredUser, cat: StoredCat, reason: string) => {
+  cat.hidden_reason = reason;
+  notify(c, cat.owner_id, "cat_hidden", { place: placeOf(cat), text: reason });
+  catEvent(c, cat, "hidden", user.display_name, reason);
+};
+const banUser = (c: Context, user: StoredUser, target: StoredUser, reason: string) => {
+  if (target.id === user.id || target.role === "owner" || (target.role === "admin" && user.role !== "owner")) throw notAllowed();
+  if (view.activeBan(target)) throw conflict();
+  const nth = target.bans.filter((b) => !b.lifted).length + 1;
+  const days = c.store.settings.ban_base_days! * 2 ** (nth - 1);
+  const ends = nth > c.store.settings.max_timed_bans! ? null : new Date(Date.now() + days * 86_400_000).toISOString();
+  target.bans.push({ id: c.store.nextId++, reason, starts_at: new Date().toISOString(), ends_at: ends, lifted: false });
+  log(c.store, user, "banned", target.display_name);
+};
 const contentName = (store: Store, row: StoredContent) => row.title || store.areas.find((a) => samePlace(view.refOf(a), row))!.name;
 
 const routes: [method: string, pattern: string, handler: Handler][] = [
@@ -396,11 +430,21 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   ["POST", "/contents/:id/reports", (c) => {
     const user = writer(c);
     const row = visible(c, c.params[0]!);
-    const reason = text(c.body.reason, 100);
-    const details = text(c.body.details, 500, 0);
-    if (c.store.reports.some((r) => r.content_id === row.id && r.reporter_id === user.id && r.status === "open")) throw conflict();
-    c.store.reports.unshift({ id: c.store.nextId++, content_id: row.id, reporter_id: user.id, reason, details, status: "open", created_at: new Date().toISOString() });
-    return { status: 201, body: {} };
+    if (row.author_id === user.id) throw notAllowed();
+    return addReport(c, user, "post", row.id);
+  }],
+
+  ["POST", "/cats/:id/reports", (c) => {
+    const user = writer(c);
+    const cat = found(c.store.cats.find((x) => x.id === Number(c.params[0]) && view.shownCats(c.store).some((one) => one.id === x.id)));
+    if (cat.owner_id === user.id) throw notAllowed();
+    return addReport(c, user, "cat", cat.id);
+  }],
+  ["POST", "/users/:id/reports", (c) => {
+    const user = writer(c);
+    const target = found(c.store.users.find((x) => x.id === Number(c.params[0])));
+    if (target.id === user.id) throw notAllowed();
+    return addReport(c, user, "user", target.id);
   }],
 
   /* Cats and donations */
@@ -413,7 +457,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     const user = writer(c);
     const kind = oneOf(c.body.kind, ["gift", "cat", "extend"] as const);
     const row: StoredDonation = {
-      id: c.store.nextId++, user_id: user.id, kind, status: "pending", amount: 0, days: null, anonymous: c.body.anonymous === true, cat_id: null, created_at: new Date().toISOString(),
+      id: c.store.nextId++, user_id: user.id, kind, status: "pending", deleted: null, amount: 0, days: null, anonymous: c.body.anonymous === true, cat_id: null, created_at: new Date().toISOString(),
     };
     if (kind === "gift") row.amount = whole(c.body.amount, giftLimits.min_gift, giftLimits.max_gift);
     else {
@@ -430,6 +474,12 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     return ok(view.shownCats(c.store).filter((x) => x.city_slug === city.slug));
   }],
   ["GET", "/cats/friends", (c) => ok(view.friends(c.store))],
+  ["GET", "/me/donations", (c) => {
+    const user = signedIn(c);
+    const { limit, offset } = page(c.query);
+    const rows = c.store.donations.filter((d) => d.user_id === user.id).sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
+    return ok({ items: rows.slice(offset, offset + limit).map((d) => ({ ...view.donation(c.store, d), deleted_reason: d.deleted?.reason ?? null })), total: rows.length });
+  }],
   ["GET", "/me/cats", (c) => {
     const user = signedIn(c);
     const rows = c.store.cats.filter((x) => x.owner_id === user.id && x.ends_at !== null);
@@ -518,26 +568,74 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   }],
   ["GET", "/admin/reports", (c) => {
     const cities = view.citiesFor(c.store, admin(c, "reports.review"), "reports.review");
-    return ok(
-      openReports(c.store, cities).map((r) => ({
-        id: r.id, reason: r.reason, details: r.details, created_at: r.created_at, reporter: person(c.store, r.reporter_id) ?? null,
-        content: view.content(c.store, c.store.contents.find((x) => x.id === r.content_id)!),
-      })),
-    );
+    const [kind, open] = [c.query.get("kind"), c.query.get("status") !== "decided"];
+    const { limit, offset } = page(c.query);
+    const rows = c.store.reports
+      .filter((r) => (r.status === "open") === open && (!kind || r.kind === kind) && inReach(c.store, r, cities))
+      .filter((r) => {
+        const row = r.kind === "post" ? c.store.contents.find((x) => x.id === r.target_id) : undefined;
+        const place = reportedPlace(c.store, r);
+        return matches(wanted(c), reportedName(c.store, r), row?.body, r.reason, r.details, person(c.store, r.reporter_id)?.display_name, ...(place ? placeNames(place) : []));
+      })
+      .sort((a, b) => (open ? b.created_at.localeCompare(a.created_at) : b.decided_at!.localeCompare(a.decided_at!)) || b.id - a.id);
+    return ok({ items: rows.slice(offset, offset + limit).map((r) => view.report(c.store, r)), total: rows.length });
   }],
   ["POST", "/admin/reports/:id/resolve", (c) => {
+    const cities = view.citiesFor(c.store, admin(c, "reports.review"), "reports.review");
     const report = found(c.store.reports.find((r) => r.id === Number(c.params[0])));
-    const row = c.store.contents.find((x) => x.id === report.content_id)!;
-    const user = admin(c, "reports.review", row.city_slug);
-    if (report.status !== "open") throw conflict();
+    const user = admin(c, "reports.review");
+    if (!inReach(c.store, report, cities)) throw notAllowed();
     if (typeof c.body.upheld !== "boolean") throw invalid();
-    if (c.body.upheld) {
-      if (row.status === "visible") notify(c, row.author_id, "post_removed", { content_id: row.id, place: placeOf(row), text: report.reason });
-      row.status = "removed";
-      c.store.reports.filter((r) => r.content_id === row.id && r.status === "open").forEach((r) => (r.status = "upheld"));
-    } else report.status = "dismissed";
-    log(c.store, user, c.body.upheld ? "removed" : "dismissed", contentName(c.store, row));
+    const status = c.body.upheld ? "upheld" : "dismissed";
+    // Admins can change their mind, but the same answer twice does nothing.
+    if (report.status === status) throw conflict();
+    const before = report.status;
+    const name = reportedName(c.store, report);
+    if (report.kind === "post") {
+      const row = c.store.contents.find((x) => x.id === report.target_id)!;
+      if (c.body.upheld) {
+        if (row.status === "visible") notify(c, row.author_id, "post_removed", { content_id: row.id, place: placeOf(row), text: report.reason });
+        if (row.status !== "deleted") row.status = "removed";
+      } else if (before === "upheld" && row.status === "removed") row.status = "visible";
+    } else if (report.kind === "cat") {
+      const cat = c.store.cats.find((x) => x.id === report.target_id)!;
+      if (c.body.upheld) {
+        if (cat.hidden_reason === null) hideCat(c, user, cat, report.reason);
+      } else if (before === "upheld" && cat.hidden_reason !== null) {
+        cat.hidden_reason = null;
+        catEvent(c, cat, "shown", user.display_name);
+      }
+    } else {
+      const target = c.store.users.find((x) => x.id === report.target_id)!;
+      const ban = view.activeBan(target);
+      if (c.body.upheld) {
+        admin(c, "users.ban");
+        if (!ban) banUser(c, user, target, report.reason);
+      } else if (before === "upheld" && ban) {
+        admin(c, "users.ban");
+        target.bans.find((b) => b.id === ban.id)!.lifted = true;
+      }
+    }
+    // The other open reports about the same thing are answered by this too. A new decision changes only this one.
+    const answered = c.body.upheld ? c.store.reports.filter((r) => r === report || (r.kind === report.kind && r.target_id === report.target_id && r.status === "open")) : [report];
+    for (const one of answered) {
+      Object.assign(one, { status, decided_by: user.display_name, decided_at: new Date().toISOString() });
+      notify(c, one.reporter_id, `report_${status}`, { place: reportedPlace(c.store, one) && placeOf(reportedPlace(c.store, one)!), text: name });
+    }
+    // A ban has its own entry already.
+    if (!c.body.upheld || report.kind !== "user") log(c.store, user, c.body.upheld ? (report.kind === "cat" ? "hidden" : "removed") : "dismissed", name);
     return done;
+  }],
+  ["GET", "/admin/contents", (c) => {
+    const user = admin(c, "content.moderate");
+    const cities = view.citiesFor(c.store, user, "content.moderate");
+    const [kind, status, city] = [c.query.get("kind"), c.query.get("status"), c.query.get("city")];
+    const { limit, offset } = page(c.query);
+    const rows = c.store.contents
+      .filter((x) => x.status !== "deleted" && cities.has(x.city_slug) && (!kind || x.kind === kind) && (!status || x.status === status) && (!city || x.city_slug === city))
+      .filter((x) => matches(wanted(c), x.title, x.body, person(c.store, x.author_id)?.display_name, ...placeNames(x)))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
+    return ok({ items: rows.slice(offset, offset + limit).map((x) => view.fullContent(c.store, x, user)), total: rows.length });
   }],
   ["PATCH", "/admin/contents/:id", (c) => {
     admin(c, "content.moderate");
@@ -560,14 +658,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   ["POST", "/admin/users/:id/ban", (c) => {
     const user = admin(c, "users.ban");
     const target = found(c.store.users.find((u) => u.id === Number(c.params[0])));
-    const reason = text(c.body.reason, 300);
-    if (target.id === user.id || target.role === "owner" || (target.role === "admin" && user.role !== "owner")) throw notAllowed();
-    if (view.activeBan(target)) throw conflict();
-    const nth = target.bans.filter((b) => !b.lifted).length + 1;
-    const days = c.store.settings.ban_base_days! * 2 ** (nth - 1);
-    const ends = nth > c.store.settings.max_timed_bans! ? null : new Date(Date.now() + days * 86_400_000).toISOString();
-    target.bans.push({ id: c.store.nextId++, reason, starts_at: new Date().toISOString(), ends_at: ends, lifted: false });
-    log(c.store, user, "banned", target.display_name);
+    banUser(c, user, target, text(c.body.reason, 300));
     return ok(view.adminUser(c.store, target), 201);
   }],
   ["DELETE", "/admin/users/:id/ban", (c) => {
@@ -592,21 +683,68 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     admin(c, "donations.manage");
     return ok(view.income(c.store));
   }],
+  ["GET", "/admin/donations", (c) => {
+    admin(c, "donations.manage");
+    const status = c.query.get("status");
+    const { limit, offset } = page(c.query);
+    const rows = c.store.donations
+      .filter((d) => !status || (status === "deleted" ? d.deleted !== null : d.status === status && d.deleted === null))
+      .filter((d) => {
+        const cat = c.store.cats.find((x) => x.id === d.cat_id);
+        return matches(wanted(c), String(d.id), person(c.store, d.user_id)?.display_name, cat?.name, ...(cat ? placeNames(cat) : []));
+      })
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
+    return ok({ items: rows.slice(offset, offset + limit).map((d) => view.adminDonation(c.store, d)), total: rows.length });
+  }],
+  ["GET", "/admin/donations/:id", (c) => {
+    admin(c, "donations.manage");
+    return ok(view.adminDonationDetail(c.store, found(c.store.donations.find((d) => d.id === Number(c.params[0])))));
+  }],
+  ["POST", "/admin/donations/:id/delete", (c) => {
+    const user = admin(c, "donations.manage");
+    const row = found(c.store.donations.find((d) => d.id === Number(c.params[0])));
+    const reason = text(c.body.reason, 300);
+    if (row.deleted) throw conflict();
+    const now = new Date().toISOString();
+    row.deleted = { reason, by: user.display_name, at: now };
+    const cat = c.store.cats.find((x) => x.id === row.cat_id);
+    if (cat?.ends_at && row.status === "paid") {
+      // Without the first payment the cat has to go. Without a later one it only loses those days.
+      const left = row.kind === "cat" ? now : new Date(new Date(cat.ends_at).getTime() - row.days! * 86_400_000).toISOString();
+      if (cat.ends_at > left) cat.ends_at = left;
+    }
+    notify(c, row.user_id, "donation_deleted", { place: cat ? placeOf(cat) : null, text: reason });
+    log(c.store, user, "deleted_donation", String(row.id));
+    return ok(view.adminDonationDetail(c.store, row));
+  }],
   ["PATCH", "/admin/cats/:id", (c) => {
     const user = admin(c, "donations.manage");
     const cat = found(c.store.cats.find((x) => x.id === Number(c.params[0]) && x.ends_at !== null));
     if (c.body.name !== undefined) {
-      cat.name = catName(c.body.name);
-      log(c.store, user, "renamed", cat.name);
+      if (!view.liveCats(c.store).includes(cat)) throw notFound();
+      const name = catName(c.body.name);
+      const activity = oneOf(c.body.activity ?? cat.activity, catActivities);
+      const place = c.body.city_slug === undefined ? placeOf(cat) : placeInBody(c);
+      const ends = c.body.ends_at === undefined ? cat.ends_at! : text(c.body.ends_at, 30);
+      const time = new Date(ends).getTime();
+      if (!(time > 0) || (ends !== cat.ends_at && (time <= Date.now() || time > Date.now() + 730 * 86_400_000))) throw invalid();
+      if (!samePlace(place, cat)) {
+        openArea(c, place);
+        if (view.freePlaces(c.store, place) === 0) throw conflict();
+      }
+      Object.assign(cat, { name, activity, ...place, ends_at: new Date(time).toISOString() });
+      catEvent(c, cat, "changed", user.display_name, name);
+      notify(c, cat.owner_id, "cat_changed", { place, text: name });
+      log(c.store, user, "changed", name);
     }
     if (c.body.hidden === true) {
       if (cat.hidden_reason !== null) throw conflict();
-      cat.hidden_reason = text(c.body.reason, 300);
-      notify(c, cat.owner_id, "cat_hidden", { place: placeOf(cat), text: cat.hidden_reason });
+      hideCat(c, user, cat, text(c.body.reason, 300));
       log(c.store, user, "hidden", cat.name);
     } else if (c.body.hidden === false) {
       if (cat.hidden_reason === null) throw conflict();
       cat.hidden_reason = null;
+      catEvent(c, cat, "shown", user.display_name);
       log(c.store, user, "shown", cat.name);
     }
     return ok(view.adminCat(c.store, cat));

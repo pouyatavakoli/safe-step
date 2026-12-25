@@ -1,12 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { Dialog } from "@/components/Dialog";
 import { EmptyState } from "@/components/EmptyState";
-import { TextArea, TextField } from "@/components/Field";
+import { TextField } from "@/components/Field";
 import { FormError } from "@/components/FormError";
 import { shared } from "@/components/messages";
 import { Pager } from "@/components/Pager";
@@ -14,12 +13,14 @@ import { StatList } from "@/components/Stats";
 import { SearchField } from "@/components/SearchField";
 import { Loading, LoadError } from "@/components/Status";
 import { Table } from "@/components/Table";
+import { Tabs } from "@/components/Tabs";
 import { useToast } from "@/components/Toast";
 import { useErrorText } from "@/components/useErrorText";
 import { careMessages } from "@/features/cats/careMessages";
+import { donationMessages } from "@/features/cats/donationMessages";
 import { CatPicture } from "@/features/cats/CatArt";
 import { catMessages } from "@/features/cats/messages";
-import { catNamePattern, daysUntil, maxCatName } from "@/features/cats/rules";
+import { daysUntil } from "@/features/cats/rules";
 import { useFullPlaceName } from "@/features/map/usePlaceName";
 import { can } from "@/lib/access";
 import { api } from "@/lib/api";
@@ -32,20 +33,27 @@ import { useDelayed } from "@/lib/useDelayed";
 import { useFilter } from "@/lib/useFilter";
 import { useSubmit } from "@/lib/useSubmit";
 import { AdminPage } from "./AdminShell";
+import { CatActionDialog, type CatAction } from "./catDialogs";
+import { DonationsList } from "./DonationsList";
 
 const pageSize = 20;
 const leastPrice = 1000;
 
 export function CatsAdmin() {
   const t = useMessages(careMessages);
+  const d = useMessages(donationMessages);
+  const [tab, setTab] = useFilter<"cats" | "donations" | "prices">("tab", "cats");
   const allowed = can(useSession(), "donations.manage");
   return (
     <AdminPage title={t.admin} needs="donations.manage">
       {allowed && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-7">
           <Money />
-          <AllCats />
-          <Prices />
+          <div>
+            <Tabs label={t.admin} tabs={{ cats: d.cats, donations: d.donations, prices: d.prices }} value={tab} onChange={setTab} className="mb-5">
+              {tab === "donations" ? <DonationsList /> : tab === "prices" ? <Prices /> : <AllCats />}
+            </Tabs>
+          </div>
         </div>
       )}
     </AdminPage>
@@ -76,18 +84,12 @@ function AllCats() {
   const t = useMessages(careMessages);
   const format = useFormat();
   const nameOf = useFullPlaceName();
-  const toast = useToast();
+  const d = useMessages(donationMessages);
   const [query, setQuery] = useFilter("q", "");
   const search = useDelayed(query.trim());
   const [page, setPage] = useState(0);
-  const [open, setOpen] = useState<{ cat: AdminCat; what: "rename" | "hide" | "unhide" } | null>(null);
+  const [open, setOpen] = useState<{ cat: AdminCat; what: CatAction } | null>(null);
   const { data, error, reload } = useApi<Page<AdminCat>>(`/admin/cats?query=${encodeURIComponent(search)}&limit=${pageSize}&offset=${page * pageSize}`);
-  const close = () => setOpen(null);
-  async function change(cat: AdminCat, changes: Record<string, unknown>) {
-    await api.patch(`/admin/cats/${cat.id}`, changes);
-    toast(t.done);
-    reload();
-  }
   const field = (
     <SearchField
       label={t.search}
@@ -138,7 +140,13 @@ function AllCats() {
             <th scope="row">
               <span className="flex items-center gap-3">
                 <CatPicture breed={cat.breed} activity={cat.activity} className="h-9 w-11" />
-                <bdi>{cat.name}</bdi>
+                {cat.donation_id ? (
+                  <Link href={`/admin/cats/donations/${cat.donation_id}`} className="link">
+                    <bdi>{cat.name}</bdi>
+                  </Link>
+                ) : (
+                  <bdi>{cat.name}</bdi>
+                )}
               </span>
             </th>
             <td>{nameOf(cat)}</td>
@@ -153,9 +161,11 @@ function AllCats() {
             </td>
             <td>
               <span className="flex justify-end gap-2">
-                <Button size="sm" variant="plain" aria-label={t.renameOf(cat.name)} onClick={() => setOpen({ cat, what: "rename" })}>
-                  {t.rename}
-                </Button>
+                {daysUntil(cat.ends_at!) > 0 && (
+                  <Button size="sm" variant="plain" aria-label={d.changeOf(cat.name)} onClick={() => setOpen({ cat, what: "change" })}>
+                    {d.change}
+                  </Button>
+                )}
                 {cat.hidden_reason === null ? (
                   <Button size="sm" variant="plain" aria-label={t.hideOf(cat.name)} onClick={() => setOpen({ cat, what: "hide" })}>
                     {t.hide}
@@ -171,47 +181,8 @@ function AllCats() {
         ))}
       </Table>
       <Pager page={page} pages={Math.max(1, Math.ceil(data.total / pageSize))} onPage={setPage} total={t.count(format.number(data.total))} />
-      {open?.what === "unhide" && (
-        <ConfirmDialog title={t.unhideOf(open.cat.name)} action={t.unhide} onClose={close} onConfirm={() => change(open.cat, { hidden: false })}>
-          <p dir="auto">{open.cat.hidden_reason}</p>
-          <p className="text-muted">{t.unhideLead}</p>
-        </ConfirmDialog>
-      )}
-      {open && open.what !== "unhide" && <EditDialog cat={open.cat} what={open.what} onClose={close} onSave={(changes) => change(open.cat, changes)} />}
+      {open && <CatActionDialog cat={open.cat} what={open.what} onClose={() => setOpen(null)} onDone={reload} />}
     </section>
-  );
-}
-
-function EditDialog({ cat, what, onClose, onSave }: { cat: AdminCat; what: "rename" | "hide"; onClose: () => void; onSave: (changes: Record<string, unknown>) => Promise<void> }) {
-  const t = useMessages(careMessages);
-  const c = useMessages(catMessages);
-  const errorText = useErrorText();
-  const [text, setText] = useState(what === "rename" ? cat.name : "");
-  const [checked, setChecked] = useState(false);
-  const wrong = what === "rename" ? !catNamePattern.test(text.trim()) : !text.trim() || [...text.trim()].length > 300;
-  const { busy, error, submit } = useSubmit(async () => {
-    setChecked(true);
-    if (wrong) return;
-    await onSave(what === "rename" ? { name: text.trim() } : { hidden: true, reason: text.trim() });
-    onClose();
-  });
-  return (
-    <Dialog title={what === "rename" ? t.renameOf(cat.name) : t.hideOf(cat.name)} onClose={onClose}>
-      <form onSubmit={submit} noValidate className="grid gap-4">
-        {what === "rename" ? (
-          <TextField label={t.newName} dir="auto" maxLength={maxCatName} value={text} onChange={(event) => setText(event.target.value)} error={checked && wrong && c.nameError} />
-        ) : (
-          <>
-            <p className="text-muted">{t.hideLead}</p>
-            <TextArea label={t.reason} dir="auto" value={text} onChange={(event) => setText(event.target.value)} error={checked && wrong && t.reasonError} />
-          </>
-        )}
-        <FormError>{error ? errorText(error) : null}</FormError>
-        <Button type="submit" disabled={busy} className="justify-self-start">
-          {what === "rename" ? t.rename : t.hide}
-        </Button>
-      </form>
-    </Dialog>
   );
 }
 

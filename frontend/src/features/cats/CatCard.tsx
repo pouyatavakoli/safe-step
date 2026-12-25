@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { ButtonLink } from "@/components/Button";
+import { FlagIcon } from "@heroicons/react/24/outline";
+import { useState } from "react";
+import { Button, ButtonLink } from "@/components/Button";
+import { useGate } from "@/components/useGate";
+import { ReportDialog } from "@/features/content/dialogs";
+import { contentMessages } from "@/features/content/messages";
+import { useSession } from "@/lib/session";
 import { around, Steps } from "@/components/Steps";
 import { placePath } from "@/features/cities/cities";
 import { useFullPlaceName } from "@/features/map/usePlaceName";
@@ -32,6 +38,10 @@ export function CatDialog({ cat, among = [], onCat = () => {}, onClose }: { cat:
   const t = useMessages(careMessages);
   const c = useMessages(catMessages);
   const format = useFormat();
+  const post = useMessages(contentMessages);
+  const me = useSession();
+  const gate = useGate();
+  const [reporting, setReporting] = useState<number | null>(null);
   const nameOf = useFullPlaceName();
   const sides = around(among, among.findIndex((one) => one.id === cat.id));
   const step = (to: Cat) => ({ name: to.name, go: () => onCat(to) });
@@ -49,9 +59,16 @@ export function CatDialog({ cat, among = [], onCat = () => {}, onClose }: { cat:
         <CatOwner cat={cat} />
       </p>
       <p className="text-muted">{t.until(format.date(cat.ends_at!))}</p>
-      <ButtonLink href={catHomeLink(cat)} className="mt-5">
-        {t.toShop}
-      </ButtonLink>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <ButtonLink href={catHomeLink(cat)}>{t.toShop}</ButtonLink>
+        {(!me || cat.owner?.id !== me.id) && (
+          <Button variant="plain" onClick={() => gate(() => setReporting(cat.id))}>
+            <FlagIcon className="size-5" />
+            {post.report}
+          </Button>
+        )}
+      </div>
+      {reporting !== null && <ReportDialog about="cats" id={reporting} onClose={() => setReporting(null)} />}
     </Dialog>
   );
 }

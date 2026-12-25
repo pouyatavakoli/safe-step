@@ -118,20 +118,24 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `GET /api/contents/{id}` | One post, for its own page |
 | `PATCH`, `DELETE /api/contents/{id}` | Edit or delete own content |
 | `PUT /api/contents/{id}/vote` | Vote with `1`, `-1`, or `0` to clear |
-| `POST /api/contents/{id}/reports` | Report |
+| `POST /api/contents/{id}/reports`, `POST /api/cats/{id}/reports`, `POST /api/users/{id}/reports` | Report with a `reason` and `details`. 409 for the second time, 403 for what is your own |
 | `GET /api/cats/shop` | Prices, lengths of stay, limits for gifts, and the places left in each open neighbourhood |
 | `POST /api/donations` | Start a gift (`kind: "gift"`, `amount`), add time (`kind: "extend"`, `cat_id`, `days`) or a cat (`kind: "cat"`, `breed`, `name`, `city_slug`, `neighborhood_slug`, `activity`, `days`), with `anonymous`. Answers `{id, pay_url}`, or 409 when the neighbourhood is full |
 | `GET /api/donations/{id}` | Own donation and its status |
 | `GET /api/cities/{slug}/cats` | Cats that live on the map now |
 | `GET /api/cats/friends` | The same cats, and the people who gave and may be named |
 | `GET /api/me/cats`, `PATCH /api/cats/{id}` | Own cats. Change the name, neighbourhood, activity or `anonymous` |
-| `GET /api/admin/cats`, `PATCH /api/admin/cats/{id}` | All cats. Rename, or hide with a reason |
+| `GET /api/me/donations?limit&offset` | Own donations, with `deleted_reason` |
+| `GET /api/admin/cats`, `PATCH /api/admin/cats/{id}` | All cats. Change `name`, place, `activity` and `ends_at`, or hide with a reason |
+| `GET /api/admin/donations?query&status`, `GET /api/admin/donations/{id}` | All donations, and one with its `events` |
+| `POST /api/admin/donations/{id}/delete` | Delete with a `reason`. The record stays |
 | `GET /api/admin/income`, `PUT /api/admin/cats/prices/{breed}` | Money that arrived, and prices |
 | `GET /api/safety/dimensions` | Choices for safety notes |
 | `GET`, `PATCH /api/admin/cities/{city}/neighborhoods` | List, open and lock |
 | `POST /api/admin/cities`, `PATCH /api/admin/cities/{id}` | Add, open and lock |
 | `GET /api/admin/stats`, `GET /api/admin/activity` | Overview |
-| `GET /api/admin/reports`, `POST /api/admin/reports/{id}/resolve` | Reports |
+| `GET /api/admin/reports?status&kind&query`, `POST /api/admin/reports/{id}/resolve` | Reports, `open` or `decided`, about a `post`, `cat` or `user`. `upheld` can change later |
+| `GET /api/admin/contents?query&kind&status&city` | All posts and replies in the cities of this admin |
 | `PATCH /api/admin/contents/{id}` | Remove or restore a post, with a reason |
 | `GET /api/admin/users`, `POST`, `DELETE /api/admin/users/{id}/ban` | Users and bans |
 | `GET /api/admin/applications`, `POST /api/admin/applications/{id}/decide` | Applications |

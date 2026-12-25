@@ -2,7 +2,7 @@ import hamedan from "@/features/cities/maps/hamedan";
 import shiraz from "@/features/cities/maps/shiraz";
 import tehran from "@/features/cities/maps/tehran";
 import type { CityMap } from "@/features/map/city";
-import type { Activity, ApplicationStatus, Ban, Cat, CatBreed, City, Donation, Notification, PermissionKey, PlaceStatus, Rating, Relationship, Role, SafetyDimension } from "@/lib/types";
+import type { AdminDonation, DonationEvent, ReportKind, ReportStatus, Activity, ApplicationStatus, Ban, Cat, CatBreed, City, Donation, Notification, PermissionKey, PlaceStatus, Rating, Relationship, Role, SafetyDimension } from "@/lib/types";
 import * as seed from "./data";
 
 export type StoredUser = {
@@ -55,9 +55,14 @@ export type StoredArea = {
 export type StoredNotification = Omit<Notification, "actor"> & { user_id: number; actor_id: number | null };
 
 export type StoredCat = Omit<Cat, "owner"> & { owner_id: number; anonymous: boolean; hidden_reason: string | null; /** The owner heard that it leaves soon. */ warned: boolean };
-export type StoredDonation = Omit<Donation, "cat"> & { user_id: number; cat_id: number | null };
+export type StoredDonation = Omit<Donation, "cat"> & { deleted: AdminDonation["deleted"]; user_id: number; cat_id: number | null };
+
+/** Something that happened to the cat of a donation. */
+export type StoredCatEvent = DonationEvent & { cat_id: number };
+export type StoredReport = { id: number; kind: ReportKind; target_id: number; reporter_id: number; reason: string; details: string; status: ReportStatus; created_at: string; decided_by: string | null; decided_at: string | null };
 
 export type Store = {
+  catEvents: StoredCatEvent[];
   nextId: number;
   users: StoredUser[];
   sessions: Map<string, { userId: number; days: number }>;
@@ -65,7 +70,7 @@ export type Store = {
   areas: StoredArea[];
   contents: StoredContent[];
   dimensions: SafetyDimension[];
-  reports: { id: number; content_id: number; reporter_id: number; reason: string; details: string; status: "open" | "upheld" | "dismissed"; created_at: string }[];
+  reports: StoredReport[];
   applications: { id: number; user_id: number; message: string; karma: number; status: ApplicationStatus; created_at: string }[];
   grants: { id: number; admin_id: number; key: PermissionKey; city_id: number | null }[];
   settings: Record<string, number>;
@@ -156,11 +161,13 @@ export function createStore(): Store {
     ends_at: new Date(Date.now() + cat.daysLeft * day).toISOString(), hidden_reason: null, warned: false,
   }));
   const donations = cats.map((cat, i): StoredDonation => ({
-    id: id(), user_id: cat.owner_id, kind: "cat", status: "paid", amount: seed.catPrices[cat.breed] * 7, days: 90, anonymous: cat.anonymous, cat_id: cat.id, created_at: ago(90 - seed.cats[i]!.daysLeft),
+    id: id(), user_id: cat.owner_id, kind: "cat", status: "paid", deleted: null, amount: seed.catPrices[cat.breed] * 7, days: 90, anonymous: cat.anonymous, cat_id: cat.id, created_at: ago(90 - seed.cats[i]!.daysLeft),
   }));
-  donations.push({ id: id(), user_id: 4, kind: "gift", status: "paid", amount: 200_000, days: null, anonymous: false, cat_id: null, created_at: ago(3) });
+  donations.push({ id: id(), user_id: 4, kind: "gift", status: "paid", deleted: null, amount: 200_000, days: null, anonymous: false, cat_id: null, created_at: ago(3) });
+  donations.push({ id: id(), user_id: 6, kind: "gift", status: "failed", deleted: null, amount: 50_000, days: null, anonymous: true, cat_id: null, created_at: ago(2) });
 
   return {
+    catEvents: [],
     notifications,
     cats,
     donations,
@@ -184,7 +191,9 @@ export function createStore(): Store {
     areas,
     contents,
     dimensions: structuredClone(seed.dimensions),
-    reports: seed.reports.map((r) => ({ id: id(), content_id: reported[r.post]!.id, reporter_id: r.reporter, reason: r.reason, details: r.details, status: "open", created_at: ago(r.days) })),
+    reports: [
+      ...seed.reports.map((r): StoredReport => ({ id: id(), kind: "post", target_id: reported[r.post]!.id, reporter_id: r.reporter, reason: r.reason, details: r.details, status: "open", created_at: ago(r.days), decided_by: null, decided_at: null })),
+    ],
     applications: seed.applications.map((a) => {
       const [post, comment] = seed.users.find((u) => u.id === a.user)!.karma;
       return { id: id(), user_id: a.user, message: a.message, karma: post + comment, status: "pending", created_at: ago(a.days) };

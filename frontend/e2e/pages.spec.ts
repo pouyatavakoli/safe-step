@@ -38,6 +38,14 @@ const pages: { path: string; as?: string; open?: (page: Page) => Promise<void> }
   { path: "/account?tab=cats", as: "neda" },
   { path: "/account?tab=cats", as: "neda", open: (page) => page.getByRole("tabpanel").getByRole("button").nth(1).click() },
   { path: "/admin/cats", as: "owner" },
+  { path: "/admin/cats?tab=donations", as: "owner" },
+  { path: "/admin/cats?tab=prices", as: "owner" },
+  { path: "/admin/cats?tab=donations", as: "owner", open: async (page) => {
+    await page.getByRole("row").nth(1).getByRole("link").click();
+    await expect(page).toHaveURL(/donations\/\d+$/);
+    await expect(page.getByRole("listitem").first()).toBeVisible();
+  } },
+  { path: "/admin/posts", as: "owner" },
   { path: "/tehran?place=bazaar", open: (page) => page.locator("section button:has(.cat-art)").first().click() },
   { path: "/cats/give", as: "neda" },
   { path: "/cats/pay/404", as: "neda" },

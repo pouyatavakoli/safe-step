@@ -125,7 +125,7 @@ describe("sample admin", () => {
 
   it("removes a reported post", () => {
     const session = login("admin");
-    const [report] = call("GET", "/admin/reports", { session }).body as { id: number; content: Content }[];
+    const [report] = (call("GET", "/admin/reports", { session }).body as { items: { id: number; content: Content }[] }).items;
     call("POST", `/admin/reports/${report!.id}/resolve`, { session, body: { upheld: true } });
     expect(call("PUT", `/contents/${report!.content.id}/vote`, { session, body: { value: 1 } }).status).toBe(404);
   });
