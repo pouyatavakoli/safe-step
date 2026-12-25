@@ -119,6 +119,53 @@ func TestNewDB_Success(t *testing.T) {
 	}
 }
 
+func TestNewDB_StartsEmpty(t *testing.T) {
+	first := NewDB(t)
+	firstUser := User(t, first)
+
+	second := NewDB(t)
+	var count int64
+	if err := second.Table("users").Count(&count).Error; err != nil {
+		t.Fatalf("count users: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("%d users left from an earlier test", count)
+	}
+	if user := User(t, second); user.ID != firstUser.ID {
+		t.Fatalf("first id = %d, want %d as in a new database", user.ID, firstUser.ID)
+	}
+}
+
+func TestNewDB_RepairsChangedSchema(t *testing.T) {
+	for name, change := range map[string]string{
+		"extra table":      "CREATE TABLE leftover (id int)",
+		"missing table":    "DROP TABLE sessions",
+		"missing column":   "ALTER TABLE users DROP COLUMN bio",
+		"missing index":    "DROP INDEX idx_users_single_owner",
+		"changed default":  "ALTER TABLE users ALTER COLUMN trust_score SET DEFAULT 2",
+		"missing not null": "ALTER TABLE users ALTER COLUMN bio DROP NOT NULL",
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := NewDB(t)
+			want := migratedSchema
+			if err := db.Exec(change).Error; err != nil {
+				t.Fatalf("change schema: %v", err)
+			}
+			if got, err := describeSchema(db); err != nil || got == want {
+				t.Fatalf("change was not noticed (error %v)", err)
+			}
+
+			got, err := describeSchema(NewDB(t))
+			if err != nil {
+				t.Fatalf("describe schema: %v", err)
+			}
+			if got != want {
+				t.Fatal("NewDB did not restore the schema")
+			}
+		})
+	}
+}
+
 func TestNewDB_RefusesNonTestDatabase(t *testing.T) {
 	// Subprocess: non-test database name on an unreachable port, so even a
 	// regression cannot touch the real safestep database.
