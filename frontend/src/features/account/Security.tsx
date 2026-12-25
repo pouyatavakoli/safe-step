@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/Button";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { TextField } from "@/components/Field";
+import { PasswordField, TextField } from "@/components/Field";
 import { FormError } from "@/components/FormError";
 import { useToast } from "@/components/Toast";
 import { useErrorText } from "@/components/useErrorText";
@@ -53,11 +53,9 @@ function Section({ title, lead, children, onSubmit }: { title: string; lead?: st
 function CurrentPassword({ value, onChange, checked, error }: { value: string; onChange: (value: string) => void; checked: boolean; error: unknown }) {
   const t = useMessages(securityMessages);
   return (
-    <TextField
+    <PasswordField
       label={t.current}
-      type="password"
       autoComplete="current-password"
-      dir="ltr"
       value={value}
       onChange={(event) => onChange(event.target.value)}
       error={(checked && !value && t.currentMissing) || (refused(error, "not_allowed") && t.currentWrong)}
@@ -127,12 +125,10 @@ function PasswordForm() {
   return (
     <Section title={t.password} lead={t.passwordLead} onSubmit={submit}>
       <CurrentPassword value={current} onChange={setCurrent} checked={checked} error={error} />
-      <TextField
+      <PasswordField
         label={t.newPassword}
         hint={t.newPasswordHint}
-        type="password"
         autoComplete="new-password"
-        dir="ltr"
         value={password}
         onChange={(event) => setPassword(event.target.value)}
         error={checked && !isPassword(password) && t.newPasswordError}

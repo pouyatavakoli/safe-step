@@ -10,7 +10,7 @@ test("a guest explores, logs in to vote, and lands back in the same place", asyn
 
   await expect(page).toHaveURL(/\/login\?next=/);
   await page.getByLabel("Email").fill("neda@example.test");
-  await page.getByLabel("Password").fill(samplePassword);
+  await page.getByLabel("Password", { exact: true }).fill(samplePassword);
   await page.getByRole("button", { name: "Log in", exact: true }).click();
 
   await expect(page).toHaveURL(/\/tehran\?place=bazaar$/);
@@ -47,7 +47,7 @@ test("a new person signs up and rates a neighbourhood", async ({ page }) => {
   await page.goto("/register?next=%2F%3Fplace%3Dtajrish");
   await page.getByLabel("Display name").fill("Lale");
   await page.getByLabel("Email").fill("lale@example.test");
-  await page.getByLabel("Password").fill("a-long-password");
+  await page.getByLabel("Password", { exact: true }).fill("a-long-password");
   await page.getByRole("button", { name: "Create an account" }).click();
   await expect(page).toHaveURL(/\/tehran\?place=tajrish$/);
 
@@ -207,7 +207,7 @@ test("a guest chooses a cat, logs in, cancels once, pays, and finds the cat a ho
   // The choices survive the login.
   await expect(page).toHaveURL(/\/login/);
   await page.getByLabel("Email").fill("neda@example.test");
-  await page.getByLabel("Password").fill(samplePassword);
+  await page.getByLabel("Password", { exact: true }).fill(samplePassword);
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expect(page.getByLabel("Its name")).toHaveValue("Simorgh");
   await page.getByRole("button", { name: "Continue to payment" }).click();

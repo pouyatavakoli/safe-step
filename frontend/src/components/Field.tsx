@@ -1,7 +1,9 @@
 "use client";
 
-import { ChevronDownIcon } from "@heroicons/react/24/outline";
-import { useId, useRef, type ChangeEvent, type ComponentProps, type ReactNode } from "react";
+import { ChevronDownIcon, EyeIcon, EyeSlashIcon } from "@heroicons/react/24/outline";
+import { useId, useRef, useState, type ChangeEvent, type ComponentProps, type ReactNode } from "react";
+import { useMessages } from "@/lib/i18n/client";
+import { shared as sharedMessages } from "./messages";
 import { useEarlyText } from "./useEarlyText";
 
 export const inputClass =
@@ -47,6 +49,37 @@ export function TextField({ label, hint, error, className = "", ...rest }: TextP
   return (
     <Frame id={id} {...shared}>
       <input ref={field} id={id} spellCheck={rest.type === "email" || rest.type === "url" ? false : undefined} className={`${inputClass} ${className}`} {...describe(id, shared)} {...rest} />
+    </Frame>
+  );
+}
+
+/** A password, with a button that shows it. Passwords read from left to right in every language. */
+export function PasswordField({ label, hint, error, className = "", ...rest }: Omit<TextProps<"input">, "type" | "dir">) {
+  const id = useId();
+  const field = useRef<HTMLInputElement>(null);
+  const [shown, setShown] = useState(false);
+  const t = useMessages(sharedMessages);
+  const shared = { label, hint, error };
+  const Icon = shown ? EyeSlashIcon : EyeIcon;
+  useEarlyText(field, rest.value, (element) => rest.onChange?.(asChange(element)));
+  return (
+    <Frame id={id} {...shared}>
+      <span dir="ltr" className="relative block">
+        {/* One browser has its own button for this. */}
+        <input ref={field} id={id} spellCheck={false} autoCapitalize="none" className={`${inputClass} !pr-12 [&::-ms-reveal]:hidden ${className}`} {...describe(id, shared)} {...rest} type={shown ? "text" : "password"} />
+        <button
+          type="button"
+          aria-label={t.showPassword}
+          title={t.showPassword}
+          aria-pressed={shown}
+          // The field keeps the focus, so the keyboard of a phone stays open.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setShown(!shown)}
+          className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-lg text-muted hover:text-ink"
+        >
+          <Icon className="size-5" />
+        </button>
+      </span>
     </Frame>
   );
 }

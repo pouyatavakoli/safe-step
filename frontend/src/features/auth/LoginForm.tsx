@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/Button";
-import { TextField } from "@/components/Field";
+import { PasswordField, TextField } from "@/components/Field";
 import { FormError } from "@/components/FormError";
 import { useErrorText } from "@/components/useErrorText";
 import { api, ApiError } from "@/lib/api";
@@ -54,12 +54,10 @@ export function LoginForm({ next }: { next: string }) {
         onChange={(event) => setEmail(event.target.value)}
         error={checked && !isEmail(email) && t.emailError}
       />
-      <TextField
+      <PasswordField
         label={t.password}
-        type="password"
         name="password"
         autoComplete="current-password"
-        dir="ltr"
         value={password}
         onChange={(event) => setPassword(event.target.value)}
         error={checked && !password && t.passwordMissing}
