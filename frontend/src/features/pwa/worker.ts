@@ -4,7 +4,7 @@ const hourly = 3_600_000;
 export const canSave = () => process.env.NODE_ENV === "production" && "serviceWorker" in navigator && "caches" in window;
 
 /** Sends something to the service worker once it runs. Resolves when it is done, with false when it could not. */
-export async function tellWorker(type: "language" | "city", value: unknown): Promise<boolean> {
+export async function tellWorker(type: "language" | "city" | "remove", value: unknown): Promise<boolean> {
   if (!canSave()) return false;
   const { active } = await navigator.serviceWorker.ready;
   return new Promise((done) => {

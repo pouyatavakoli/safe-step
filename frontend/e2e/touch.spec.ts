@@ -32,7 +32,7 @@ const sizes = [
   [1024, 768],
   [844, 390],
 ] as const;
-const paths = ["/", "/tehran?place=bazaar", "/hamedan", "/shiraz", "/shiraz?place=hafezieh", "/hamedan?place=hegmataneh", "/neighborhoods", "/cities", "/cats", "/cats/give", "/cats/friends", "/account?tab=cats", "/admin/cats", "/admin/cats?tab=donations", "/admin/posts", "/posts/1000", "/account", "/account/settings", "/notifications", "/help", "/admin", "/admin/neighborhoods", "/admin/reports", "/admin/users"];
+const paths = ["/", "/tehran?place=bazaar", "/hamedan", "/shiraz", "/shiraz?place=hafezieh", "/hamedan?place=hegmataneh", "/neighborhoods", "/cities", "/cats", "/cats/give", "/cats/friends", "/account?tab=cats", "/admin/cats", "/admin/cats?tab=donations", "/admin/posts", "/posts/1000", "/account", "/account/settings", "/notifications", "/help", "/admin", "/admin/neighborhoods", "/admin/reports", "/admin/users", "/admin/team", "/admin/safety", "/admin/cities", "/admin/settings", "/users/4", "/about", "/rules", "/tehran?place=punak"];
 
 for (const [width, height] of sizes) {
   test(`every page fits ${width} × ${height}, with room for fingers`, async ({ page, logIn, speak }) => {
@@ -49,6 +49,20 @@ for (const [width, height] of sizes) {
         const found: string[] = [];
         const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;
         if (wide > 0) found.push(`scrolls sideways by ${wide}`);
+        // The page clips what is too wide, so it would never scroll. Rows that scroll on their own are fine.
+        for (const element of document.querySelectorAll<HTMLElement>("main *, header *")) {
+          const { left, right, width } = element.getBoundingClientRect();
+          if (width < 2 || (left >= -1 && right <= innerWidth + 1) || element.closest(".board, svg, [role=tablist]") || !element.checkVisibility()) continue;
+          let frame = element.parentElement;
+          while (frame && !/auto|scroll/.test(getComputedStyle(frame).overflowX)) frame = frame.parentElement;
+          if (!frame) found.push(`${element.tagName} "${element.textContent?.slice(0, 30)}" is cut off at the edge`);
+        }
+        for (const link of document.querySelectorAll<HTMLElement>("main a")) {
+          // Links inside a sentence are as high as its letters.
+          if (link.closest(".board") || !link.checkVisibility() || link.closest("p")) continue;
+          const { height } = link.getBoundingClientRect();
+          if (height && height < 23.5) found.push(`link "${link.textContent}" is ${Math.round(height)} high`);
+        }
         for (const element of document.querySelectorAll<HTMLElement>("button, select, summary, [role=tab], nav a, input, textarea")) {
           const box = element.getBoundingClientRect();
           if (!box.width || !element.checkVisibility()) continue;

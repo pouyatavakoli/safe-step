@@ -38,15 +38,16 @@ describe("saved scores", () => {
 });
 
 describe("the offline page", () => {
-  it("does not reload on a false alarm", () => {
+  it("does not reload on a false alarm", async () => {
     const reload = vi.fn();
     vi.stubGlobal("location", { ...window.location, reload });
+    const fetch = vi.fn().mockRejectedValueOnce(new TypeError("down")).mockResolvedValue(new Response());
+    vi.stubGlobal("fetch", fetch);
     show(<Offline />);
-    online(false);
     comeBack();
+    await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
     expect(reload).not.toHaveBeenCalled();
-    online(true);
     comeBack();
-    expect(reload).toHaveBeenCalledOnce();
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
   });
 });

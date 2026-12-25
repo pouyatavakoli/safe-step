@@ -10,7 +10,8 @@ import { requireUser } from "@/lib/auth";
 import { getLocale } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: adminMessages[await getLocale()].area, robots: { index: false } };
+  // A title in a layout replaces the template above it, so the pages below need it again.
+  return { title: { default: `${adminMessages[await getLocale()].area} · SafeStep`, template: "%s · SafeStep" }, robots: { index: false } };
 }
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {

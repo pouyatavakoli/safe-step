@@ -12,6 +12,9 @@ const files = "files";
 const pages = "pages";
 const data = "data";
 const cityCache = (slug) => `city-${slug}`;
+/** Cities that somebody removed. An answer that was still on its way must not bring them back. */
+const removed = new Set();
+const stayAway = async (cacheName) => removed.has(cacheName) && (await caches.delete(cacheName));
 const languages = ["en", "fa"];
 const offlinePage = "/offline";
 /** A slow network gets this long before a saved answer steps in. */
@@ -67,12 +70,14 @@ async function keepAnswer(cacheName, url, answer) {
   const body = JSON.parse(await answer.text(), (key, value) => (key in own ? own[key] : value));
   const headers = { "Content-Type": "application/json", "X-Saved-At": new Date().toISOString() };
   await (await caches.open(cacheName)).put(url.pathname + url.search, new Response(JSON.stringify(body), { headers }));
+  await stayAway(cacheName);
 }
 
 /** Makes a city work without a connection. */
 async function keepCity({ slug, language, files: used }) {
   if (!/^[a-z0-9-]+$/.test(slug) || !languages.includes(language)) throw new Error("No such city");
   const path = `/${slug}`;
+  removed.delete(cityCache(slug));
   await keepPage(cityCache(slug), path, language, used.filter((file) => isFile(new URL(file, self.location.origin))));
   await Promise.all(
     [`/api/cities/${slug}/map`, `/api/cities/${slug}/cats`, ...sharedData].map(async (address) => {
@@ -81,6 +86,7 @@ async function keepCity({ slug, language, files: used }) {
       if (answer.ok) await keepAnswer(cacheOf(url), url, answer);
     }),
   );
+  await stayAway(cityCache(slug));
   await (await caches.open(pages)).put("/last-city", new Response(slug));
 }
 
@@ -189,6 +195,10 @@ const orders = {
     if (languages.includes(value)) await (await caches.open(pages)).put("/language", new Response(value));
   },
   city: keepCity,
+  remove: async (slug) => {
+    removed.add(cityCache(slug));
+    await caches.delete(cityCache(slug));
+  },
 };
 
 self.addEventListener("message", (event) => {
