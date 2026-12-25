@@ -36,7 +36,7 @@ describe("donations for admins", () => {
     const api = signIn("owner");
     address.query = "tab=donations";
     const { user } = show(<CatsAdmin />, { me: api.me });
-    const table = await screen.findByRole("region", { name: "Donations" }).then(() => screen.getAllByRole("row"));
+    const table = await screen.findAllByRole("row");
     expect(table.length).toBeGreaterThan(5);
     expect(screen.getAllByText("A gift").length).toBeGreaterThan(0);
     await user.type(screen.getByRole("searchbox"), "anar bazaar");

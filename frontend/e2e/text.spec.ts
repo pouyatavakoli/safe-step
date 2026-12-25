@@ -33,7 +33,9 @@ for (const language of ["en", "fa"] as const) {
               if (of.closest("thead") && getComputedStyle(of.closest("thead")!).position === "absolute") continue;
               const range = document.createRange();
               range.selectNodeContents(node);
-              for (const { left, right, top, bottom, width } of range.getClientRects()) if (width > 2) words.push({ left, right, top: top + 3, bottom: bottom - 3, text, of, floats: floats(of) });
+              // Lines after the third of a long text are not shown.
+              const end = of.closest("[class*=line-clamp]")?.getBoundingClientRect().bottom ?? Infinity;
+              for (const { left, right, top, bottom, width } of range.getClientRects()) if (width > 2 && top < end - 3) words.push({ left, right, top: top + 3, bottom: bottom - 3, text, of, floats: floats(of) });
               if (getComputedStyle(of).textOverflow === "ellipsis" && of.scrollWidth > of.clientWidth + 1) found.add(`"${text}" is cut`);
             }
             const pen = document.createElement("canvas").getContext("2d")!;

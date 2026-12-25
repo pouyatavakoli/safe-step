@@ -61,14 +61,17 @@ export function SafetyChoices() {
               <section key={dimension.id} className="card">
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
                   <h2 className="me-auto text-lg">{name}</h2>
-                  <Switch label={t.required} name={t.requiredOf(name)} checked={dimension.is_required} onChange={(is_required) => void change(path, { is_required })} />
-                  <Switch
-                    label={t.inUse}
-                    name={t.inUseOf(name)}
-                    checked={dimension.is_active}
-                    disabled={isLast(dimensions, dimension)}
-                    onChange={(is_active) => void change(path, { is_active })}
-                  />
+                  {/* On phones both switches stand together below the name. */}
+                  <div className="flex flex-wrap gap-x-5 max-sm:order-1 max-sm:w-full">
+                    <Switch label={t.required} name={t.requiredOf(name)} checked={dimension.is_required} onChange={(is_required) => void change(path, { is_required })} />
+                    <Switch
+                      label={t.inUse}
+                      name={t.inUseOf(name)}
+                      checked={dimension.is_active}
+                      disabled={isLast(dimensions, dimension)}
+                      onChange={(is_active) => void change(path, { is_active })}
+                    />
+                  </div>
                   <Button size="sm" variant="plain" aria-label={t.renameOf(name)} onClick={() => rename(path, dimension)}>
                     {t.rename}
                   </Button>

@@ -120,15 +120,19 @@ function AllPosts() {
               const visible = post.status === "visible";
               return (
                 <tr key={post.id}>
-                  <th scope="row" className="min-w-56 max-w-96">
+                  <th scope="row" className="[.data-table:not(.is-cards)_&]:min-w-56 [.data-table:not(.is-cards)_&]:max-w-96">
                     <span className="block text-[13px] font-normal text-muted">{post.kind === "comment" ? t.reply : c.kinds[post.kind]}</span>
-                    <span dir="auto" className="line-clamp-2">
+                    <span className="line-clamp-3 whitespace-normal">
                       {visible ? (
                         <Link href={`/posts/${post.root_id ?? post.id}`} className="block min-h-6 hover:underline">
-                          <Marked text={title} query={query} />
+                          <bdi>
+                            <Marked text={title} query={query} />
+                          </bdi>
                         </Link>
                       ) : (
-                        <Marked text={title} query={query} />
+                        <bdi>
+                          <Marked text={title} query={query} />
+                        </bdi>
                       )}
                     </span>
                   </th>
