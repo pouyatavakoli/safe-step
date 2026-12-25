@@ -46,13 +46,26 @@ func NewHandler(
 	mux.HandleFunc("POST /api/auth/login", auth.login)
 	mux.HandleFunc("POST /api/auth/logout", auth.logout)
 	mux.HandleFunc("GET /api/me", auth.me)
+	mux.Handle("GET /api/admin/me", auth.RequireAdmin(http.HandlerFunc(auth.adminMe)))
 	mux.HandleFunc("POST /api/auth/password/forgot", auth.forgotPassword)
 	mux.HandleFunc("POST /api/auth/password/reset", auth.resetPassword)
 	mux.HandleFunc("POST /api/auth/email/verify", auth.verifyEmail)
 	mux.HandleFunc("POST /api/auth/email/resend", auth.resendVerification)
 
-	return a.middleware(auth.loadUser(a.routes(mux)))
+	return backgroundHandler{
+		Handler: a.middleware(auth.loadUser(a.routes(mux))),
+		wait:    auth.wait,
+	}
 }
+
+// backgroundHandler is a root handler that can wait for work started after a
+// response was sent, such as sending a recovery email.
+type backgroundHandler struct {
+	http.Handler
+	wait func()
+}
+
+func (h backgroundHandler) Wait() { h.wait() }
 
 // middleware wraps every request. Logging is outermost, so it also records
 // rejected requests and recovered panics.
@@ -188,7 +201,12 @@ func NewServer(handler http.Handler, logger *slog.Logger) *http.Server {
 
 // Serve serves on listener until ctx is cancelled, then stops accepting
 // connections and waits up to shutdownTimeout for open requests to finish.
+// It also waits for any background handler work before returning, so the
+// database stays open for those jobs.
 func Serve(ctx context.Context, server *http.Server, listener net.Listener) error {
+	if worker, ok := server.Handler.(interface{ Wait() }); ok {
+		defer worker.Wait()
+	}
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(listener) }()
 

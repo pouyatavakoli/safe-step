@@ -7,7 +7,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"sync"
@@ -41,6 +43,85 @@ func (m *captureMailer) all() []mail.Message {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return append([]mail.Message(nil), m.messages...)
+}
+
+// waitForMessages waits for background mail work to record want messages.
+func waitForMessages(t *testing.T, mailer *captureMailer, want int) []mail.Message {
+	t.Helper()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		messages := mailer.all()
+		if len(messages) >= want {
+			return messages
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("got %d messages, want %d", len(messages), want)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// waitForBackground waits for the work a handler started after responding.
+func waitForBackground(t *testing.T, handler http.Handler) {
+	t.Helper()
+
+	worker, ok := handler.(interface{ Wait() })
+	if !ok {
+		t.Fatal("handler does not wait for background work")
+	}
+	worker.Wait()
+}
+
+// blockingMailer holds Send until the test releases it.
+type blockingMailer struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func (m *blockingMailer) Send(_ context.Context, _ mail.Message) error {
+	close(m.started)
+	<-m.release
+	return nil
+}
+
+// lockedBuffer is a bytes.Buffer safe for concurrent log writes and reads.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func (b *lockedBuffer) Reset() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.buf.Reset()
+}
+
+func waitForLogToken(t *testing.T, read func() string) string {
+	t.Helper()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if match := tokenPattern.FindStringSubmatch(read()); len(match) == 2 {
+			return match[1]
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no token appeared in the log")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 // authTestWithMailer returns the API with a fixed clock and a capturing mailer.
@@ -102,6 +183,7 @@ func TestForgotAndResend_SameResponse(t *testing.T) {
 			t.Fatalf("expected empty 202 body, got %q", existing.Body.String())
 		}
 
+		waitForBackground(t, handler)
 		messages := mailer.all()
 		if len(messages) != 1 {
 			t.Fatalf("%s sent %d messages, want 1", tc.path, len(messages))
@@ -115,6 +197,103 @@ func TestForgotAndResend_SameResponse(t *testing.T) {
 			t.Fatalf("%s response leaked the token", tc.path)
 		}
 		mailer.messages = nil
+	}
+}
+
+func TestForgot_DoesNotWaitForMailer(t *testing.T) {
+	for _, path := range []string{"/api/auth/password/forgot", "/api/auth/email/resend"} {
+		t.Run(path, func(t *testing.T) {
+			svc := service.New(testutil.NewDB(t))
+			svc.Now = func() time.Time { return testNow }
+			mailer := &blockingMailer{
+				started: make(chan struct{}),
+				release: make(chan struct{}),
+			}
+			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+			handler := NewHandler(logger, svc, true, mailer, "http://localhost:3000")
+			user := registerUser(t, svc)
+
+			done := make(chan *httptest.ResponseRecorder, 1)
+			go func() {
+				done <- send(handler, http.MethodPost, path, emailBody(user.Email), nil)
+			}()
+
+			select {
+			case rec := <-done:
+				if rec.Code != http.StatusAccepted {
+					t.Fatalf("status = %d, want 202", rec.Code)
+				}
+			case <-time.After(2 * time.Second):
+				close(mailer.release)
+				t.Fatal("response waited for the mailer")
+			}
+
+			select {
+			case <-mailer.started:
+			case <-time.After(2 * time.Second):
+				close(mailer.release)
+				t.Fatal("background mail work did not start")
+			}
+			close(mailer.release)
+			waitForBackground(t, handler)
+		})
+	}
+}
+
+func TestServe_WaitsForBackgroundMail(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	svc := service.New(testutil.NewDB(t))
+	mailer := &blockingMailer{
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	handler := NewHandler(logger, svc, true, mailer, "http://localhost:3000")
+	user := registerUser(t, svc)
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+	server := NewServer(handler, logger)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	served := make(chan error, 1)
+	go func() { served <- Serve(ctx, server, listener) }()
+
+	resp, err := http.Post("http://"+listener.Addr().String()+"/api/auth/password/forgot",
+		"application/json", strings.NewReader(emailBody(user.Email)))
+	if err != nil {
+		close(mailer.release)
+		t.Fatalf("POST forgot: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		close(mailer.release)
+		t.Fatalf("forgot status = %d, want 202", resp.StatusCode)
+	}
+	select {
+	case <-mailer.started:
+	case <-time.After(2 * time.Second):
+		close(mailer.release)
+		t.Fatal("background mail work did not start")
+	}
+
+	cancel()
+	select {
+	case <-served:
+		close(mailer.release)
+		t.Fatal("Serve returned before background mail finished")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	close(mailer.release)
+	select {
+	case err := <-served:
+		if err != nil {
+			t.Fatalf("Serve() = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Serve did not return after background mail finished")
 	}
 }
 
@@ -141,7 +320,7 @@ func TestReset_EndsAllSessions(t *testing.T) {
 	if forgot.Code != http.StatusAccepted {
 		t.Fatalf("forgot status = %d", forgot.Code)
 	}
-	messages := mailer.all()
+	messages := waitForMessages(t, mailer, 1)
 	if len(messages) != 1 {
 		t.Fatalf("mails = %d, want 1", len(messages))
 	}
@@ -192,7 +371,7 @@ func TestReset_BannedUser(t *testing.T) {
 	if forgot.Code != http.StatusAccepted {
 		t.Fatalf("forgot status = %d", forgot.Code)
 	}
-	messages := mailer.all()
+	messages := waitForMessages(t, mailer, 1)
 	if len(messages) != 1 {
 		t.Fatalf("mails = %d, want 1", len(messages))
 	}
@@ -223,7 +402,7 @@ func TestReset_BadToken(t *testing.T) {
 	if forgot.Code != http.StatusAccepted {
 		t.Fatalf("forgot status = %d", forgot.Code)
 	}
-	goodToken := tokenFromMessage(t, mailer.all()[0])
+	goodToken := tokenFromMessage(t, waitForMessages(t, mailer, 1)[0])
 	verifyToken, err := svc.CreateToken(user.ID, "email_verify")
 	if err != nil {
 		t.Fatalf("CreateToken: %v", err)
@@ -273,7 +452,7 @@ func TestVerify_Success(t *testing.T) {
 	if resend.Code != http.StatusAccepted {
 		t.Fatalf("resend status = %d", resend.Code)
 	}
-	messages := mailer.all()
+	messages := waitForMessages(t, mailer, 1)
 	if len(messages) != 1 {
 		t.Fatalf("mails = %d, want 1", len(messages))
 	}
@@ -302,6 +481,7 @@ func TestVerify_Success(t *testing.T) {
 	if rec := send(handler, http.MethodPost, "/api/auth/email/resend", emailBody(user.Email), nil); rec.Code != http.StatusAccepted {
 		t.Fatalf("resend status = %d", rec.Code)
 	}
+	waitForBackground(t, handler)
 	if len(mailer.all()) != 0 {
 		t.Fatalf("resend sent %d mails to a verified user, want 0", len(mailer.all()))
 	}
@@ -348,7 +528,7 @@ func TestRegister_MailFailureStillSucceeds(t *testing.T) {
 }
 
 func TestRecovery_LinksFromDevelopmentLogWorkAndTokensStayPrivate(t *testing.T) {
-	var buf bytes.Buffer
+	var buf lockedBuffer
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
 	svc := service.New(testutil.NewDB(t))
 	svc.Now = func() time.Time { return testNow }
@@ -364,7 +544,7 @@ func TestRecovery_LinksFromDevelopmentLogWorkAndTokensStayPrivate(t *testing.T) 
 	if forgot.Code != http.StatusAccepted {
 		t.Fatalf("forgot status = %d", forgot.Code)
 	}
-	resetToken := tokenFromMessage(t, mail.Message{Text: buf.String()})
+	resetToken := waitForLogToken(t, buf.String)
 	if reset := send(handler, http.MethodPost, "/api/auth/password/reset",
 		`{"token":"`+resetToken+`","password":"flow-new-password"}`, nil); reset.Code != http.StatusNoContent {
 		t.Fatalf("reset status = %d, body %q", reset.Code, reset.Body.String())
@@ -375,7 +555,7 @@ func TestRecovery_LinksFromDevelopmentLogWorkAndTokensStayPrivate(t *testing.T) 
 	if resend.Code != http.StatusAccepted {
 		t.Fatalf("resend status = %d", resend.Code)
 	}
-	verifyToken := tokenFromMessage(t, mail.Message{Text: buf.String()})
+	verifyToken := waitForLogToken(t, buf.String)
 	if verify := send(handler, http.MethodPost, "/api/auth/email/verify", `{"token":"`+verifyToken+`"}`, nil); verify.Code != http.StatusNoContent {
 		t.Fatalf("verify status = %d, body %q", verify.Code, verify.Body.String())
 	}

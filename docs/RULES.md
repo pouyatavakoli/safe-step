@@ -30,6 +30,37 @@ Karma = post_karma + comment_karma. Contributions = visible content. Removed = c
 - Confirmed when supporters - opposers >= min_confirmations and weight > 0.
 - Order: confirmed first, then weight, highest first.
 
+## Safety options
+The seed creates these dimensions and options, all active, in this order.
+
+| Order | Dimension | Label | Required |
+|---|---|---|---|
+| 1 | `what` | What is the problem? | yes |
+| 2 | `who` | Who is most at risk? | no |
+| 3 | `when` | When does it happen? | no |
+| 4 | `level` | How serious is it? | yes |
+
+| Dimension | Order | Option | Label |
+|---|---|---|---|
+| `what` | 1 | `theft` | Theft or pickpocketing |
+| `what` | 2 | `robbery` | Robbery or threats |
+| `what` | 3 | `harassment` | Harassment |
+| `what` | 4 | `disorder` | Fights or disorder |
+| `what` | 5 | `poor_lighting` | Poor lighting |
+| `what` | 6 | `traffic` | Dangerous traffic |
+| `who` | 1 | `women` | Women |
+| `who` | 2 | `alone` | People on their own |
+| `who` | 3 | `visitors` | Visitors and tourists |
+| `who` | 4 | `children` | Children and teenagers |
+| `when` | 1 | `day` | Daytime |
+| `when` | 2 | `night` | After dark |
+| `level` | 1 | `low` | Be aware |
+| `level` | 2 | `medium` | Take care |
+| `level` | 3 | `high` | Avoid if possible |
+
+- Leaving `who` or `when` out of a note means anyone or any time. There are no options for these, because they would split the same warning into two groups.
+- `who` describes who is at risk, never who causes the problem.
+
 ## Sorting
 - new: created_at, newest first
 - top: score, then created_at
@@ -62,6 +93,7 @@ A locked city is listed but its neighbourhoods cannot be opened, rated or writte
 | users.ban | no |
 | safety.manage | no |
 | settings.manage | no |
+| donations.manage | no |
 | admins.manage | no |
 
 - The owner has every permission. There is exactly one owner, created by the seed.
@@ -71,3 +103,26 @@ A locked city is listed but its neighbourhoods cannot be opened, rated or writte
 
 ## Admin applications
 A user may apply when not banned, not already an admin, with karma >= min_karma_to_apply and no pending application. Only the owner decides. Approval creates an admin with no permissions.
+
+## Reports
+- People can report posts, cats and other people, but not themselves or what is theirs, and each thing only once.
+- Upholding a report removes the post, hides the cat or bans the person. It also answers the other open reports about the same thing.
+- An admin can decide again later. Taking a decision back shows the post or cat again, or lifts the ban.
+- Everyone who reported gets the decision, never the name of the admin. The reported person never learns who reported them.
+- reports.review counts per city for posts and cats. People belong to no city, so reports about them need it for every city, and upholding one also needs users.ban.
+
+## Donations and cats
+- Amounts are whole toman. A gift is at least 20,000.
+- The server works out the price of a cat: weekly price times the weeks paid. A stay is 7, 30 or 90 days and costs 1, 3 or 7 weeks.
+- At most three cats live in a neighbourhood at the same time. A payment that has started keeps its place for 15 minutes.
+- A cat arrives when the payment is confirmed, and leaves after its last day. Nothing renews by itself.
+- A cancelled or failed payment gives no cat.
+- Names have 1 to 20 letters, numbers or spaces.
+- Givers may stay unnamed. The API then sends no owner with the cat.
+- A banned user cannot give or name a cat. A deleted account takes its cats along.
+- The owner of a cat may rename it, move it to a neighbourhood with room, and change what it does. Paid days follow after its last day.
+- An admin with donations.manage can change a cat's name, neighbourhood, activity and last day, and its person is told. They can also hide it with a reason that its owner sees. A hidden cat keeps its place, and its time keeps running.
+- They can delete a donation with a reason. A cat leaves at once, added days are taken back, and the person is no longer thanked for it. The payment stays in the accounts. No money goes back by itself.
+- People hear three days before their cat leaves.
+- Admins with donations.manage see who gave, also when the giver is unnamed in public.
+- Donations never change scores, votes or karma.
