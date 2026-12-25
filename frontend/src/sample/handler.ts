@@ -293,7 +293,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   }],
   ["GET", "/me/ratings", (c) => {
     const user = signedIn(c);
-    return ok(c.store.areas.filter((a) => a.ratings.has(user.id)).map((a) => ({ ...view.refOf(a), rating: a.ratings.get(user.id) })));
+    return ok(c.store.areas.filter((a) => a.ratings.has(user.id)).map((a) => ({ ...view.refOf(a), rating: a.ratings.get(user.id), open: view.isOpen(c.store, a) })));
   }],
   ["POST", "/me/application", (c) => {
     const user = writer(c);
