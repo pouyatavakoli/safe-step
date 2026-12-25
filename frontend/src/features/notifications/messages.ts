@@ -17,6 +17,7 @@ export const notificationMessages = defineMessages(
     application_approved: "Your admin application was accepted",
     application_rejected: "Your admin application was not accepted this time",
     reason: (reason: string) => `Reason: ${reason}`,
+    aReply: "Reply",
     someone: "Somebody",
   },
   {
@@ -36,6 +37,7 @@ export const notificationMessages = defineMessages(
       application_approved: "درخواست مدیریت شما پذیرفته شد",
       application_rejected: "درخواست مدیریت شما این بار پذیرفته نشد",
       reason: (reason) => `دلیل: ${reason}`,
+      aReply: "پاسخ",
       someone: "کسی",
     },
   },

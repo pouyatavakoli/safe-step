@@ -50,6 +50,19 @@ describe("dashboard", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/banned until \d\d\/\d\d\/\d{4}/);
     expect(screen.queryByText("Become an admin")).not.toBeInTheDocument();
   });
+
+  it("tells a banned person the reason", () => {
+    const { me } = signIn("kian");
+    const dated = show(<Dashboard me={me} />, { me });
+    expect(screen.getByRole("alert")).toHaveTextContent(/banned until \d\d\/\d\d\/\d{4}.*Reason: Unkind replies/);
+    expect(screen.getByText("Unkind replies")).toHaveAttribute("dir", "auto");
+    expect(within(screen.getByRole("alert")).getByRole("link", { name: "Community rules" })).toHaveAttribute("href", "/rules");
+    dated.unmount();
+
+    const forever = { ...me, ban: { ...me.ban!, ends_at: null } };
+    show(<Dashboard me={forever} />, { me: forever });
+    expect(screen.getByRole("alert")).toHaveTextContent(/Your account is banned\. .*Reason: Unkind replies/);
+  });
 });
 
 describe("public profile", () => {
@@ -60,6 +73,15 @@ describe("public profile", () => {
     await screen.findAllByRole("article");
     expect(document.body).not.toHaveTextContent("mina@example.test");
     expect(document.body).not.toHaveTextContent("Trust");
+  });
+
+  it("does not show a ban on the public profile", async () => {
+    const { call } = connectSampleApi();
+    show(<Profile id="5" />);
+    expect(await screen.findByRole("heading", { name: "Kian" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Loading…")).not.toBeInTheDocument());
+    expect(document.body).not.toHaveTextContent(/banned|Unkind replies/i);
+    expect(JSON.stringify(call("GET", "/api/users/5").body)).not.toMatch(/ban|Unkind/i);
   });
 
   it("explains an unknown address", async () => {

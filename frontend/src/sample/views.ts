@@ -151,9 +151,23 @@ export const detail = (store: Store, a: StoredArea, viewer?: StoredUser): Neighb
   my_rating: (viewer && a.ratings.get(viewer.id)) || null,
 });
 
+/** The first 80 characters, cut at a whole word. Only a single word that is longer than that is cut inside. */
+function startOf(body: string): string {
+  const letters = [...body];
+  if (letters.length <= 80) return body;
+  const words = letters.slice(0, 81).join("").replace(/\s+\S*$/, "");
+  return `${[...words].slice(0, 80).join("")}…`;
+}
+
+/** Enough for the writer to know which post it was. */
+function removedPost(store: Store, id: number | null): Notification["post"] {
+  const row = store.contents.find((c) => c.id === id && c.status !== "deleted");
+  return row ? { kind: row.kind, text: row.title || startOf(row.body) } : null;
+}
+
 export function notification(store: Store, { id, kind, read, created_at, content_id, place, text, actor_id }: StoredNotification): Notification {
   const actor = store.users.find((u) => u.id === actor_id);
-  return { id, kind, read, created_at, content_id, place, text, actor: actor ? { id: actor.id, display_name: actor.display_name } : null };
+  return { id, kind, read, created_at, content_id, place, text, actor: actor ? { id: actor.id, display_name: actor.display_name } : null, post: kind === "post_removed" ? removedPost(store, content_id) : null };
 }
 
 /** Cats whose time has not ended. Hidden ones keep their place. */
