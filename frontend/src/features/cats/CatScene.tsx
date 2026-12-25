@@ -1,26 +1,37 @@
 "use client";
 
-import { useMemo } from "react";
-import { findPlace, landmarksIn } from "@/features/map/city";
+import { Suspense, useMemo } from "react";
+import { useCity } from "@/features/cities/useCity";
 import { Piece, PieceDefinitions } from "@/features/map/drawings";
 import { liftAt, project, raisedTile } from "@/features/map/geometry";
 import { scatter, standClear, streets } from "@/features/map/scenery";
-import type { CatActivity, CatBreed } from "@/lib/types";
+import type { CatActivity, CatBreed, PlaceRef } from "@/lib/types";
 import { CatArt } from "./CatArt";
 
+type Props = { place: PlaceRef; breed: CatBreed; activity: CatActivity; label: string; tag: string };
+
 /** One neighbourhood, close up, with a cat in it. */
-export function CatScene({ slug, breed, activity, label, tag }: { slug: string; breed: CatBreed; activity: CatActivity; label: string; tag: string }) {
-  const place = findPlace(slug)!;
+export function CatScene(props: Props) {
+  return (
+    <Suspense fallback={<div className="aspect-[96/66] w-full rounded-xl bg-wash" />}>
+      <Scene {...props} />
+    </Suspense>
+  );
+}
+
+function Scene({ place: { city_slug, neighborhood_slug: slug }, breed, activity, label, tag }: Props) {
+  const city = useCity(city_slug);
+  const place = city.find(slug)!;
   const drawn = useMemo(() => {
     const [x, y] = project(place.centre, liftAt(place.centre, true));
-    const landmarks = landmarksIn(slug);
+    const landmarks = city.landmarksIn(slug);
     return {
       at: [x, y] as const,
       tile: raisedTile(place.rings, place.centre, true),
       road: streets(place).path,
       pieces: scatter(place, [...landmarks.map(({ at }) => standClear(at, place)), place.centre]).filter((piece) => Math.abs(piece.x - x) > 24 || piece.y < y - 26 || piece.y > y + 12),
     };
-  }, [place, slug]);
+  }, [city, place, slug]);
   const [x, y] = drawn.at;
   return (
     <svg viewBox={`${x - 48} ${y - 42} 96 66`} role="img" aria-label={label} className="cat-scene block w-full rounded-xl">

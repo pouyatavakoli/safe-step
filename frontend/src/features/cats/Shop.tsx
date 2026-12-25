@@ -12,16 +12,18 @@ import { Loading, LoadError } from "@/components/Status";
 import { Switch } from "@/components/Switch";
 import { useErrorText } from "@/components/useErrorText";
 import { useGate } from "@/components/useGate";
+import { firstCity, samePlace } from "@/features/cities/cities";
 import type { Land } from "@/features/map/city";
 import { usePlaceName } from "@/features/map/usePlaceName";
 import { ApiError } from "@/lib/api";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
-import type { CatActivity, CatBreed, CatShop } from "@/lib/types";
+import type { CatActivity, CatBreed, CatShop, PlaceRef } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { useSubmit } from "@/lib/useSubmit";
 import { careMessages } from "./careMessages";
 import { CatPicture } from "./CatArt";
 import { CatScene } from "./CatScene";
+import { HomeOptions, homeKey, useHomes } from "./homes";
 import { catMessages, nameIdeas } from "./messages";
 import { activities, catLink, catNamePattern, maxCatName, priceOf } from "./rules";
 import { usePay } from "./usePay";
@@ -87,21 +89,26 @@ function Maker({ shop, reload }: { shop: CatShop; reload: () => void }) {
   const query = useSearchParams();
   const nameField = useRef<HTMLDivElement>(null);
 
-  const homes = shop.homes.map((home) => ({ ...home, name: nameOf(home.slug) })).sort((a, b) => a.name.localeCompare(b.name, locale));
+  const homes = useHomes(shop);
   const free = homes.filter((home) => home.free > 0);
   const [breed, setBreed] = useState<CatBreed>(() => shop.cats.find((cat) => cat.breed === query.get("cat"))?.breed ?? "lion");
   const [name, setName] = useState(() => (query.get("name") ?? "").slice(0, maxCatName));
-  const [slug, setSlug] = useState(() => (free.find((home) => home.slug === query.get("place")) ?? free[0] ?? homes[0]!).slug);
+  const [homeId, setHomeId] = useState(() => {
+    const asked = { city_slug: query.get("city") ?? firstCity, neighborhood_slug: query.get("place") ?? "" };
+    return homeKey(free.find((one) => samePlace(one, asked)) ?? free.find((one) => one.city_slug === asked.city_slug) ?? free[0] ?? homes[0]!);
+  });
+  const home = homes.find((one) => homeKey(one) === homeId) ?? homes[0]!;
+  const place: PlaceRef = { city_slug: home.city_slug, neighborhood_slug: home.neighborhood_slug };
   const [activity, setActivity] = useState<CatActivity>(() => activities.find((one) => one === query.get("does")) ?? "walk");
   const [days, setDays] = useState(() => shop.stays.find((stay) => stay.days === Number(query.get("days")))?.days ?? shop.stays[Math.min(1, shop.stays.length - 1)]!.days);
   const [anonymous, setAnonymous] = useState(query.get("unnamed") === "1");
   const [checked, setChecked] = useState(false);
 
   const nameOk = catNamePattern.test(name.trim());
-  const placeOk = homes.find((home) => home.slug === slug)!.free > 0;
+  const placeOk = home.free > 0;
   const { busy, error, submit } = useSubmit(async () => {
     try {
-      await pay({ kind: "cat", breed, name: name.trim(), neighborhood_slug: slug, activity, days, anonymous });
+      await pay({ kind: "cat", breed, name: name.trim(), ...place, activity, days, anonymous });
     } catch (problem) {
       if (problem instanceof ApiError && problem.code === "conflict") reload();
       throw problem;
@@ -110,7 +117,7 @@ function Maker({ shop, reload }: { shop: CatShop; reload: () => void }) {
 
   /** Keeps the choices in the address, so they survive a login and a payment that is cancelled. */
   function remember() {
-    window.history.replaceState(null, "", catLink({ breed, name: name.trim(), neighborhood_slug: slug, activity, anonymous }, days));
+    window.history.replaceState(null, "", catLink({ breed, name: name.trim(), ...place, activity, anonymous }, days));
   }
 
   function start() {
@@ -160,7 +167,7 @@ function Maker({ shop, reload }: { shop: CatShop; reload: () => void }) {
       <h2 className="mt-10 text-2xl">{t.makeYours}</h2>
       <div className="mt-3 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)]">
         <div className="lg:col-start-2 lg:row-start-1">
-          <CatScene slug={slug} breed={breed} activity={activity} tag={shownName} label={t.preview(shownName, nameOf(slug))} />
+          <CatScene place={place} breed={breed} activity={activity} tag={shownName} label={t.preview(shownName, nameOf(place))} />
         </div>
         <div ref={nameField} className="card grid gap-5 lg:col-start-1 lg:row-span-2 lg:row-start-1">
           <div className="flex items-start gap-2">
@@ -179,12 +186,8 @@ function Maker({ shop, reload }: { shop: CatShop; reload: () => void }) {
               {t.suggest}
             </Button>
           </div>
-          <SelectField label={t.place} error={checked && !placeOk && t.placeError} value={slug} onChange={(event) => setSlug(event.target.value)}>
-            {homes.map((home) => (
-              <option key={home.slug} value={home.slug} disabled={!home.free}>
-                {`${home.name} (${home.free ? t.freeHere(home.free, format.number(home.free)) : t.full})`}
-              </option>
-            ))}
+          <SelectField label={t.place} error={checked && !placeOk && t.placeError} value={homeKey(home)} onChange={(event) => setHomeId(event.target.value)}>
+            <HomeOptions homes={homes} />
           </SelectField>
           <Choice legend={t.does} options={activities.map((value) => ({ value, label: t.activities[value] }))} value={activity} onChange={setActivity} />
           <Choice

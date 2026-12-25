@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { ButtonLink } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
@@ -14,16 +14,18 @@ import { careMessages } from "@/features/cats/careMessages";
 import { MyCats } from "@/features/cats/MyCats";
 import { Posts } from "@/features/content/PostList";
 import { PlaceShape } from "@/features/map/PlaceShape";
-import { usePlaceName } from "@/features/map/usePlaceName";
+import { placePath } from "@/features/cities/cities";
+import { useCity } from "@/features/cities/useCity";
+import { useFullPlaceName } from "@/features/map/usePlaceName";
 import { isAdmin } from "@/lib/access";
 import { useFormat, useMessages } from "@/lib/i18n/client";
-import type { Content, Me, Rating } from "@/lib/types";
+import type { Content, Me, PlaceRef, Rating } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { usePages } from "@/lib/usePages";
 import { ApplyCard } from "./ApplyCard";
 import { accountMessages } from "./messages";
 
-type RatedPlace = { neighborhood_slug: string; rating: Rating };
+type RatedPlace = PlaceRef & { rating: Rating };
 
 const sections = ["posts", "ratings", "cats"] as const;
 
@@ -83,7 +85,7 @@ export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first
             ) : ratings.data.length ? (
               <ul className="divide-y divide-line">
                 {ratings.data.map((rated) => (
-                  <RatedRow key={rated.neighborhood_slug} {...rated} />
+                  <RatedRow key={placePath(rated)} {...rated} />
                 ))}
               </ul>
             ) : (
@@ -99,18 +101,27 @@ export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first
   );
 }
 
-function RatedRow({ neighborhood_slug: slug, rating }: RatedPlace) {
+function RatedRow({ rating, ...place }: RatedPlace) {
   const t = useMessages(accountMessages);
   const format = useFormat();
-  const nameOf = usePlaceName();
+  const nameOf = useFullPlaceName();
   return (
     <li className="flex items-center gap-4 py-3">
-      <PlaceShape slug={slug} className="h-10 w-12" />
-      <span className="font-semibold">{nameOf(slug)}</span>
+      <span className="h-10 w-12">
+        <Suspense>
+          <RatedShape place={place} />
+        </Suspense>
+      </span>
+      <span className="font-semibold">{nameOf(place)}</span>
       <span className="ms-auto font-display text-2xl">{format.number(rating.overall)}</span>
-      <Link href={`/?place=${slug}`} className="link">
+      <Link href={placePath(place)} className="link">
         {t.change}
       </Link>
     </li>
   );
+}
+
+function RatedShape({ place }: { place: PlaceRef }) {
+  const shape = useCity(place.city_slug).find(place.neighborhood_slug);
+  return shape ? <PlaceShape place={shape} className="h-full w-full" /> : null;
 }

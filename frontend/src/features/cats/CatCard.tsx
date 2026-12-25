@@ -8,6 +8,7 @@ import type { Cat } from "@/lib/types";
 import { careMessages } from "./careMessages";
 import { CatPicture } from "./CatArt";
 import { catMessages } from "./messages";
+import { catHomeLink } from "./rules";
 
 /** Whose cat it is, when they let us say so. */
 export function CatOwner({ cat }: { cat: Cat }) {
@@ -37,7 +38,7 @@ export function CatDialog({ cat, onClose }: { cat: Cat; onClose: () => void }) {
         <CatOwner cat={cat} />
       </p>
       <p className="text-muted">{t.until(format.date(cat.ends_at!))}</p>
-      <ButtonLink href={`/cats?place=${cat.neighborhood_slug}`} className="mt-5">
+      <ButtonLink href={catHomeLink(cat)} className="mt-5">
         {t.toShop}
       </ButtonLink>
     </Dialog>

@@ -76,14 +76,14 @@ export function Cities() {
               <td>
                 <StatusBadge status={city.status} />
               </td>
-              <td>{format.number(city.open_count)}</td>
+              <td>{city.total_count ? t.openOf(format.number(city.open_count), format.number(city.total_count)) : t.noMap}</td>
               <td className="text-end">
                 {city.status === "open" ? (
                   <Button size="sm" variant="plain" aria-label={t.lockPlace(nameOf(city))} onClick={() => setLocking(city)}>
                     {t.lock}
                   </Button>
                 ) : (
-                  <Button size="sm" variant="plain" aria-label={t.openPlace(nameOf(city))} onClick={() => void open(city)}>
+                  <Button size="sm" variant="plain" disabled={!city.total_count} aria-label={t.openPlace(nameOf(city))} onClick={() => void open(city)}>
                     {t.open}
                   </Button>
                 )}

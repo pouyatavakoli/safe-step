@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { centreOn, fit, keepNear, zoomAt } from "./camera";
-import { findPlace, landmarksIn, places } from "./city";
+import tehran from "@/features/cities/maps/tehran";
 import { emblemNames } from "./emblems";
 import { contains, edgeDistance, liftAt, project } from "./geometry";
 import { carving, confidenceDots, mountains, parkTaxi, scatter, standClear } from "./scenery";
 import { layoutTokens } from "./tokens";
+
+const { find: findPlace, landmarksIn, places } = tehran;
 
 describe("scenery", () => {
   it("gives a tile the same drawings on every visit", () => {
@@ -43,7 +45,7 @@ describe("scenery", () => {
     expect(standClear([0, 0], bazaar)).toEqual([0, 0]);
   });
 
-  it("draws mountains with snow", () => expect(mountains(places).some((peak) => peak.snow)).toBe(true));
+  it("draws mountains with snow", () => expect(mountains(tehran).some((peak) => peak.snow)).toBe(true));
 
   it("parks the taxi away from other scores", () => {
     expect(parkTaxi([0, 0], [[0, 0]])).toEqual([-30, 8]);

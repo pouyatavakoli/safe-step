@@ -27,7 +27,7 @@ describe("cities", () => {
   it("links to the open city only", async () => {
     connectSampleApi();
     show(<CityList />);
-    expect(await screen.findByRole("link", { name: /Tehran.*40 neighbourhoods open/ })).toHaveAttribute("href", "/");
+    expect(await screen.findByRole("link", { name: /Tehran.*40 neighbourhoods open/ })).toHaveAttribute("href", "/tehran");
     expect(screen.getByRole("heading", { name: "Isfahan" }).closest("li")).toHaveTextContent("Not open yet");
     expect(screen.getAllByRole("link")).toHaveLength(1);
   });

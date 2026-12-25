@@ -51,7 +51,7 @@ describe("neighbourhoods", () => {
     await user.type(await screen.findByLabelText("Search by name"), "tajrish");
     await user.click(screen.getByRole("button", { name: "Lock Tajrish" }));
     expect(await (await row("Tajrish")).findByText("Locked")).toBeInTheDocument();
-    expect(call("GET", "/api/neighborhoods/tajrish").status).toBe(404);
+    expect(call("GET", "/api/cities/tehran/neighborhoods/tajrish").status).toBe(404);
   });
 
   it("opens and locks from the map", async () => {
@@ -66,7 +66,7 @@ describe("neighbourhoods", () => {
     });
     await user.click(tile);
     await screen.findByText("Bazaar is now locked.");
-    expect(call("GET", "/api/neighborhoods/bazaar").status).toBe(404);
+    expect(call("GET", "/api/cities/tehran/neighborhoods/bazaar").status).toBe(404);
   });
 });
 

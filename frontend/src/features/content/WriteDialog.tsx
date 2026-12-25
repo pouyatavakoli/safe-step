@@ -9,18 +9,19 @@ import { FormError } from "@/components/FormError";
 import { Loading, LoadError } from "@/components/Status";
 import { useToast } from "@/components/Toast";
 import { useErrorText } from "@/components/useErrorText";
+import { placeApi } from "@/features/cities/cities";
 import { usePlaceName } from "@/features/map/usePlaceName";
 import { useSafety } from "@/features/safety/useSafety";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n/client";
-import type { Content, PostKind } from "@/lib/types";
+import type { PlaceRef, Content, PostKind } from "@/lib/types";
 import { useSubmit } from "@/lib/useSubmit";
 import { contentMessages } from "./messages";
 import { isPhotoUrl, isTitle } from "./rules";
 
 const unsure = 0;
 
-export function WriteDialog({ slug, onClose, onCreated }: { slug: string; onClose: () => void; onCreated: (content: Content) => void }) {
+export function WriteDialog({ place, onClose, onCreated }: { place: PlaceRef; onClose: () => void; onCreated: (content: Content) => void }) {
   const t = useMessages(contentMessages);
   const nameOf = usePlaceName();
   const toast = useToast();
@@ -42,7 +43,7 @@ export function WriteDialog({ slug, onClose, onCreated }: { slug: string; onClos
   const { busy, error, submit } = useSubmit(async () => {
     setChecked(true);
     if (titleWrong || urlWrong || noteWrong) return;
-    const content = await api.post<Content>(`/neighborhoods/${slug}/contents`, {
+    const content = await api.post<Content>(`${placeApi(place)}/contents`, {
       kind,
       title: kind === "note" ? "" : title.trim(),
       body: body.trim(),
@@ -55,7 +56,7 @@ export function WriteDialog({ slug, onClose, onCreated }: { slug: string; onClos
   });
 
   return (
-    <Dialog title={t.writeTitle(nameOf(slug))} onClose={onClose}>
+    <Dialog title={t.writeTitle(nameOf(place))} onClose={onClose}>
       <form onSubmit={submit} noValidate className="grid gap-4">
         <Choice legend={t.kind} options={(Object.keys(t.kinds) as PostKind[]).map((value) => ({ value, label: t.kinds[value] }))} value={kind} onChange={setKind} />
         {kind === "note" && !safety.dimensions && (safety.error ? <LoadError error={safety.error} retry={safety.reload} /> : <Loading />)}

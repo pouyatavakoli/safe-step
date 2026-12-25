@@ -47,7 +47,7 @@ export const shared = defineMessages<Shared>(
     next: "Next",
     more: "Show more",
     pageOf: (page, pages) => `${page} of ${pages}`,
-    description: "A map of Tehran's neighbourhoods, with safety scores and tips from people who know them.",
+    description: "A map of the neighbourhoods of Iran's cities, with safety scores and tips from people who know them.",
     errors: {
       invalid: "Something in the form is not right. Check it and try again.",
       unauthenticated: "Log in to do this.",
@@ -99,7 +99,7 @@ export const shared = defineMessages<Shared>(
       next: "بعدی",
       more: "نمایش بیشتر",
       pageOf: (page, pages) => `${page} از ${pages}`,
-      description: "نقشهٔ محله‌های تهران، با امتیاز امنیت و نکته‌هایی از کسانی که آن‌ها را می‌شناسند.",
+      description: "نقشهٔ محله‌های شهرهای ایران، با امتیاز امنیت و نکته‌هایی از کسانی که آن‌ها را می‌شناسند.",
       errors: {
         invalid: "بخشی از فرم درست نیست. آن را بررسی و دوباره تلاش کنید.",
         unauthenticated: "برای این کار وارد شوید.",

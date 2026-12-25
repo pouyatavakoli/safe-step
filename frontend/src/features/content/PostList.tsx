@@ -11,20 +11,21 @@ import { useToast } from "@/components/Toast";
 import { useErrorText } from "@/components/useErrorText";
 import { useGate } from "@/components/useGate";
 import { useMessages } from "@/lib/i18n/client";
-import type { Content, PostKind, SortKey } from "@/lib/types";
+import { placeApi } from "@/features/cities/cities";
+import type { Content, PlaceRef, PostKind, SortKey } from "@/lib/types";
 import { usePages } from "@/lib/usePages";
 import { contentMessages } from "./messages";
 import { PostCard } from "./PostCard";
 import { WriteDialog } from "./WriteDialog";
 
 /** What people wrote about one neighbourhood. */
-export function PostList({ slug, onNote }: { slug: string; /** Called when a new safety note may change the summary. */ onNote: () => void }) {
+export function PostList({ place, onNote }: { place: PlaceRef; /** Called when a new safety note may change the summary. */ onNote: () => void }) {
   const t = useMessages(contentMessages);
   const gate = useGate();
   const [kind, setKind] = useState<PostKind | "">("");
   const [sort, setSort] = useState<SortKey>("hot");
   const [writing, setWriting] = useState(false);
-  const pages = usePages<Content>(`/neighborhoods/${slug}/contents?kind=${kind}&sort=${sort}`);
+  const pages = usePages<Content>(`${placeApi(place)}/contents?kind=${kind}&sort=${sort}`);
 
   return (
     <>
@@ -52,7 +53,7 @@ export function PostList({ slug, onNote }: { slug: string; /** Called when a new
       <Posts pages={pages} empty={kind ? t.emptyFilter : t.empty} />
       {writing && (
         <WriteDialog
-          slug={slug}
+          place={place}
           onClose={() => setWriting(false)}
           onCreated={(content) => {
             if (content.kind === "note") onNote();

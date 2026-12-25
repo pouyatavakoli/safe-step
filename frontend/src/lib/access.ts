@@ -4,6 +4,8 @@ import type { Me, PermissionKey } from "./types";
 
 export const isAdmin = (me: Me | null) => me?.role === "admin" || me?.role === "owner";
 
-export const can = (me: Me | null, key: PermissionKey) => me?.permissions.some((p) => p.key === key) ?? false;
+/** Without a city: whether they may do this in at least one city. */
+export const can = (me: Me | null, key: PermissionKey, city?: string) =>
+  me?.permissions.some((p) => p.key === key && (city === undefined || p.city_slug === null || p.city_slug === city)) ?? false;
 
 export const loginPath = (next: string) => `/login?next=${encodeURIComponent(next)}`;

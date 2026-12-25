@@ -7,6 +7,7 @@ import { Dialog } from "@/components/Dialog";
 import { FormError } from "@/components/FormError";
 import { useToast } from "@/components/Toast";
 import { useErrorText } from "@/components/useErrorText";
+import { placeApi } from "@/features/cities/cities";
 import { usePlaceName } from "@/features/map/usePlaceName";
 import { api } from "@/lib/api";
 import { useFormat, useMessages } from "@/lib/i18n/client";
@@ -28,7 +29,8 @@ export function RateDialog({ place, onSaved, onClose }: Props) {
   const errorText = useErrorText();
   const [answers, setAnswers] = useState<Partial<Rating>>(place.my_rating ?? {});
   const [checked, setChecked] = useState(false);
-  const path = `/neighborhoods/${place.slug}/rating`;
+  const ref = { city_slug: place.city_slug, neighborhood_slug: place.slug };
+  const path = `${placeApi(ref)}/rating`;
 
   const save = useSubmit(async () => {
     setChecked(true);
@@ -46,7 +48,7 @@ export function RateDialog({ place, onSaved, onClose }: Props) {
   const busy = save.busy || remove.busy;
 
   return (
-    <Dialog title={t.rateTitle(nameOf(place.slug))} onClose={onClose}>
+    <Dialog title={t.rateTitle(nameOf(ref))} onClose={onClose}>
       <form onSubmit={save.submit} noValidate className="grid gap-5">
         {questions.map((key) => (
           <Choice

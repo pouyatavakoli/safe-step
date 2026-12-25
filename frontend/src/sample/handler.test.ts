@@ -13,7 +13,7 @@ beforeEach(() => {
 const call = (method: string, path: string, options: { session?: string; body?: Record<string, unknown>; query?: string; store?: string } = {}) =>
   handleSample({ store, method, path, session: options.session, body: options.body, query: new URLSearchParams(options.query), ...(options.store && { store: options.store }) });
 const login = (name: string) => call("POST", "/auth/login", { body: { email: `${name}@example.test`, password: samplePassword } }).session!.id;
-const firstPost = (slug = "tajrish", session?: string) => (call("GET", `/neighborhoods/${slug}/contents`, { session }).body as Page<Content>).items[0]!;
+const firstPost = (slug = "tajrish", session?: string) => (call("GET", `/cities/tehran/neighborhoods/${slug}/contents`, { session }).body as Page<Content>).items[0]!;
 
 describe("sample accounts", () => {
   it("logs in, answers me and logs out", () => {
@@ -48,15 +48,15 @@ describe("sample rules", () => {
 
   it("banned user can read but not vote or rate", () => {
     const session = login("kian");
-    expect(call("GET", "/neighborhoods/tajrish", { session }).status).toBe(200);
+    expect(call("GET", "/cities/tehran/neighborhoods/tajrish", { session }).status).toBe(200);
     expect(call("PUT", `/contents/${firstPost().id}/vote`, { session, body: { value: 1 } }).status).toBe(403);
-    expect(call("PUT", "/neighborhoods/tajrish/rating", { session, body: {} }).status).toBe(403);
+    expect(call("PUT", "/cities/tehran/neighborhoods/tajrish/rating", { session, body: {} }).status).toBe(403);
   });
 
   it("locked neighbourhood cannot be opened or written in", () => {
     const session = login("neda");
-    expect(call("GET", "/neighborhoods/punak").status).toBe(404);
-    expect(call("POST", "/neighborhoods/punak/contents", { session, body: { kind: "tip", title: "a", body: "" } }).status).toBe(404);
+    expect(call("GET", "/cities/tehran/neighborhoods/punak").status).toBe(404);
+    expect(call("POST", "/cities/tehran/neighborhoods/punak/contents", { session, body: { kind: "tip", title: "a", body: "" } }).status).toBe(404);
   });
 
   it("changes and clears a vote", () => {
@@ -70,21 +70,21 @@ describe("sample rules", () => {
 
   it("shows no score until there are enough ratings", () => {
     const rating = { overall: 5, day_safety: 5, night_safety: 5, theft_risk: 1, solo_comfort: 5, familiarity: 3 };
-    const rate = (name: string) => call("PUT", "/neighborhoods/jahad/rating", { session: login(name), body: rating }).body as NeighborhoodDetail;
+    const rate = (name: string) => call("PUT", "/cities/tehran/neighborhoods/jahad/rating", { session: login(name), body: rating }).body as NeighborhoodDetail;
     expect(rate("neda").score?.overall).toBeNull();
     expect(rate("mina").score?.overall).toBeCloseTo(4.67);
   });
 
   it("only the author can edit or delete", () => {
     const other = login("omid");
-    const tip = call("POST", "/neighborhoods/tajrish/contents", { session: login("neda"), body: { kind: "tip", title: "Mine", body: "" } }).body as Content;
+    const tip = call("POST", "/cities/tehran/neighborhoods/tajrish/contents", { session: login("neda"), body: { kind: "tip", title: "Mine", body: "" } }).body as Content;
     expect(call("PATCH", `/contents/${tip.id}`, { session: other, body: { title: "x", body: "" } }).status).toBe(403);
     expect(call("DELETE", `/contents/${tip.id}`, { session: other }).status).toBe(403);
   });
 
   it("refuses unsafe photo links and incomplete safety notes", () => {
     const session = login("neda");
-    const create = (body: Record<string, unknown>) => call("POST", "/neighborhoods/tajrish/contents", { session, body: { title: "", body: "", ...body } }).status;
+    const create = (body: Record<string, unknown>) => call("POST", "/cities/tehran/neighborhoods/tajrish/contents", { session, body: { title: "", body: "", ...body } }).status;
     expect(create({ kind: "photo", url: "javascript:alert(1)" })).toBe(400);
     expect(create({ kind: "photo", url: "https://example.test/a.jpg" })).toBe(201);
     expect(create({ kind: "note", option_ids: [1] })).toBe(400);
@@ -110,10 +110,10 @@ describe("sample admin", () => {
 
   it("opens a neighbourhood for everyone", () => {
     const session = login("admin");
-    const areas = call("GET", "/admin/neighborhoods", { session }).body as { id: number; slug: string }[];
+    const areas = call("GET", "/admin/cities/tehran/neighborhoods", { session }).body as { id: number; slug: string }[];
     const punak = areas.find((a) => a.slug === "punak")!;
-    expect(call("PATCH", "/admin/neighborhoods", { session, body: { ids: [punak.id], status: "open" } }).status).toBe(204);
-    expect((call("GET", "/neighborhoods/punak").body as NeighborhoodDetail).score?.overall).toBeNull();
+    expect(call("PATCH", "/admin/cities/tehran/neighborhoods", { session, body: { ids: [punak.id], status: "open" } }).status).toBe(204);
+    expect((call("GET", "/cities/tehran/neighborhoods/punak").body as NeighborhoodDetail).score?.overall).toBeNull();
   });
 
   it("stops a banned admin and protects the owner", () => {

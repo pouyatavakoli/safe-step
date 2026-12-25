@@ -2,12 +2,12 @@
 
 import { LockClosedIcon, MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import { usePathname } from "next/navigation";
-import { useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { inputClass } from "@/components/Field";
+import { cityOnMap, searchCity } from "@/features/cities/cities";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
 import type { MapArea } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
-import { searchPlaces } from "./city";
 import { mapMessages } from "./messages";
 import { showPlace } from "./useSelectedPlace";
 
@@ -15,11 +15,11 @@ const maxResults = 8;
 
 /** Finds a neighbourhood by name. It appears in the header of the map page. */
 export function PlaceSearch() {
-  const onMap = usePathname() === "/";
-  return onMap ? <SearchBox /> : null;
+  const city = cityOnMap(usePathname());
+  return city ? <SearchBox key={city} slug={city} /> : null;
 }
 
-function SearchBox() {
+function SearchBox({ slug }: { slug: string }) {
   const t = useMessages(mapMessages);
   const format = useFormat();
   const locale = useLocale();
@@ -28,15 +28,25 @@ function SearchBox() {
   const [used, setUsed] = useState(false);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const { data: areas } = useApi<MapArea[]>(used ? "/cities/tehran/map" : null);
+  const { data: areas } = useApi<MapArea[]>(used ? `/cities/${slug}/map` : null);
   const isOpen = (slug: string) => areas?.find((area) => area.slug === slug)?.status === "open";
-  const results = searchPlaces(query)
+  const results = searchCity(slug, query)
     .sort((a, b) => Number(isOpen(b.slug) ?? false) - Number(isOpen(a.slug) ?? false))
     .slice(0, maxResults);
   const shown = open && query.trim() !== "";
 
-  function choose(slug: string) {
-    showPlace(slug);
+  // On a slow phone people type before the page is ready. This picks up what they wrote.
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const field = input.current!;
+    if (!field.value) return;
+    setQuery(field.value);
+    setUsed(true);
+    setOpen(document.activeElement === field);
+  }, []);
+
+  function choose(place: string) {
+    showPlace(slug, place);
     setQuery("");
     setOpen(false);
   }
@@ -57,6 +67,7 @@ function SearchBox() {
     <div className="relative min-w-0 flex-1 md:max-w-sm">
       <MagnifyingGlassIcon className="pointer-events-none absolute start-3 top-3 size-5 text-muted" />
       <input
+        ref={input}
         type="search"
         role="combobox"
         aria-label={t.search}
@@ -101,7 +112,7 @@ function SearchBox() {
           >
             <span>{locale === "fa" ? place.fa : place.en}</span>
             <span className="ms-auto flex items-center gap-2 whitespace-nowrap text-sm text-muted">
-              {t.district(format.number(place.district))}
+              {place.district && t.district(format.number(place.district))}
               {areas && !isOpen(place.slug) && (
                 <>
                   <LockClosedIcon className="size-4" />

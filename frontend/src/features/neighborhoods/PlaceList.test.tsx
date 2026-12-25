@@ -1,11 +1,13 @@
 import { screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { findPlace, places } from "@/features/map/city";
+import tehran from "@/features/cities/maps/tehran";
 import type { MapArea, Score } from "@/lib/types";
 import { connectSampleApi } from "@/test/api";
 import { show } from "@/test/render";
 import { PlaceList } from "./PlaceList";
 import { sortPlaces, type ListedPlace } from "./sortPlaces";
+
+const { find: findPlace, places } = tehran;
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -30,7 +32,7 @@ describe("sorting", () => {
 describe("neighbourhood list", () => {
   it("shows open places first, and finds others by name and district", async () => {
     connectSampleApi();
-    const { user } = show(<PlaceList />);
+    const { user } = show(<PlaceList first="tehran" />);
     expect(await screen.findByText(`${places.length} found`)).toBeInTheDocument();
     const main = within(screen.getByRole("main"));
     expect(main.getAllByRole("link")).toHaveLength(40);
@@ -39,7 +41,7 @@ describe("neighbourhood list", () => {
     expect(main.getAllByRole("link")).toHaveLength(80);
     await user.type(screen.getByLabelText("Search a neighbourhood"), "punak");
     expect(main.getAllByRole("link").length).toBeLessThan(6);
-    expect(main.getByRole("link", { name: /^Punak District 5/ })).toHaveAttribute("href", "/?place=punak");
+    expect(main.getByRole("link", { name: /^Punak District 5/ })).toHaveAttribute("href", "/tehran?place=punak");
     await user.selectOptions(screen.getByLabelText("District"), "1");
     expect(screen.getByText(/No neighbourhood matches/)).toBeInTheDocument();
   });

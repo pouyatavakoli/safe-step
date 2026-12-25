@@ -1,13 +1,16 @@
 "use client";
 
 import { MoonIcon, SunIcon } from "@heroicons/react/24/outline";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { Loading, LoadError } from "@/components/Status";
 import { halfSheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { ApiError } from "@/lib/api";
 import { CatDialog } from "@/features/cats/CatCard";
+import { cityCookie } from "@/features/cities/cities";
+import { useCity } from "@/features/cities/useCity";
+import { useCityName } from "@/features/cities/useCityName";
 import { PlacePanel } from "@/features/neighborhoods/PlacePanel";
 import { usePhone } from "@/lib/useMediaQuery";
 import { useFormat, useMessages } from "@/lib/i18n/client";
@@ -24,22 +27,28 @@ const box = "rounded-xl border border-line bg-paper";
 const control =
   "flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-2.5 font-semibold hover:bg-wash aria-pressed:bg-ink aria-pressed:text-white";
 
-export function MapView() {
+export function MapView({ city: slug }: { city: string }) {
   const t = useMessages(mapMessages);
+  const city = useCity(slug);
+  const cityName = useCityName()({ slug });
   const nameOf = usePlaceName();
   const toast = useToast();
   const [time, setTime] = useState<Time>("day");
-  const place = useSelectedPlace();
+  const place = useSelectedPlace(city);
   const phone = usePhone();
-  const { data: areas, error, reload } = useApi<MapArea[]>("/cities/tehran/map");
+  const { data: areas, error, reload } = useApi<MapArea[]>(`/cities/${slug}/map`);
 
   // Without cats the map still works, so a failure here stays quiet.
-  const { data: cats = noCats } = useApi<Cat[]>("/cities/tehran/cats");
+  const { data: cats = noCats } = useApi<Cat[]>(`/cities/${slug}/cats`);
   const [met, setMet] = useState<Cat | null>(null);
 
-  function choose(slug: string, open: boolean) {
-    if (open) showPlace(slug);
-    else toast(t.locked(nameOf(slug)));
+  useEffect(() => {
+    document.cookie = `${cityCookie}=${slug}; path=/; max-age=31536000; samesite=lax`;
+  }, [slug]);
+
+  function choose(place: string, open: boolean) {
+    if (open) showPlace(slug, place);
+    else toast(t.locked(nameOf({ city_slug: slug, neighborhood_slug: place })));
   }
 
   if (!areas) {
@@ -48,7 +57,7 @@ export function MapView() {
         {!error ? (
           <Loading />
         ) : error instanceof ApiError && error.code === "not_found" ? (
-          <EmptyState title={t.closed} />
+          <EmptyState title={t.closed(cityName)} />
         ) : (
           <LoadError error={error} retry={reload} />
         )}
@@ -61,14 +70,15 @@ export function MapView() {
   const status = areas.find((area) => area.slug === place?.slug)?.status;
   return (
     <div className="relative flex h-full">
-      {place && <PlacePanel key={place.slug} place={place} locked={status !== "open"} onClose={() => showPlace(null)} onChanged={reload} cats={cats} onCat={setMet} />}
+      {place && <PlacePanel city={city} key={place.slug} place={place} locked={status !== "open"} onClose={() => showPlace(slug, null)} onChanged={reload} cats={cats} onCat={setMet} />}
       {met && <CatDialog cat={met} onClose={() => setMet(null)} />}
       <div className="relative min-w-0 flex-1">
         <Board
+          city={city}
           areas={areas}
           cats={cats}
           onCat={setMet}
-          label={t.board}
+          label={t.board(cityName)}
           time={time}
           selected={place?.slug ?? null}
           onChoose={choose}

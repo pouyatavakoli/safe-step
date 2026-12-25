@@ -5,7 +5,8 @@ import { Avatar } from "@/components/Avatar";
 import { ButtonLink } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { Loading, LoadError } from "@/components/Status";
-import { usePlaceName } from "@/features/map/usePlaceName";
+import { placePath } from "@/features/cities/cities";
+import { useFullPlaceName } from "@/features/map/usePlaceName";
 import { useMessages } from "@/lib/i18n/client";
 import type { CatFriends } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
@@ -16,7 +17,7 @@ import { CatOwner } from "./CatCard";
 /** Every cat on the map now, and the people who gave. */
 export function Friends() {
   const t = useMessages(careMessages);
-  const nameOf = usePlaceName();
+  const nameOf = useFullPlaceName();
   const { data, error, reload } = useApi<CatFriends>("/cats/friends");
   return (
     <main id="main" className="page">
@@ -37,8 +38,8 @@ export function Friends() {
                   <strong className="mt-2 block truncate text-lg">
                     <bdi>{cat.name}</bdi>
                   </strong>
-                  <Link href={`/?place=${cat.neighborhood_slug}`} className="link">
-                    {nameOf(cat.neighborhood_slug)}
+                  <Link href={placePath(cat)} className="link">
+                    {nameOf(cat)}
                   </Link>
                   <p className="mt-1 text-sm text-muted">
                     <CatOwner cat={cat} />

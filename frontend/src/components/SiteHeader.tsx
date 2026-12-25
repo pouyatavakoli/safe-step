@@ -4,6 +4,7 @@ import { Bars3Icon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
+import { cityOnMap } from "@/features/cities/cities";
 import { Bell } from "@/features/notifications/Bell";
 import { isAdmin } from "@/lib/access";
 import { api } from "@/lib/api";
@@ -51,7 +52,7 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
           <Link
             key={href}
             href={href}
-            aria-current={path === href ? "page" : undefined}
+            aria-current={path === href || (href === "/" && cityOnMap(path)) ? "page" : undefined}
             className="rounded-lg px-3 py-2 font-semibold text-muted hover:bg-wash aria-[current]:bg-wash aria-[current]:text-ink"
           >
             {label}

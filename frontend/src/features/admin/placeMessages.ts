@@ -10,7 +10,7 @@ type PlaceAdminMessages = {
   none: string; total: (n: number, text: string) => string;
   opened: (what: string) => string; locked: (what: string) => string; many: (n: string) => string; undo: string;
   addCity: string; cityName: string; slug: string; slugHint: string; slugError: string; nameError: string; cityExists: string; cityAdded: string;
-  openCount: string; lockCity: (name: string) => string; lockCityLead: string;
+  openCount: string; openOf: (open: string, all: string) => string; noMap: string; lockCity: (name: string) => string; lockCityLead: string;
 };
 
 export const placeAdminMessages = defineMessages<PlaceAdminMessages>(
@@ -55,6 +55,8 @@ export const placeAdminMessages = defineMessages<PlaceAdminMessages>(
     cityExists: "There is already a city with this name or address name.",
     cityAdded: "The city is added. It stays locked until you open it.",
     openCount: "Open neighbourhoods",
+    openOf: (open, all) => `${open} of ${all}`,
+    noMap: "No map yet",
     lockCity: (name) => `Lock ${name}?`,
     lockCityLead: "Visitors will not see any of its neighbourhoods until you open the city again. Nothing is deleted.",
   },
@@ -100,6 +102,8 @@ export const placeAdminMessages = defineMessages<PlaceAdminMessages>(
       cityExists: "شهری با این نام یا نشانی وجود دارد.",
       cityAdded: "شهر افزوده شد. تا وقتی بازش نکنید قفل می‌ماند.",
       openCount: "محله‌های باز",
+      openOf: (open, all) => `${open} از ${all}`,
+      noMap: "هنوز نقشه ندارد",
       lockCity: (name) => `${name} قفل شود؟`,
       lockCityLead: "تا وقتی شهر را دوباره باز نکنید، بازدیدکنندگان هیچ‌یک از محله‌هایش را نمی‌بینند. چیزی حذف نمی‌شود.",
     },

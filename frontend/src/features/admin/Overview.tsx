@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, type ReactNode } from "react";
+import { Suspense, useMemo, type ReactNode } from "react";
 import { Badge } from "@/components/Badge";
 import { Progress } from "@/components/Stats";
 import { Loading, LoadError } from "@/components/Status";
-import { findPlace, places } from "@/features/map/city";
-import { usePlaceName } from "@/features/map/usePlaceName";
+import { useCity } from "@/features/cities/useCity";
+import { useCityName } from "@/features/cities/useCityName";
+import { useFullPlaceName } from "@/features/map/usePlaceName";
 import { can } from "@/lib/access";
 import { useFormat, useMessages } from "@/lib/i18n/client";
 import { useSession } from "@/lib/session";
@@ -15,6 +16,7 @@ import { useApi } from "@/lib/useApi";
 import { AdminPage } from "./AdminShell";
 import { adminMessages } from "./messages";
 import { moderationMessages } from "./moderationMessages";
+import { useAdminCity } from "./useAdminCity";
 import { useScopeName } from "./useScopeName";
 
 export function Overview() {
@@ -26,7 +28,7 @@ export function Overview() {
         {can(me, "stats.view") && <Numbers />}
         <div className="grid items-start gap-5 xl:grid-cols-2">
           {can(me, "stats.view") && <LatestActions />}
-          {can(me, "neighborhoods.manage") && <DistrictProgress />}
+          {can(me, "neighborhoods.manage") && <CityProgress />}
           <MyAccess />
         </div>
       </div>
@@ -82,15 +84,14 @@ const Card = ({ title, children }: { title: ReactNode; children: ReactNode }) =>
 function LatestActions() {
   const t = useMessages(moderationMessages);
   const format = useFormat();
-  const nameOf = usePlaceName();
+  const nameOf = useFullPlaceName();
   const { data, error, reload } = useApi<Activity[]>("/admin/activity");
 
-  /** Places are stored by their English name, and a group by its size. */
-  function targetOf({ action, target }: Activity) {
-    if (action !== "opened" && action !== "locked") return target;
-    if (/^\d+$/.test(target)) return t.group(format.number(Number(target)));
-    const place = places.find(({ en }) => en === target);
-    return place ? nameOf(place.slug) : target;
+  /** A group of places is stored by its size. */
+  function targetOf(item: Activity) {
+    if (item.action !== "opened" && item.action !== "locked") return item.target;
+    if (/^\d+$/.test(item.target)) return t.group(format.number(Number(item.target)));
+    return item.place ? nameOf(item.place) : item.target;
   }
 
   return (
@@ -117,39 +118,56 @@ function LatestActions() {
   );
 }
 
-function DistrictProgress() {
+/** How many neighbourhoods are open in each district, or in the whole city when it has no districts. */
+function CityProgress() {
   const t = useMessages(moderationMessages);
-  const format = useFormat();
-  const { data, error, reload } = useApi<MapArea[]>("/admin/neighborhoods");
-  const districts = useMemo(() => {
-    const counts = new Map<number, { open: number; all: number }>();
-    for (const { slug, status } of data ?? []) {
-      const district = findPlace(slug)?.district;
-      if (!district) continue;
-      const count = counts.get(district) ?? { open: 0, all: 0 };
-      counts.set(district, { open: count.open + Number(status === "open"), all: count.all + 1 });
-    }
-    return [...counts].sort(([a], [b]) => a - b);
-  }, [data]);
-
+  const { city, picker, error, reload } = useAdminCity("neighborhoods.manage");
   return (
     <Card title={t.progress}>
+      {picker && <div className="mb-3">{picker}</div>}
       {error ? (
         <LoadError error={error} retry={reload} />
-      ) : !data ? (
+      ) : !city ? (
         <Loading />
       ) : (
-        <ul className="grid gap-x-8 sm:grid-cols-2">
-          {districts.map(([district, { open, all }]) => (
-            <li key={district} className="grid grid-cols-[84px_1fr_64px] items-center gap-3 py-1.5 text-sm">
-              <span>{t.district(format.number(district))}</span>
-              <Progress label={t.district(format.number(district))} value={open} max={all} />
-              <span className="text-end text-muted">{t.of(format.number(open), format.number(all))}</span>
-            </li>
-          ))}
-        </ul>
+        <Suspense fallback={<Loading />}>
+          <Districts key={city} slug={city} />
+        </Suspense>
       )}
     </Card>
+  );
+}
+
+function Districts({ slug }: { slug: string }) {
+  const t = useMessages(moderationMessages);
+  const format = useFormat();
+  const city = useCity(slug);
+  const cityName = useCityName()({ slug });
+  const { data, error, reload } = useApi<MapArea[]>(`/admin/cities/${slug}/neighborhoods`);
+  const rows = useMemo(() => {
+    const counts = new Map<number, { open: number; all: number }>();
+    for (const area of data ?? []) {
+      const district = city.find(area.slug)?.district ?? 0;
+      const count = counts.get(district) ?? { open: 0, all: 0 };
+      counts.set(district, { open: count.open + Number(area.status === "open"), all: count.all + 1 });
+    }
+    return [...counts].sort(([a], [b]) => a - b);
+  }, [data, city]);
+  if (error) return <LoadError error={error} retry={reload} />;
+  if (!data) return <Loading />;
+  return (
+    <ul className="grid gap-x-8 sm:grid-cols-2">
+      {rows.map(([district, { open, all }]) => {
+        const label = district ? t.district(format.number(district)) : cityName;
+        return (
+          <li key={district} className="grid grid-cols-[84px_1fr_64px] items-center gap-3 py-1.5 text-sm">
+            <span>{label}</span>
+            <Progress label={label} value={open} max={all} />
+            <span className="text-end text-muted">{t.of(format.number(open), format.number(all))}</span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

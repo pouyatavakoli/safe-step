@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
+import { Suspense, useCallback, useMemo, useState } from "react";
 import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { inputClass } from "@/components/Field";
@@ -10,7 +10,8 @@ import { Loading, LoadError } from "@/components/Status";
 import { Table } from "@/components/Table";
 import { useToast } from "@/components/Toast";
 import { useErrorText } from "@/components/useErrorText";
-import { findPlace, searchPlaces } from "@/features/map/city";
+import { useCity } from "@/features/cities/useCity";
+import type { CityMap } from "@/features/map/city";
 import { usePlaceName } from "@/features/map/usePlaceName";
 import { ZoomButtons } from "@/features/map/ZoomButtons";
 import { api } from "@/lib/api";
@@ -19,6 +20,7 @@ import type { MapArea, PlaceStatus } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { AdminPage } from "./AdminShell";
 import { placeAdminMessages } from "./placeMessages";
+import { useAdminCity } from "./useAdminCity";
 import { StatusBadge } from "./StatusBadge";
 
 const Board = dynamic(() => import("@/features/map/Board").then((module) => module.Board), {
@@ -30,63 +32,78 @@ const Board = dynamic(() => import("@/features/map/Board").then((module) => modu
   ),
 });
 const pageSize = 15;
-const districts = Array.from({ length: 22 }, (_, i) => i + 1);
 const other = (status: PlaceStatus): PlaceStatus => (status === "open" ? "locked" : "open");
 
 export function Neighborhoods() {
   const t = useMessages(placeAdminMessages);
-  const { data: areas, error, reload } = useApi<MapArea[]>("/admin/neighborhoods");
+  const { city, picker, error, reload } = useAdminCity("neighborhoods.manage");
   const [view, setView] = useState<"table" | "map">("table");
-  const setStatus = useSetStatus(reload);
 
   return (
     <AdminPage
       title={t.neighborhoods}
       needs="neighborhoods.manage"
       actions={
-        <div role="group" aria-label={t.view} className="flex rounded-lg border border-line p-1">
-          {(["table", "map"] as const).map((key) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={view === key}
-              onClick={() => setView(key)}
-              className="min-h-9 rounded-md px-4 text-[15px] font-semibold hover:bg-wash aria-pressed:bg-ink aria-pressed:text-white"
-            >
-              {t[key]}
-            </button>
-          ))}
-        </div>
+        <>
+          {picker}
+          <div role="group" aria-label={t.view} className="flex rounded-lg border border-line p-1">
+            {(["table", "map"] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={view === key}
+                onClick={() => setView(key)}
+                className="min-h-9 rounded-md px-4 text-[15px] font-semibold hover:bg-wash aria-pressed:bg-ink aria-pressed:text-white"
+              >
+                {t[key]}
+              </button>
+            ))}
+          </div>
+        </>
       }
     >
       {error ? (
         <LoadError error={error} retry={reload} />
-      ) : !areas ? (
+      ) : !city ? (
         <Loading />
-      ) : view === "table" ? (
-        <PlaceTable areas={areas} setStatus={setStatus} />
       ) : (
-        <>
-          <p className="mb-3 text-muted">{t.mapHint}</p>
-          <div className="relative h-[calc(100dvh-190px)] min-h-96 overflow-hidden rounded-xl bg-teal">
-            <Board
-              managing
-              areas={areas}
-              label={t.mapLabel}
-              onChoose={(slug, open) => setStatus(areas.filter((area) => area.slug === slug), open ? "locked" : "open")}
-              controls={(camera) => <ZoomButtons camera={camera} className="absolute bottom-7 end-3" />}
-            />
-          </div>
-        </>
+        <Suspense fallback={<Loading />}>
+          <CityPlaces key={city} slug={city} view={view} />
+        </Suspense>
       )}
     </AdminPage>
+  );
+}
+
+function CityPlaces({ slug, view }: { slug: string; view: "table" | "map" }) {
+  const t = useMessages(placeAdminMessages);
+  const city = useCity(slug);
+  const { data: areas, error, reload } = useApi<MapArea[]>(`/admin/cities/${slug}/neighborhoods`);
+  const setStatus = useSetStatus(slug, reload);
+  if (error) return <LoadError error={error} retry={reload} />;
+  if (!areas) return <Loading />;
+  if (view === "table") return <PlaceTable city={city} areas={areas} setStatus={setStatus} />;
+  return (
+    <>
+      <p className="mb-3 text-muted">{t.mapHint}</p>
+      <div className="relative h-[calc(100dvh-190px)] min-h-96 overflow-hidden rounded-xl bg-teal">
+        <Board
+          managing
+          city={city}
+          areas={areas}
+          label={t.mapLabel}
+          onChoose={(place, open) => setStatus(areas.filter((area) => area.slug === place), open ? "locked" : "open")}
+          controls={(camera) => <ZoomButtons camera={camera} className="absolute bottom-7 end-3" />}
+        />
+      </div>
+    </>
   );
 }
 
 type SetStatus = (areas: MapArea[], status: PlaceStatus) => Promise<void>;
 
 /** Opens or locks places, and offers to undo it. */
-function useSetStatus(reload: () => void): SetStatus {
+function useSetStatus(city: string, reload: () => void): SetStatus {
   const t = useMessages(placeAdminMessages);
   const format = useFormat();
   const nameOf = usePlaceName();
@@ -97,10 +114,10 @@ function useSetStatus(reload: () => void): SetStatus {
     // Undo must not touch the places that already had this status.
     const changed = areas.filter((area) => area.status !== status);
     if (!changed.length) return;
-    const send = (next: PlaceStatus) => api.patch("/admin/neighborhoods", { ids: changed.map((area) => area.id), status: next });
+    const send = (next: PlaceStatus) => api.patch(`/admin/cities/${city}/neighborhoods`, { ids: changed.map((area) => area.id), status: next });
     try {
       await send(status);
-      const what = changed.length === 1 ? nameOf(changed[0]!.slug) : t.many(format.number(changed.length));
+      const what = changed.length === 1 ? nameOf({ city_slug: city, neighborhood_slug: changed[0]!.slug }) : t.many(format.number(changed.length));
       toast({
         text: status === "open" ? t.opened(what) : t.locked(what),
         action: {
@@ -118,11 +135,12 @@ function useSetStatus(reload: () => void): SetStatus {
   };
 }
 
-function PlaceTable({ areas, setStatus }: { areas: MapArea[]; setStatus: SetStatus }) {
+function PlaceTable({ city, areas, setStatus }: { city: CityMap; areas: MapArea[]; setStatus: SetStatus }) {
   const t = useMessages(placeAdminMessages);
   const format = useFormat();
   const locale = useLocale();
-  const nameOf = usePlaceName();
+  const placeName = usePlaceName();
+  const nameOf = useCallback((slug: string) => placeName({ city_slug: city.slug, neighborhood_slug: slug }), [placeName, city]);
   const [query, setQuery] = useState("");
   const [status, setStatusFilter] = useState<PlaceStatus | "">("");
   const [district, setDistrict] = useState(0);
@@ -130,11 +148,11 @@ function PlaceTable({ areas, setStatus }: { areas: MapArea[]; setStatus: SetStat
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
 
   const found = useMemo(() => {
-    const named = query.trim() ? new Set(searchPlaces(query).map((place) => place.slug)) : null;
+    const named = query.trim() ? new Set(city.search(query).map((place) => place.slug)) : null;
     return areas
-      .filter((area) => (!named || named.has(area.slug)) && (!status || area.status === status) && (!district || findPlace(area.slug)?.district === district))
+      .filter((area) => (!named || named.has(area.slug)) && (!status || area.status === status) && (!district || city.find(area.slug)?.district === district))
       .sort((a, b) => nameOf(a.slug).localeCompare(nameOf(b.slug), locale));
-  }, [areas, query, status, district, nameOf, locale]);
+  }, [areas, query, status, district, nameOf, locale, city]);
 
   const pages = Math.max(1, Math.ceil(found.length / pageSize));
   const page = Math.min(wantedPage, pages - 1);
@@ -167,14 +185,14 @@ function PlaceTable({ areas, setStatus }: { areas: MapArea[]; setStatus: SetStat
           <option value="open">{t.status.open}</option>
           <option value="locked">{t.status.locked}</option>
         </select>
-        <select aria-label={t.district} value={district} onChange={(e) => filter(setDistrict)(Number(e.target.value))} className={`${inputClass} !w-auto max-sm:flex-1`}>
+        {city.districts.length > 0 && <select aria-label={t.district} value={district} onChange={(e) => filter(setDistrict)(Number(e.target.value))} className={`${inputClass} !w-auto max-sm:flex-1`}>
           <option value={0}>{t.anyDistrict}</option>
-          {districts.map((number) => (
+          {city.districts.map((number) => (
             <option key={number} value={number}>
               {t.district} {format.number(number)}
             </option>
           ))}
-        </select>
+        </select>}
       </div>
 
       {chosen.length > 0 && (
@@ -210,7 +228,7 @@ function PlaceTable({ areas, setStatus }: { areas: MapArea[]; setStatus: SetStat
                   </label>
                 </th>
                 <th scope="col">{t.name}</th>
-                <th scope="col">{t.district}</th>
+                {city.districts.length > 0 && <th scope="col">{t.district}</th>}
                 <th scope="col">{t.statusLabel}</th>
                 <th scope="col" className="max-sm:hidden">
                   {t.ratings}
@@ -232,7 +250,7 @@ function PlaceTable({ areas, setStatus }: { areas: MapArea[]; setStatus: SetStat
                     </label>
                   </td>
                   <th scope="row">{name}</th>
-                  <td>{format.number(findPlace(area.slug)?.district ?? 0)}</td>
+                  {city.districts.length > 0 && <td>{format.number(city.find(area.slug)?.district ?? 0)}</td>}
                   <td>
                     <StatusBadge status={area.status} />
                   </td>

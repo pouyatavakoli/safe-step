@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CatsAdmin } from "@/features/admin/CatsAdmin";
-import { findPlace, landmarksIn, places } from "@/features/map/city";
+import tehran from "@/features/cities/maps/tehran";
 import { contains } from "@/features/map/geometry";
 import { MapView } from "@/features/map/MapView";
 import { catSpots, standClear } from "@/features/map/scenery";
@@ -12,6 +12,8 @@ import { show } from "@/test/render";
 import { Friends } from "./Friends";
 import { MyCats } from "./MyCats";
 import { daysUntil } from "./rules";
+
+const { find: findPlace, landmarksIn, places } = tehran;
 
 const push = vi.hoisted(() => vi.fn());
 const address = vi.hoisted(() => ({ query: "" }));
@@ -28,7 +30,7 @@ type Api = ReturnType<typeof connectSampleApi>;
 const onMap = (api: Api) => api.call("GET", "/api/cities/tehran/cats").body as Cat[];
 const mine = (api: Api) => api.call("GET", "/api/me/cats").body as MyCat[];
 const logIn = (api: Api, name: string) => api.call("POST", "/api/auth/login", { email: `${name}@example.test`, password: "walk-safely-1" });
-const edit = (cat: MyCat, changes: object = {}) => ({ name: cat.name, neighborhood_slug: cat.neighborhood_slug, activity: cat.activity, anonymous: cat.anonymous, ...changes });
+const edit = (cat: MyCat, changes: object = {}) => ({ name: cat.name, city_slug: cat.city_slug, neighborhood_slug: cat.neighborhood_slug, activity: cat.activity, anonymous: cat.anonymous, ...changes });
 
 describe("cats API", () => {
   it("lets a cat leave after its last day", () => {
@@ -81,7 +83,7 @@ describe("cats API", () => {
     vi.useFakeTimers({ now: Date.now() + 10 * 86_400_000 });
     api.call("GET", "/api/me");
     api.call("GET", "/api/me");
-    expect(news()).toMatchObject([{ text: "Anar", neighborhood_slug: "bazaar" }]);
+    expect(news()).toMatchObject([{ text: "Anar", place: { city_slug: "tehran", neighborhood_slug: "bazaar" } }]);
   });
 
   it("needs a permission to look after all cats", () => {
@@ -122,11 +124,11 @@ describe("cats on the map", () => {
   it("shows a cat on its tile, and who it belongs to", async () => {
     connectSampleApi();
     address.query = "place=bazaar";
-    const { user } = show(<MapView />);
+    const { user } = show(<MapView city="tehran" />);
     await user.click(await screen.findByRole("button", { name: "Anar, a cat" }));
     const card = screen.getByRole("dialog", { name: "Anar" });
     expect(within(card).getByRole("link", { name: "Neda" })).toHaveAttribute("href", "/users/3");
-    expect(within(card).getByRole("link", { name: "Give a cat a home" })).toHaveAttribute("href", "/cats?place=bazaar");
+    expect(within(card).getByRole("link", { name: "Give a cat a home" })).toHaveAttribute("href", "/cats?city=tehran&place=bazaar");
     await user.click(within(card).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Meet Anar" })).toBeInTheDocument();
@@ -141,7 +143,7 @@ describe("own cats", () => {
     const dialog = await screen.findByRole("dialog", { name: "Change Anar" });
     await user.clear(within(dialog).getByLabelText("Its name"));
     await user.type(within(dialog).getByLabelText("Its name"), "Gol");
-    await user.selectOptions(within(dialog).getByLabelText("Its neighbourhood"), "tajrish");
+    await user.selectOptions(within(dialog).getByLabelText("Its neighbourhood"), "tehran/tajrish");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("button", { name: "Change Gol" })).toBeInTheDocument();
     expect(mine(api)[0]).toMatchObject({ name: "Gol", neighborhood_slug: "tajrish" });

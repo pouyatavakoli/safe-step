@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Button, ButtonLink } from "@/components/Button";
 import { Loading, LoadError } from "@/components/Status";
+import { placePath } from "@/features/cities/cities";
 import { usePlaceName } from "@/features/map/usePlaceName";
 import { useFormat, useMessages } from "@/lib/i18n/client";
 import type { Donation } from "@/lib/types";
@@ -33,14 +34,14 @@ function Outcome({ donation, reload }: { donation: Donation; reload: () => void 
   const again = !cat ? "/cats/give" : longer ? "/account?tab=cats" : catLink({ ...cat, anonymous: donation.anonymous }, donation.days!);
 
   if (status === "paid" && cat) {
-    const place = nameOf(cat.neighborhood_slug);
+    const place = nameOf(cat);
     return (
       <Message
-        picture={<CatScene slug={cat.neighborhood_slug} breed={cat.breed} activity={cat.activity} tag={cat.name} label={t.preview(cat.name, place)} />}
+        picture={<CatScene place={cat} breed={cat.breed} activity={cat.activity} tag={cat.name} label={t.preview(cat.name, place)} />}
         title={longer ? care.longer(cat.name) : t.paidCat(cat.name)}
         text={`${longer ? care.longerText(format.date(cat.ends_at!)) : t.paidCatText(place, format.date(cat.ends_at!))}${donation.anonymous ? ` ${t.thanksUnnamed}` : ""}`}
       >
-        <ButtonLink href={`/?place=${cat.neighborhood_slug}`}>{t.seeOnMap}</ButtonLink>
+        <ButtonLink href={placePath(cat)}>{t.seeOnMap}</ButtonLink>
         <ButtonLink href="/cats" variant="plain">
           {t.another}
         </ButtonLink>

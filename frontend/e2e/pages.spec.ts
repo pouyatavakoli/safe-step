@@ -6,11 +6,11 @@ import { expect, test } from "./site";
 /** Every page, with the account that sees the most of it, and windows that open on it. */
 const pages: { path: string; as?: string; open?: (page: Page) => Promise<void> }[] = [
   { path: "/" },
-  { path: "/?place=bazaar" },
-  { path: "/?place=punak" },
-  { path: "/?place=bazaar", as: "neda", open: (page) => page.getByRole("tab").nth(1).click() },
+  { path: "/tehran?place=bazaar" },
+  { path: "/tehran?place=punak" },
+  { path: "/tehran?place=bazaar", as: "neda", open: (page) => page.getByRole("tab").nth(1).click() },
   {
-    path: "/?place=bazaar",
+    path: "/tehran?place=bazaar",
     as: "neda",
     open: async (page) => {
       await page.getByRole("tab").nth(1).click();
@@ -18,7 +18,7 @@ const pages: { path: string; as?: string; open?: (page: Page) => Promise<void> }
       await page.getByRole("dialog").getByRole("radio").nth(2).check({ force: true });
     },
   },
-  { path: "/?place=tajrish", as: "neda", open: (page) => page.getByRole("tabpanel").getByRole("button").first().click() },
+  { path: "/tehran?place=tajrish", as: "neda", open: (page) => page.getByRole("tabpanel").getByRole("button").first().click() },
   { path: "/login" },
   { path: "/register", open: (page) => page.locator("form button[type=submit]").click() },
   { path: "/forgot-password" },
@@ -34,7 +34,7 @@ const pages: { path: string; as?: string; open?: (page: Page) => Promise<void> }
   { path: "/account?tab=cats", as: "neda" },
   { path: "/account?tab=cats", as: "neda", open: (page) => page.getByRole("tabpanel").getByRole("button").nth(1).click() },
   { path: "/admin/cats", as: "owner" },
-  { path: "/?place=bazaar", open: (page) => page.locator("section button:has(.cat-art)").first().click() },
+  { path: "/tehran?place=bazaar", open: (page) => page.locator("section button:has(.cat-art)").first().click() },
   { path: "/cats/give", as: "neda" },
   { path: "/cats/pay/404", as: "neda" },
   {

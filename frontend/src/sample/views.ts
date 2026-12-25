@@ -1,4 +1,5 @@
-import type { AdminCat, AdminUser, CatFriends, Income, MyCat, Ban, Content, MapArea, Me, NeighborhoodDetail, Notification, Permission, PermissionKey, PublicUser, SafetyLine, Score, Cat, Donation } from "@/lib/types";
+import { samePlace } from "@/features/cities/cities";
+import type { PlaceRef, AdminCat, AdminUser, CatFriends, Income, MyCat, Ban, Content, MapArea, Me, NeighborhoodDetail, Notification, Permission, PermissionKey, PublicUser, SafetyLine, Score, Cat, Donation } from "@/lib/types";
 import type { Store, StoredArea, StoredContent, StoredNotification, StoredUser, StoredCat, StoredDonation } from "./store";
 
 export const everyPermission: PermissionKey[] = [
@@ -17,9 +18,20 @@ export function activeBan(u: StoredUser): Ban | null {
 
 export function permissionsOf(store: Store, u: StoredUser): Permission[] {
   if (u.role === "user" || activeBan(u)) return [];
-  if (u.role === "owner") return everyPermission.map((key, i) => ({ id: -1 - i, key, city_id: null }));
-  return store.grants.filter((g) => g.admin_id === u.id).map(({ id, key, city_id }) => ({ id, key, city_id }));
+  if (u.role === "owner") return everyPermission.map((key, i) => ({ id: -1 - i, key, city_id: null, city_slug: null }));
+  const slugOf = (id: number | null) => store.cities.find((city) => city.id === id)?.slug ?? null;
+  return store.grants.filter((g) => g.admin_id === u.id).map(({ id, key, city_id }) => ({ id, key, city_id, city_slug: slugOf(city_id) }));
 }
+
+/** The cities where somebody may do this. */
+export const citiesFor = (store: Store, u: StoredUser, key: PermissionKey) => {
+  const grants = permissionsOf(store, u).filter((p) => p.key === key);
+  return new Set(store.cities.filter((city) => grants.some((p) => p.city_id === null || p.city_id === city.id)).map((city) => city.slug));
+};
+
+export const refOf = (a: StoredArea): PlaceRef => ({ city_slug: a.city_slug, neighborhood_slug: a.slug });
+export const isOpen = (store: Store, a: StoredArea) => a.status === "open" && store.cities.some((city) => city.slug === a.city_slug && city.status === "open");
+export const openAreas = (store: Store) => store.areas.filter((a) => isOpen(store, a));
 
 export function publicUser(store: Store, u: StoredUser): PublicUser {
   return {
@@ -91,7 +103,8 @@ export function content(store: Store, c: StoredContent, viewer?: StoredUser): Co
     id: c.id,
     kind: c.kind,
     author: hidden || !author ? null : { id: author.id, display_name: author.display_name },
-    neighborhood_slug: c.slug,
+    city_slug: c.city_slug,
+    neighborhood_slug: c.neighborhood_slug,
     parent_id: c.parent_id,
     root_id: c.root_id,
     depth: c.depth,
@@ -109,10 +122,10 @@ export function content(store: Store, c: StoredContent, viewer?: StoredUser): Co
 }
 
 /** Groups notes by their exact choices, as docs/RULES.md describes. */
-function safety(store: Store, slug: string): SafetyLine[] {
+function safety(store: Store, place: PlaceRef): SafetyLine[] {
   const groups = new Map<string, StoredContent[]>();
   for (const c of store.contents) {
-    if (c.slug !== slug || c.kind !== "note" || c.status !== "visible") continue;
+    if (!samePlace(c, place) || c.kind !== "note" || c.status !== "visible") continue;
     const key = [...c.option_ids].sort((a, b) => a - b).join();
     groups.set(key, [...(groups.get(key) ?? []), c]);
   }
@@ -127,13 +140,14 @@ function safety(store: Store, slug: string): SafetyLine[] {
 
 export const detail = (store: Store, a: StoredArea, viewer?: StoredUser): NeighborhoodDetail => ({
   ...mapArea(store, a),
-  safety: safety(store, a.slug),
+  city_slug: a.city_slug,
+  safety: safety(store, refOf(a)),
   my_rating: (viewer && a.ratings.get(viewer.id)) || null,
 });
 
-export function notification(store: Store, { id, kind, read, created_at, content_id, neighborhood_slug, text, actor_id }: StoredNotification): Notification {
+export function notification(store: Store, { id, kind, read, created_at, content_id, place, text, actor_id }: StoredNotification): Notification {
   const actor = store.users.find((u) => u.id === actor_id);
-  return { id, kind, read, created_at, content_id, neighborhood_slug, text, actor: actor ? { id: actor.id, display_name: actor.display_name } : null };
+  return { id, kind, read, created_at, content_id, place, text, actor: actor ? { id: actor.id, display_name: actor.display_name } : null };
 }
 
 /** Cats whose time has not ended. Hidden ones keep their place. */
@@ -141,8 +155,8 @@ export const liveCats = (store: Store) => store.cats.filter((x) => x.ends_at !==
 
 /** Cats that everyone can see: those in open neighbourhoods that no admin has hidden. */
 export function shownCats(store: Store): Cat[] {
-  const open = new Set(store.areas.filter((a) => a.status === "open").map((a) => a.slug));
-  return liveCats(store).filter((x) => x.hidden_reason === null && open.has(x.neighborhood_slug)).map((x) => cat(store, x));
+  const open = openAreas(store).map(refOf);
+  return liveCats(store).filter((x) => x.hidden_reason === null && open.some((place) => samePlace(place, x))).map((x) => cat(store, x));
 }
 
 const person = (store: Store, id: number) => {
@@ -150,8 +164,8 @@ const person = (store: Store, id: number) => {
   return u ? { id: u.id, display_name: u.display_name } : null;
 };
 
-export const cat = (store: Store, { id, breed, name, neighborhood_slug, activity, ends_at, anonymous, owner_id }: StoredCat): Cat => ({
-  id, breed, name, neighborhood_slug, activity, ends_at, owner: anonymous ? null : person(store, owner_id),
+export const cat = (store: Store, { id, breed, name, city_slug, neighborhood_slug, activity, ends_at, anonymous, owner_id }: StoredCat): Cat => ({
+  id, breed, name, city_slug, neighborhood_slug, activity, ends_at, owner: anonymous ? null : person(store, owner_id),
 });
 
 export const myCat = (store: Store, x: StoredCat): MyCat => ({ ...cat(store, x), anonymous: x.anonymous, hidden_reason: x.hidden_reason });
@@ -181,7 +195,7 @@ export function warnLeaving(store: Store, u: StoredUser) {
   for (const x of liveCats(store)) {
     if (x.owner_id !== u.id || x.warned || new Date(x.ends_at!).getTime() - Date.now() > warnBefore) continue;
     x.warned = true;
-    store.notifications.unshift({ id: store.nextId++, user_id: u.id, actor_id: null, kind: "cat_leaving", read: false, created_at: new Date().toISOString(), content_id: null, neighborhood_slug: x.neighborhood_slug, text: x.name });
+    store.notifications.unshift({ id: store.nextId++, user_id: u.id, actor_id: null, kind: "cat_leaving", read: false, created_at: new Date().toISOString(), content_id: null, place: { city_slug: x.city_slug, neighborhood_slug: x.neighborhood_slug }, text: x.name });
   }
 }
 
@@ -195,9 +209,9 @@ const holdFor = 15 * 60_000;
 export const catsPerPlace = 3;
 
 /** How many more cats fit in a neighbourhood. */
-export function freePlaces(store: Store, slug: string): number {
+export function freePlaces(store: Store, place: PlaceRef): number {
   const held = store.donations.filter((d) => d.status === "pending" && Date.now() - new Date(d.created_at).getTime() < holdFor).map((d) => d.cat_id);
   const live = new Set(liveCats(store));
-  const taken = store.cats.filter((x) => (live.has(x) || held.includes(x.id)) && x.neighborhood_slug === slug).length;
+  const taken = store.cats.filter((x) => (live.has(x) || held.includes(x.id)) && samePlace(x, place)).length;
   return Math.max(0, catsPerPlace - taken);
 }

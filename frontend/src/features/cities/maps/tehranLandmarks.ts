@@ -1,4 +1,4 @@
-import type { Landmark } from "./city";
+import type { Landmark } from "@/features/map/city";
 
 /** Longitude and latitude turned into a point on the board. The same sums as for the shapes. */
 const at = (longitude: number, latitude: number) => [(longitude - 51.09) * 3018.87, (35.835 - latitude) * 3717.4] as const;

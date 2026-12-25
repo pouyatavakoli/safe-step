@@ -29,7 +29,7 @@ export const person = (changes: Partial<Me> = {}): Me => ({
 });
 
 export const adminWith = (...keys: PermissionKey[]) =>
-  person({ id: 2, display_name: "Arash", role: "admin", permissions: keys.map((key, id) => ({ id, key, city_id: null })) });
+  person({ id: 2, display_name: "Arash", role: "admin", permissions: keys.map((key, id) => ({ id, key, city_id: null, city_slug: null })) });
 
 /** Renders with the providers that every page has. */
 export function show(ui: ReactNode, { me = null, locale = "en" }: { me?: Me | null; locale?: Locale } = {}) {

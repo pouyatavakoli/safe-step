@@ -31,12 +31,12 @@ afterEach(() => {
   replace.mockReset();
 });
 
-const lion = { kind: "cat", breed: "lion", name: "Rakhsh", neighborhood_slug: "tajrish", activity: "sleep", days: 30 };
+const lion = { kind: "cat", breed: "lion", name: "Rakhsh", city_slug: "tehran", neighborhood_slug: "tajrish", activity: "sleep", days: 30 };
 type Api = ReturnType<typeof connectSampleApi>;
 const start = (api: Api, body: Record<string, unknown> = lion) => api.call("POST", "/api/donations", body);
 const finish = (api: Api, id: number, result: string) => api.call("POST", `/api/sample/payments/${id}`, { result });
 const shopOf = (api: Api) => api.call("GET", "/api/cats/shop").body as CatShop;
-const freeIn = (api: Api, slug: string) => shopOf(api).homes.find((home) => home.slug === slug)!.free;
+const freeIn = (api: Api, slug: string) => shopOf(api).homes.find((home) => home.neighborhood_slug === slug)!.free;
 
 describe("rules", () => {
   it("accepts names in any script, and no links or symbols", () => {
@@ -89,7 +89,7 @@ describe("donations API", () => {
   it("checks what it gets", () => {
     const api = signIn("neda");
     for (const wrong of [{ name: "" }, { name: "x".repeat(21) }, { name: "see www/x" }, { breed: "dog" }, { days: 8 }, { activity: "fly" }]) expect(start(api, { ...lion, ...wrong }).status).toBe(400);
-    expect(start(api, { ...lion, neighborhood_slug: "punak" }).status).toBe(404);
+    expect(start(api, { ...lion, city_slug: "tehran", neighborhood_slug: "punak" }).status).toBe(404);
     for (const amount of [19_999, 20_000.5, "50000"]) expect(start(api, { kind: "gift", amount }).status).toBe(400);
     expect(start(api, { kind: "gift", amount: 20_000 }).status).toBe(201);
   });
@@ -137,7 +137,7 @@ describe("shop", () => {
 
   it("sends a guest to login and keeps the choices in the address", async () => {
     connectSampleApi();
-    address.query = "cat=ibex&name=Kal&place=bazaar&does=play&days=7&unnamed=1";
+    address.query = "cat=ibex&name=Kal&city=tehran&place=bazaar&does=play&days=7&unnamed=1";
     const { user } = show(<Shop />);
     expect(await screen.findByRole("img", { name: "Kal in Bazaar" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /^Ibex/ })).toBeChecked();
@@ -199,7 +199,7 @@ describe("payment", () => {
     finish(api, id, "paid");
     await user.click(screen.getByRole("button", { name: "Check again" }));
     expect(await screen.findByRole("heading", { name: "Rakhsh has moved in" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "See it on the map" })).toHaveAttribute("href", "/?place=tajrish");
+    expect(screen.getByRole("link", { name: "See it on the map" })).toHaveAttribute("href", "/tehran?place=tajrish");
   });
 
   it("offers the same cat again after a cancelled payment", async () => {
@@ -207,6 +207,6 @@ describe("payment", () => {
     const { id } = start(api).body as { id: number };
     finish(api, id, "cancelled");
     show(<Result id={String(id)} />, { me: api.me });
-    expect(await screen.findByRole("link", { name: "Try again" })).toHaveAttribute("href", "/cats?cat=lion&name=Rakhsh&place=tajrish&does=sleep&days=30");
+    expect(await screen.findByRole("link", { name: "Try again" })).toHaveAttribute("href", "/cats?cat=lion&name=Rakhsh&city=tehran&place=tajrish&does=sleep&days=30");
   });
 });

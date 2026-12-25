@@ -16,7 +16,11 @@ export type PermissionKey =
   | "donations.manage"
   | "admins.manage";
 
-export type Permission = { id: number; key: PermissionKey; city_id: number | null };
+/** A neighbourhood. Its slug is unique inside its city only. */
+export type PlaceRef = { city_slug: string; neighborhood_slug: string };
+
+/** Without a city it works everywhere. */
+export type Permission = { id: number; key: PermissionKey; city_id: number | null; city_slug: string | null };
 export type Ban = { id: number; reason: string; starts_at: string; ends_at: string | null };
 export type Relationship = "resident" | "frequent_visitor" | "tourist";
 export type ApplicationStatus = "pending" | "approved" | "rejected";
@@ -46,7 +50,7 @@ export type Me = PublicUser & {
   unread_count: number;
 };
 
-export type City = { id: number; name: string; slug: string; status: PlaceStatus; open_count: number };
+export type City = { id: number; name: string; slug: string; status: PlaceStatus; open_count: number; /** All neighbourhoods. 0 when the city has no map yet. */ total_count: number };
 
 export type Score = {
   overall: number | null;
@@ -88,16 +92,15 @@ export type SafetyDimension = {
 };
 export type SafetyLine = { option_ids: number[]; supporters: number; opposers: number; confirmed: boolean };
 
-export type NeighborhoodDetail = MapArea & { safety: SafetyLine[]; my_rating: Rating | null };
+export type NeighborhoodDetail = MapArea & { city_slug: string } & { safety: SafetyLine[]; my_rating: Rating | null };
 
 export type PostKind = "post" | "review" | "tip" | "note" | "photo";
 export type SortKey = "hot" | "new" | "top";
 
-export type Content = {
+export type Content = PlaceRef & {
   id: number;
   kind: PostKind | "comment";
   author: { id: number; display_name: string } | null;
-  neighborhood_slug: string;
   parent_id: number | null;
   root_id: number | null;
   depth: number;
@@ -122,7 +125,7 @@ export type Notification = {
   actor: { id: number; display_name: string } | null;
   /** The post that the reply belongs to, or that was removed. */
   content_id: number | null;
-  neighborhood_slug: string | null;
+  place: PlaceRef | null;
   /** The start of a reply, the reason for a removal, or the name of a cat. */
   text: string;
 };
@@ -153,6 +156,8 @@ export type Activity = {
   actor: string;
   action: "removed" | "dismissed" | "banned" | "unbanned" | "opened" | "locked" | "restored" | "hidden" | "shown" | "renamed";
   target: string;
+  /** The neighbourhood that was opened or locked, when it was only one. */
+  place: PlaceRef | null;
   created_at: string;
 };
 export type Stats = { open_reports: number; pending_applications: number; open_neighborhoods: number; banned_users: number };
@@ -160,11 +165,10 @@ export type Stats = { open_reports: number; pending_applications: number; open_n
 export type CatBreed = "lotus" | "lion" | "griffin" | "immortal" | "scribe" | "ibex" | "courier" | "gardener";
 export type CatActivity = "sleep" | "walk" | "groom" | "play" | "guard";
 /** A cat on the map. Its owner is empty when they asked to stay unnamed. */
-export type Cat = {
+export type Cat = PlaceRef & {
   id: number;
   breed: CatBreed;
   name: string;
-  neighborhood_slug: string;
   activity: CatActivity;
   owner: { id: number; display_name: string } | null;
   /** Empty until the payment arrives. */
@@ -178,7 +182,7 @@ export type CatShop = {
   min_gift: number;
   max_gift: number;
   /** Every open neighbourhood, and how many more cats fit there. */
-  homes: { slug: string; free: number }[];
+  homes: (PlaceRef & { free: number })[];
 };
 export type Donation = {
   id: number;
