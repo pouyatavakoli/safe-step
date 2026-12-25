@@ -9,7 +9,7 @@ import { around } from "@/components/Steps";
 import { useToast } from "@/components/Toast";
 import { ApiError } from "@/lib/api";
 import { CatDialog } from "@/features/cats/CatCard";
-import { cityCookie } from "@/features/cities/cities";
+import { rememberCity } from "@/features/cities/cities";
 import { CityMenu } from "@/features/cities/CityMenu";
 import { useCity } from "@/features/cities/useCity";
 import { useCityName } from "@/features/cities/useCityName";
@@ -49,7 +49,7 @@ export function MapView({ city: slug }: { city: string }) {
   const [met, setMet] = useState<Cat | null>(null);
 
   useEffect(() => {
-    document.cookie = `${cityCookie}=${slug}; path=/; max-age=31536000; samesite=lax`;
+    rememberCity(slug);
   }, [slug]);
 
   function choose(place: string, open: boolean) {
@@ -69,9 +69,9 @@ export function MapView({ city: slug }: { city: string }) {
 
   if (!areas) {
     return (
-      <div className="page">
+      <div className={error ? "page" : "h-full"}>
         {!error ? (
-          <Loading />
+          <Loading fill />
         ) : error instanceof ApiError && error.code === "not_found" ? (
           <EmptyState title={t.closed(cityName)} />
         ) : (

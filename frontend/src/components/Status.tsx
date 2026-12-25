@@ -6,15 +6,18 @@ import { ApiError } from "@/lib/api";
 import { useMessages } from "@/lib/i18n/client";
 import { Button } from "./Button";
 import { FormError } from "./FormError";
+import { Niloofar } from "./Niloofar";
 import { shared } from "./messages";
 import { useErrorText } from "./useErrorText";
 
-export function Loading() {
+/** Something is on its way. `fill` centres it in a box that already has a height. */
+export function Loading({ fill = false }: { fill?: boolean }) {
   const t = useMessages(shared);
   return (
-    <p role="status" className="py-8 text-center text-muted">
-      {t.loading}
-    </p>
+    <div role="status" className={`grid place-items-center ${fill ? "h-full" : "py-8"}`}>
+      <Niloofar />
+      <span className="sr-only">{t.loading}</span>
+    </div>
   );
 }
 

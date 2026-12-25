@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { cityName, hasMap } from "@/features/cities/cities";
+import { Loading } from "@/components/Status";
 import { MapView } from "@/features/map/MapView";
 import { mapMessages } from "@/features/map/messages";
 import { getLocale } from "@/lib/i18n/server";
@@ -23,7 +24,7 @@ export default async function CityPage(props: PageProps<"/[city]">) {
   return (
     <main id="main" className="relative h-[calc(100dvh-var(--head)-var(--bar))] overflow-hidden">
       <h1 className="sr-only">{mapMessages[locale].title(cityName(city, locale))}</h1>
-      <Suspense>
+      <Suspense fallback={<Loading fill />}>
         <MapView key={city} city={city} />
       </Suspense>
     </main>

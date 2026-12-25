@@ -29,7 +29,7 @@ const Board = dynamic(() => import("@/features/map/Board").then((module) => modu
   ssr: false,
   loading: () => (
     <div className="h-full bg-paper">
-      <Loading />
+      <Loading fill />
     </div>
   ),
 });

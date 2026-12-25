@@ -23,6 +23,7 @@ import type { Content, Me, PlaceRef, Rating } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { usePages } from "@/lib/usePages";
 import { ApplyCard } from "./ApplyCard";
+import { CityPicker } from "./CityPicker";
 import { accountMessages } from "./messages";
 
 type RatedPlace = PlaceRef & { rating: Rating };
@@ -34,6 +35,8 @@ export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first
   const care = useMessages(careMessages);
   const format = useFormat();
   const [tab, setTab] = useState(sections.find((one) => one === first) ?? "posts");
+  // It stays while people answer, and is gone on the next visit.
+  const [askCities] = useState(!me.cities.length);
   const posts = usePages<Content>(`/users/${me.id}/contents?`);
   const ratings = useApi<RatedPlace[]>("/me/ratings");
 
@@ -70,6 +73,16 @@ export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first
         />
         <p className="mt-2 text-sm text-muted">{t.trustHint}</p>
       </div>
+
+      {askCities && (
+        <section className="card mb-6 grid gap-4">
+          <div>
+            <h2 className="text-lg">{t.tellCities}</h2>
+            <p className="max-w-[70ch] text-[15px] text-muted">{t.citiesLead}</p>
+          </div>
+          <CityPicker me={me} />
+        </section>
+      )}
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section className="card" aria-label={t.myThings}>

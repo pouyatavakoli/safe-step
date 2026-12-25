@@ -77,3 +77,7 @@ export const samePlace = (a: PlaceRef, b: PlaceRef) => a.city_slug === b.city_sl
 export const cityOnMap = (path: string) => (hasMap(path.slice(1)) ? path.slice(1) : null);
 
 export const cityCookie = "city";
+/** The map opens in this city next time. */
+export function rememberCity(slug: string) {
+  document.cookie = `${cityCookie}=${slug}; path=/; max-age=31536000; samesite=lax`;
+}

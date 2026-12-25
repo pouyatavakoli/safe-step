@@ -31,7 +31,7 @@ export function PlaceList({ first }: { /** The city to start with. */ first: str
   const [wanted, setCity] = useFilter("city", first);
   const city = hasMap(wanted) ? wanted : first;
   return (
-    <Suspense>
+    <Suspense fallback={<main id="main" className="page"><Loading /></main>}>
       <CityPlaces key={city} slug={city} onCity={setCity} />
     </Suspense>
   );

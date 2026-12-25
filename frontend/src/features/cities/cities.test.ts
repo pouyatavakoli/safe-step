@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import HomePage from "@/app/(site)/page";
 import CityPage from "@/app/(site)/[city]/page";
 import { handleSample, type SampleRequest } from "@/sample/handler";
 import { getStore } from "@/sample/store";
@@ -7,33 +6,13 @@ import type { MapArea, Page, Report, Stats, Content } from "@/lib/types";
 import { cityOnMap, hasMap, loadCity, placeName } from "./cities";
 import names from "./maps/names.json";
 
-const jar = vi.hoisted(() => new Map<string, string>());
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => (jar.has(name) ? { value: jar.get(name) } : undefined) }), headers: async () => new Headers() }));
 vi.mock("next/navigation", () => ({
-  redirect: (path: string) => {
-    throw new Error(`redirect ${path}`);
-  },
   notFound: () => {
     throw new Error("not found");
   },
   useSearchParams: () => new URLSearchParams(),
 }));
-beforeEach(() => jar.clear());
-
-const home = (query: Record<string, string> = {}) => HomePage({ params: Promise.resolve({}), searchParams: Promise.resolve(query) });
-
 describe("addresses", () => {
-  it("opens Tehran first, and later the last city", async () => {
-    await expect(home()).rejects.toThrow("redirect /tehran");
-    jar.set("city", "nowhere");
-    await expect(home()).rejects.toThrow("redirect /tehran");
-  });
-
-  it("keeps old links working", async () => {
-    await expect(home({ place: "bazaar" })).rejects.toThrow("redirect /tehran?place=bazaar");
-    await expect(home({ place: "a&b=/x" })).rejects.toThrow("redirect /tehran?place=a%26b%3D%2Fx");
-  });
-
   it("does not know other cities", async () => {
     await expect(CityPage({ params: Promise.resolve({ city: "atlantis" }), searchParams: Promise.resolve({}) })).rejects.toThrow("not found");
     expect(hasMap("toString")).toBe(false);

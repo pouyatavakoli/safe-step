@@ -1,4 +1,5 @@
-import { screen, waitFor } from "@testing-library/react";
+import type { City, Me } from "@/lib/types";
+import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectSampleApi, signIn } from "@/test/api";
 import { person, show } from "@/test/render";
@@ -75,11 +76,34 @@ describe("settings", () => {
     await user.clear(screen.getByLabelText("Display name"));
     expect(screen.getByLabelText("Display name")).toBeInvalid();
     await user.type(screen.getByLabelText("Display name"), "Neda K");
-    await user.selectOptions(await screen.findByLabelText("Tehran"), "tourist");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(call("GET", "/api/users/3").body).toMatchObject({ display_name: "Neda K" });
-    expect(call("GET", "/api/me").body).toMatchObject({ cities: [{ city_id: 1, relationship: "tourist" }] });
+  });
+
+  it("saves how somebody knows a city with one press, and takes it back with another", async () => {
+    const { me, call } = signIn("neda");
+    const { user } = show(<SettingsForm me={me} />, { me });
+    const hamedan = within(await screen.findByRole("group", { name: "Hamedan" }));
+    const id = (call("GET", "/api/cities").body as City[]).find((city) => city.slug === "hamedan")!.id;
+    const saved = () => (call("GET", "/api/me").body as Me).cities;
+    await user.click(hamedan.getByRole("button", { name: "I live here" }));
+    expect(await screen.findByText("Hamedan: I live here. Saved.")).toBeInTheDocument();
+    expect(saved()).toContainEqual({ city_id: id, relationship: "resident" });
+    expect(document.cookie).toContain("city=hamedan");
+    await user.click(hamedan.getByRole("button", { name: "I live here" }));
+    expect(await screen.findByText("Your answer about Hamedan is gone.")).toBeInTheDocument();
+    expect(saved()).not.toContainEqual(expect.objectContaining({ city_id: id }));
+  });
+
+  it("goes back to the old answer when saving fails", async () => {
+    const { me, fetch } = signIn("neda");
+    const { user } = show(<SettingsForm me={me} />, { me });
+    const button = within(await screen.findByRole("group", { name: "Shiraz" })).getByRole("button", { name: "I visit often" });
+    fetch.mockRejectedValueOnce(new TypeError("down"));
+    await user.click(button);
+    expect(await screen.findByText(/cannot reach/)).toBeInTheDocument();
+    expect(button).toHaveAttribute("aria-pressed", "false");
   });
 
   it("refuses a bio that is too long", async () => {
