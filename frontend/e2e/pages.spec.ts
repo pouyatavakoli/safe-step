@@ -105,6 +105,8 @@ for (const locale of ["en", "fa"] as const) {
         .map((rule) => (rule.id === "target-size" ? { ...rule, nodes: rule.nodes.filter((node) => !node.html.includes('class="living-cat"')) } : rule))
         .filter((rule) => rule.nodes.length);
       expect.soft(problems.map(({ id, nodes }) => ({ id, where: nodes.slice(0, 4).map((node) => `${node.target.join(" ")} ${node.any[0]?.message ?? ""}`) }))).toEqual([]);
+      expect.soft(await page.locator("h1").count(), "main headings").toBe(1);
+      expect.soft(await page.title()).toMatch(/SafeStep/);
       expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     });
   }

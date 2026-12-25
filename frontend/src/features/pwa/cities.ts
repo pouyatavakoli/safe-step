@@ -47,7 +47,7 @@ export async function saveCity(slug: string, language: Locale, onProgress: (part
   await (await caches.open(cacheOf(slug))).put(wholeKey, new Response(new Date().toISOString()));
 }
 
-export const removeCity = (slug: string) => caches.delete(cacheOf(slug));
+export const removeCity = (slug: string) => tellWorker("remove", slug);
 
 /** What is on this device now. */
 export async function savedCities(): Promise<SavedCity[]> {

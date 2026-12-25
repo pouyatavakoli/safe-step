@@ -16,8 +16,13 @@ export function Offline() {
   const [saved, setSaved] = useState<SavedCity[]>([]);
   useEffect(() => void savedCities().then(setSaved, () => {}), []);
   useEffect(() => {
-    // Browsers sometimes send "online" while there is still no connection. A reload would then stop the visitor from leaving.
-    const again = () => navigator.onLine && window.location.reload();
+    // Browsers say "online" as soon as there is any network, and sometimes without one. Only an answer proves it.
+    // Saved files never answer a HEAD request.
+    const again = () =>
+      void fetch("/manifest.webmanifest", { method: "HEAD", cache: "no-store" }).then(
+        ({ ok }) => ok && window.location.reload(),
+        () => {},
+      );
     window.addEventListener("online", again);
     return () => window.removeEventListener("online", again);
   }, []);
