@@ -57,6 +57,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
+      # Hashing a password takes 12 times longer with the race detector, so that one library runs without it.
+      RACE: -race -gcflags=golang.org/x/crypto/blowfish=-race=false
       TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/safestep_test?sslmode=disable
       DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/safestep?sslmode=disable
     steps:
@@ -92,7 +94,7 @@ jobs:
 
       - name: Compile the tests
         working-directory: backend
-        run: go test -race -run '^$' ./... > /dev/null
+        run: go test $RACE -coverpkg=./... -run '^$' ./... > /dev/null
 
       - name: Wait for PostgreSQL
         run: |
@@ -103,7 +105,7 @@ jobs:
           cat db.log; docker logs db; exit 1
 
       - name: Unit and integration tests
-        run: make test TEST_FLAGS="-race -count=1 -coverpkg=./... -coverprofile=coverage.out"
+        run: make test TEST_FLAGS="$RACE -count=1 -coverpkg=./... -coverprofile=coverage.out"
 
       - name: Show the coverage
         working-directory: backend
@@ -189,7 +191,8 @@ jobs:
         part:
           - { name: every control 1, slug: controls-1, files: '/press\.spec', shard: 1/2 }
           - { name: every control 2, slug: controls-2, files: '/press\.spec', shard: 2/2 }
-          - { name: every page, slug: pages, files: '/pages\.spec', shard: 1/1 }
+          - { name: every page 1, slug: pages-1, files: '/pages\.spec', shard: 1/2 }
+          - { name: every page 2, slug: pages-2, files: '/pages\.spec', shard: 2/2 }
           - { name: other files 1, slug: others-1, files: '^(?!.*/(press|pages)\.spec)', shard: 1/2 }
           - { name: other files 2, slug: others-2, files: '^(?!.*/(press|pages)\.spec)', shard: 2/2 }
     defaults:
