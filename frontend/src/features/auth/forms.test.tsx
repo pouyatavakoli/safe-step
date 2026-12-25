@@ -29,6 +29,22 @@ describe("login form", () => {
     expect(sent(fetch)).toEqual({ email: "neda@example.test", password: samplePassword, stay_signed_in: false });
   });
 
+  it("shows the password on request, and hides it again", async () => {
+    connectSampleApi();
+    const { user } = show(<LoginForm next="/" />);
+    await fill(user, "neda@example.test", "walk");
+    const [field, eye] = [screen.getByLabelText("Password"), screen.getByRole("button", { name: "Show password" })];
+    expect(field).toHaveAttribute("type", "password");
+    await user.click(eye);
+    expect(field).toHaveAttribute("type", "text");
+    expect(eye).toHaveAttribute("aria-pressed", "true");
+    // The field keeps the focus, so typing goes on.
+    await user.keyboard("-safely");
+    expect(field).toHaveValue("walk-safely");
+    await user.click(eye);
+    expect(field).toHaveAttribute("type", "password");
+  });
+
   it("sends stay_signed_in when it is ticked", async () => {
     const { fetch } = connectSampleApi();
     const { user } = show(<LoginForm next="/" />);

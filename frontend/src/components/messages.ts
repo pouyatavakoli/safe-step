@@ -3,7 +3,7 @@ import { defineMessages } from "@/lib/i18n";
 
 type Shared = {
   skip: string; map: string; cities: string; neighborhoods: string; about: string; help: string; rules: string; privacy: string; terms: string; moreLinks: string; mainPages: string; me: string; areas: string; cats: string; showMore: string; showLess: string; login: string; register: string; logout: string; account: string;
-  profile: string; settings: string; admin: string; menu: string; close: string; cancel: string; save: string; saved: string;
+  profile: string; settings: string; admin: string; menu: string; close: string; cancel: string; showPassword: string; save: string; saved: string;
   loading: string; back: string; stepTo: (step: string, name: string) => string; retry: string; clearSearch: string; previous: string; next: string; more: string; pageOf: (page: string, pages: string) => string; description: string;
   unsent: string; keepWriting: string; throwAway: string; share: string; copied: string; home: (city: string) => string; needsConnection: string; errors: Record<ApiErrorCode, string>;
   waitMinutes: (minutes: string) => string;
@@ -39,6 +39,7 @@ export const shared = defineMessages<Shared>(
     menu: "Menu",
     close: "Close",
     cancel: "Cancel",
+    showPassword: "Show password",
     save: "Save",
     saved: "Saved",
     loading: "Loading…",
@@ -101,6 +102,7 @@ export const shared = defineMessages<Shared>(
       menu: "منو",
       close: "بستن",
       cancel: "انصراف",
+      showPassword: "نمایش رمز عبور",
       save: "ذخیره",
       saved: "ذخیره شد",
       loading: "در حال بارگذاری…",

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, ButtonLink } from "@/components/Button";
-import { TextField } from "@/components/Field";
+import { PasswordField } from "@/components/Field";
 import { FormError } from "@/components/FormError";
 import { useToast } from "@/components/Toast";
 import { useErrorText } from "@/components/useErrorText";
@@ -44,12 +44,10 @@ export function ResetForm({ token: fromLink }: { token: string }) {
       ) : (
         <>
           {Boolean(error) && <FormError>{errorText(error)}</FormError>}
-          <TextField
+          <PasswordField
             label={t.newPassword}
-            type="password"
             name="password"
             autoComplete="new-password"
-            dir="ltr"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             hint={t.passwordHint}
