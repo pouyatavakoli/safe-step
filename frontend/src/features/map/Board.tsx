@@ -7,7 +7,8 @@ import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
 import type { Cat as MapCat, MapArea } from "@/lib/types";
 import type { CityMap, Place } from "./city";
 import { Piece, PieceDefinitions } from "./drawings";
-import { bounds, edgeDistance, liftAt, project, raisedTile, type Point } from "./geometry";
+import { bounds, contains, edgeDistance, liftAt, project, raisedTile, type Point } from "./geometry";
+import { locationMessages } from "@/features/location/messages";
 import { mapMessages, type Time } from "./messages";
 import { arrange, landmarkScale, placeLandmarks, tokenPoint } from "./placing";
 import { catSpots, confidenceDots, mountains, scatter, streets } from "./scenery";
@@ -127,6 +128,8 @@ type Props = {
   /** The cats that live on the open tiles. */
   cats?: readonly MapCat[];
   onCat?: (cat: MapCat) => void;
+  /** Where the visitor stands, in the city. */
+  here?: Point | null;
   label: string;
   time?: Time;
   selected?: string | null;
@@ -142,8 +145,9 @@ type Props = {
 
 const noCats: readonly MapCat[] = [];
 
-export function Board({ city, areas, cats = noCats, onCat, label, time = "day", selected = null, onChoose, managing = false, covered = 0, controls }: Props) {
+export function Board({ city, areas, cats = noCats, onCat, here = null, label, time = "day", selected = null, onChoose, managing = false, covered = 0, controls }: Props) {
   const t = useMessages(mapMessages);
+  const l = useMessages(locationMessages);
   const format = useFormat();
   const locale = useLocale();
   const interactive = Boolean(onChoose);
@@ -219,6 +223,14 @@ export function Board({ city, areas, cats = noCats, onCat, label, time = "day", 
     closeUp: catZoom,
   });
   const openNames = new Set(openPlaces.map((place) => place.slug));
+
+  const hereOn = useMemo(() => {
+    if (!here) return null;
+    const under = city.places.find((place) => place.rings.some((ring) => contains(ring, here)));
+    return project(here, under ? liftAt(under.centre, openNames.has(under.slug)) : 0);
+    // The names are new on every render, but only the open places decide.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [here, city, openPlaces]);
 
   /** Brings a tile into view when the keyboard reaches one outside it. */
   const reveal = (target: EventTarget) => {
@@ -337,6 +349,7 @@ export function Board({ city, areas, cats = noCats, onCat, label, time = "day", 
             const [x, y] = arrangement.cats.get(one.id)!;
             return <LivingCat key={one.id} cat={one} x={drawn.x + pad * size.width + x * drawn.zoom} y={drawn.y + pad * size.height + y * drawn.zoom} scale={scale * drawn.zoom} awake={drawn.zoom >= catZoom} onChoose={onCat} />;
           })}
+        {drawn && size && hereOn && <span role="img" aria-label={l.here} className="you-are-here" style={{ left: drawn.x + pad * size.width + hereOn[0] * drawn.zoom, top: drawn.y + pad * size.height + hereOn[1] * drawn.zoom }} />}
       </div>
       {controls?.({ zoomIn: () => zoomBy(1.5), zoomOut: () => zoomBy(1 / 1.5), home: goHome, closest, furthest })}
       {interactive ? (
