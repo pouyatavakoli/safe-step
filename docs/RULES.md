@@ -30,6 +30,37 @@ Karma = post_karma + comment_karma. Contributions = visible content. Removed = c
 - Confirmed when supporters - opposers >= min_confirmations and weight > 0.
 - Order: confirmed first, then weight, highest first.
 
+## Safety options
+The seed creates these dimensions and options, all active, in this order.
+
+| Order | Dimension | Label | Required |
+|---|---|---|---|
+| 1 | `what` | What is the problem? | yes |
+| 2 | `who` | Who is most at risk? | no |
+| 3 | `when` | When does it happen? | no |
+| 4 | `level` | How serious is it? | yes |
+
+| Dimension | Order | Option | Label |
+|---|---|---|---|
+| `what` | 1 | `theft` | Theft or pickpocketing |
+| `what` | 2 | `robbery` | Robbery or threats |
+| `what` | 3 | `harassment` | Harassment |
+| `what` | 4 | `disorder` | Fights or disorder |
+| `what` | 5 | `poor_lighting` | Poor lighting |
+| `what` | 6 | `traffic` | Dangerous traffic |
+| `who` | 1 | `women` | Women |
+| `who` | 2 | `alone` | People on their own |
+| `who` | 3 | `visitors` | Visitors and tourists |
+| `who` | 4 | `children` | Children and teenagers |
+| `when` | 1 | `day` | Daytime |
+| `when` | 2 | `night` | After dark |
+| `level` | 1 | `low` | Be aware |
+| `level` | 2 | `medium` | Take care |
+| `level` | 3 | `high` | Avoid if possible |
+
+- Leaving `who` or `when` out of a note means anyone or any time. There are no options for these, because they would split the same warning into two groups.
+- `who` describes who is at risk, never who causes the problem.
+
 ## Sorting
 - new: created_at, newest first
 - top: score, then created_at
