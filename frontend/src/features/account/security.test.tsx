@@ -73,7 +73,7 @@ describe("deleting the account", () => {
     await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/"));
     expect(call("GET", "/api/me").status).toBe(401);
     expect(call("GET", `/api/users/${me.id}`).status).toBe(404);
-    const left = (call("GET", `/api/cities/tehran/neighborhoods/${items[0]!.neighborhood_slug}/contents?limit=100`).body as Page<Content>).items.find((x) => x.id === items[0]!.id);
+    const left = (call("GET", `/api/cities/${items[0]!.city_slug}/neighborhoods/${items[0]!.neighborhood_slug}/contents?limit=100`).body as Page<Content>).items.find((x) => x.id === items[0]!.id);
     expect(left).toMatchObject({ author: null, body: items[0]!.body });
   });
 

@@ -1,3 +1,6 @@
+/** Seven round walls, one above the other, as Herodotus describes Ecbatana: from the lowest and widest to the golden top. */
+const sevenWalls: [top: string, side: string][] = [["#fbf7ee", "#cfc8b8"], ["#3a3f47", "#23272d"], ["#c4304c", "#8f1c35"], ["#2f7fb8", "#1f5a87"], ["#e9803c", "#b85a1f"], ["#d5dde2", "#9fb0bc"], ["#f2c23e", "#b8862f"]];
+
 /** Buildings and places that people know, drawn like the other pieces. The point 0,0 is where each one touches the ground. */
 export const landmarkPieces = {
   milad: (
@@ -221,6 +224,127 @@ export const landmarkPieces = {
         <path d="M-5 0-4-6.4h2L-2.4 0ZM5 0 4-6.4H2L2.4 0Z" fill="#dfe3e4" />
       </g>
       <path className="leaf" d="M-20 1a4 4 0 0 1 6-3 3 3 0 0 1 3 3ZM11 1a4 4 0 0 1 6-3 3 3 0 0 1 3 3Z" fill="#3c8a4d" />
+    </>
+  ),
+  sevenwalls: (
+    <>
+      <path className="leaf" d="M-29 2C-24-5-12-7 0-7S24-5 29 2C20 8-20 8-29 2Z" fill="#c39a62" />
+      <g className="wall">
+        {sevenWalls.map(([top, side], i) => {
+          const [r, y] = [24 - i * 3.3, -2 - i * 4];
+          return (
+            <g key={top}>
+              <path d={`M${-r} ${y}v4a${r} ${r * 0.27} 0 0 0 ${2 * r} 0v-4Z`} fill={side} />
+              <path d={`M${-r} ${y}v2.6a${r} ${r * 0.27} 0 0 0 ${2 * r} 0v-2.6Z`} fill={top} />
+              <ellipse cy={y} rx={r} ry={r * 0.27} fill={side} />
+              <path d={`M${-r} ${y - 0.4}a${r} ${r * 0.27} 0 0 0 ${2 * r} 0`} stroke={top} strokeWidth="1.5" strokeDasharray="1.8 1.2" fill="none" />
+            </g>
+          );
+        })}
+        <path d="M-2.4-26.4v-5h4.8v5Z" fill="#fbf7ee" />
+        <path d="M-3.4-31.4 0-34.4l3.4 3Z" fill="#b8862f" />
+      </g>
+    </>
+  ),
+  stonelion: (
+    <>
+      <g className="wall">
+        <path d="M-17 2v-5h34v5Z" fill="#d9cdb4" />
+        <path d="M8 2v-5h9v5Z" fill="#b8a98a" />
+        <path d="M-14-3C-15-8-13-12-8-12.6L3-13C4-17.4 8-19 11.6-17.6 15-16.4 15.8-12.8 14-10.4L12.6-8.6C12.4-6 13-4.6 14.4-3H7.6L6-6.4C2-5.6-3-5.6-6-6.2L-7-3Z" fill="#c7a878" />
+        <path d="M3-13C4-17.4 8-19 11.6-17.6 9-16.8 7.4-14.6 7.6-11.4 7.7-9 6.8-7.4 6-6.4 2-5.6-3-5.6-6-6.2-2-7.4 2-9 3-13Z" fill="#a3834f" />
+        <path d="M-14-4.4C-18-5-18.4-9-15.6-9.6" stroke="#a3834f" strokeWidth="1.5" strokeLinecap="round" fill="none" />
+        <path d="M11.4-14.2h1.2M13.4-11.6q-1.4.8-2.8.2" stroke="#4b3a1f" strokeWidth=".9" strokeLinecap="round" fill="none" />
+      </g>
+    </>
+  ),
+  inscription: (
+    <>
+      <g className="leaf">
+        <path d="M-24 1-20-15-10-23 0-20 9-26 19-17 24 1Z" fill="#a4968a" />
+        <path d="M9-26 19-17 24 1H13L15-12Z" fill="#7f7268" />
+      </g>
+      <g className="wall">
+        <path d="M-17-15.6-5-17v11.6l-12 1.2ZM-3-15.4 9-16.6V-5l-12 1.2Z" fill="#ddd0bd" />
+        {[0, 2, 4, 6, 8].map((down) => (
+          <path key={down} d={`M-15.8 ${-13.6 + down}l9.6-1.1M-1.8 ${-13.4 + down}l9.6-1.1`} stroke="#5f4d3c" strokeWidth=".9" strokeDasharray="1.6 .7 .7 .8" />
+        ))}
+      </g>
+      <path d="M17-15C18.6-11 17-6 19 1h-5C14-5 15.6-10 15-13.4Z" fill="#8fd6e6" />
+      <path d="M9 2.4C12-.6 21-.6 25 2.4 21 5 13 5 9 2.4Z" fill="#2aa5c4" />
+    </>
+  ),
+  avicenna: (
+    <>
+      <g className="wall">
+        <path d="M-17 0v-6h34V0Z" fill="#dcd3c2" />
+        <path d="M8 0v-6h9V0Z" fill="#b9ae99" />
+        <path d="M-8-6h16v-2.4H-8Z" fill="#efe8da" />
+        <path d="M-6.6-8.4-5.6-28M-3.4-8.4-2.8-28M0-8.4V-28M3.4-8.4 2.8-28M6.6-8.4 5.6-28" stroke="#cfc4ae" strokeWidth="1.7" />
+        <path d="M4.2-8.4 3.4-28M7.2-8.4 6.2-28" stroke="#9c907a" strokeWidth=".7" />
+        <path d="M-6.8-28H6.8v-2.4H-6.8Z" fill="#efe8da" />
+        <path d="M-5.8-30.4 0-46 5.8-30.4Z" fill="#e3d9c6" />
+        <path d="M0-46 5.8-30.4H1.4Z" fill="#b3a78f" />
+      </g>
+      <path className="win" fill="#35536b" d="M-14-4.6h3V0h-3zM-9-4.6h3V0h-3zM-2-4.6h4V0h-4zM10-4.6h3V0h-3z" />
+    </>
+  ),
+  babataher: (
+    <>
+      <path className="leaf" d="M-22 2C-14-4 14-4 22 2 14 7-14 7-22 2Z" fill="#7fbb62" />
+      <g className="wall">
+        <path d="M-15 1v-3h30v3Z" fill="#d5dadb" />
+        <path d="M-12-2-8-15-4-27H4L8-15 12-2H7.4L5-13H-5L-7.4-2Z" fill="#f4f4ef" />
+        <path d="M4-27 8-15 12-2H7.4L4.4-14 1.6-27Z" fill="#c3cbce" />
+        <path d="M-3.4-2-2.4-17h4.8L3.4-2Z" fill="#e6eaea" />
+        <path d="M-5-27h10l-1.6-2.8h-6.8Z" fill="#c3cbce" />
+        <path d="M-6-13-4.4-20H4.4L6-13Z" fill="#1f8f9c" />
+        <path d="M-4.6-15.4H4.6M-4-18H4" stroke="#bfe9ea" strokeWidth=".7" strokeDasharray="1.2 .9" />
+      </g>
+      <path className="win" fill="#35536b" d="M-1.6-2v-5a1.6 1.6 0 0 1 3.2 0v5z" />
+    </>
+  ),
+  alavian: (
+    <>
+      <g className="wall">
+        <path d="M-12 1v-19h24V1Z" fill="#cf8f58" />
+        <path d="M7 1v-19h5V1Z" fill="#a4683a" />
+        <path d="M-12-18h24v-2.2h-24Z" fill="#e6b482" />
+        <path d="M-6 1v-9C-6-12.4-2.6-13.4 0-15.6 2.6-13.4 6-12.4 6-8v9Z" fill="#a4683a" />
+        <path d="M-4 1v-8.6C-4-10.6-1.6-11.4 0-13 1.6-11.4 4-10.6 4-7.6V1Z" fill="#4b2a1a" />
+        <path d="m-9-14 .8 1.4 1.5-.2-.8 1.3.8 1.3-1.5-.2L-9-9l-.8-1.4-1.5.2.8-1.3-.8-1.3 1.5.2ZM9-14l.8 1.4 1.5-.2-.8 1.3.8 1.3-1.5-.2L9-9l-.8-1.4-1.5.2.8-1.3-.8-1.3 1.5.2Z" fill="#f3d2a8" />
+        <path d="M-11-5.6h4M-11-3h4M7.4-5.6h3.8M7.4-3h3.8" stroke="#f3d2a8" strokeWidth=".7" strokeDasharray="1 .6" />
+      </g>
+    </>
+  ),
+  shrine: (
+    <>
+      <g className="wall">
+        <path d="M-14 0v-8h28V0Z" fill="#c98a57" />
+        <path d="M6 0v-8h8V0Z" fill="#a4683a" />
+        <path d="M-8-8v-7H8v7Z" fill="#dba06c" />
+        <path d="M3-8v-7h5v7Z" fill="#b57944" />
+        <path d="M-7-15C-7.4-20-3.6-23 0-26 3.6-23 7.4-20 7-15Z" fill="#dba06c" />
+        <path d="M0-26C3.6-23 7.4-20 7-15H2.4C3.4-19 2.4-23 0-26Z" fill="#b57944" />
+        <path d="M-5.6-15v-5M-3-15v-7.6M3-15v-7.6" stroke="#a4683a" strokeWidth=".5" />
+      </g>
+      <path className="win" fill="#35536b" d="M-11.6 0v-4a1.7 1.7 0 0 1 3.4 0v4zM-1.8 0v-4.4a1.8 1.8 0 0 1 3.6 0V0zM-2-10.6h4v2.4h-4z" />
+    </>
+  ),
+  plaza: (
+    <>
+      <ellipse className="leaf" cy="2" rx="25" ry="7" fill="#8cc46a" />
+      <ellipse cy="2.6" rx="8" ry="2.4" fill="#2aa5c4" />
+      <path d="M0 2.4C-3-2-3-3-1-3M0 2.4C3-2 3-3 1-3M0 2.4V-4" stroke="#d5f3f8" strokeWidth=".9" fill="none" />
+      <g className="wall">
+        <path d="M-22-3v-9h17v9ZM5-3v-9h17v9Z" fill="#e8cfa2" />
+        <path d="M-9-3v-9h4v9ZM18-3v-9h4v9Z" fill="#c9a86f" />
+        <path d="M-22-12h17v-1.4h-17ZM5-12h17v-1.4H5Z" fill="#b98d4f" />
+        <path d="M-17.6-13.4c-.6-4 1.6-5.6 4.1-8 2.5 2.4 4.7 4 4.1 8ZM9.4-13.4c-.6-4 1.6-5.6 4.1-8 2.5 2.4 4.7 4 4.1 8Z" fill="#b9c6cf" />
+        <path d="M-13.5-21.4c2.5 2.4 4.7 4 4.1 8h-2.8c.6-3 .2-5.6-1.3-8ZM13.5-21.4c2.5 2.4 4.7 4 4.1 8h-2.8c.6-3 .2-5.6-1.3-8Z" fill="#8496a3" />
+        <path d="M-13.5-21.4v-3M13.5-21.4v-3" stroke="#b8862f" strokeWidth=".9" />
+      </g>
+      <path className="win" fill="#35536b" d="M-20-10h2.2v4H-20zM-16-10h2.2v4H-16zM-12-10h2.2v4H-12zM7-10h2.2v4H7zM11-10h2.2v4H11zM15-10h2.2v4H15z" />
     </>
   ),
 };

@@ -18,13 +18,13 @@ const tokenPoint = (place: Place) => project(place.centre, liftAt(place.centre, 
 const cornersOf = (list: readonly Place[], open: boolean) =>
   bounds(list.flatMap((place) => place.rings[0]!.map((point) => project(point, liftAt(place.centre, open)))));
 const placeZoom = 2.5;
-/** Below this zoom a house is smaller than a few pixels. */
-const detailZoom = 0.62;
+/** Below this zoom a house is smaller than a few pixels. A small city shows its houses earlier, because a phone has fewer of them to draw. */
+const detailZoomOf = (city: CityMap) => (city.places.length > 200 ? 0.62 : 0.4);
 
 const layouts = new WeakMap<CityMap, ReturnType<typeof layOut>>();
 const layOut = (city: CityMap) => ({
   northToSouth: [...city.places].sort((a, b) => a.centre[1] - b.centre[1]),
-  peaks: mountains(city),
+  mountains: mountains(city),
   /** The whole board, open and closed. */
   open: cornersOf(city.places, true),
   closed: cornersOf(city.places, false),
@@ -242,7 +242,7 @@ export function Board({ city, areas, cats = noCats, onCat, label, time = "day", 
         </defs>
         {drawn && size && (
           <g transform={`translate(${drawn.x + pad * size.width} ${drawn.y + pad * size.height}) scale(${drawn.zoom})`}>
-            <Mountains peaks={layout.peaks} />
+            {city.ridge.side === "north" && <Mountains {...layout.mountains} />}
             {layout.northToSouth.map((place) => {
               const open = openNames.has(place.slug);
               const score = scoreOf(place.slug);
@@ -255,7 +255,7 @@ export function Board({ city, areas, cats = noCats, onCat, label, time = "day", 
                   open={open}
                   selected={place.slug === selected}
                   shaking={place.slug === shaking}
-                  detailed={zoom >= detailZoom && inView.has(place.slug)}
+                  detailed={zoom >= detailZoomOf(city) && inView.has(place.slug)}
                   label={open && !managing ? (score === null ? t.unrated(name) : t.tile(name, format.score(score))) : undefined}
                   choose={interactive ? choose : undefined}
                 />
@@ -270,6 +270,7 @@ export function Board({ city, areas, cats = noCats, onCat, label, time = "day", 
                 </g>
               );
             })}
+            {city.ridge.side === "south" && <Mountains {...layout.mountains} />}
             {cat && <Cat at={project(mascotSpot(cat), liftAt(cat.centre, true))} says={city.mascot.says} />}
             <g className="tokens" aria-hidden="true">
               {withTokens.map((place) => {
@@ -324,9 +325,11 @@ export function Board({ city, areas, cats = noCats, onCat, label, time = "day", 
   );
 }
 
-const Mountains = memo(function Mountains({ peaks }: { peaks: ReturnType<typeof mountains> }) {
+const Mountains = memo(function Mountains({ peaks, ground }: ReturnType<typeof mountains>) {
   return (
     <g className="mountains">
+      {ground && <path d={ground.side} fill="var(--stone-side)" />}
+      {ground && <path d={ground.top} fill="var(--stone)" />}
       {peaks.map(({ front, shade, snow, near }) => (
         <g key={front}>
           <path d={front} fill={near ? "var(--peak-near)" : "var(--peak-far)"} />

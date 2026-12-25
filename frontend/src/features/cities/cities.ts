@@ -6,6 +6,7 @@ import names from "./maps/names.json";
 /** Every city that has a map. To add one, follow "Add a city" in docs/FRONTEND.md. */
 const maps: Record<string, () => Promise<{ default: CityMap }>> = {
   tehran: () => import("./maps/tehran"),
+  hamedan: () => import("./maps/hamedan"),
 };
 
 export const firstCity = "tehran";

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
+import hamedan from "@/features/cities/maps/hamedan";
 import tehran from "@/features/cities/maps/tehran";
 import { contains } from "./geometry";
 
-const { find: findPlace, landmarks, landmarksIn, places, search: searchPlaces } = tehran;
+const { find: findPlace, landmarks, landmarksIn, search: searchPlaces } = tehran;
 
-describe("Tehran shapes", () => {
+describe.each([tehran, hamedan])("shapes of $slug", ({ places }) => {
   it("has unique slugs that the API accepts", () => {
     expect(new Set(places.map((p) => p.slug)).size).toBe(places.length);
     expect(places.filter((p) => !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(p.slug))).toEqual([]);
@@ -14,13 +15,13 @@ describe("Tehran shapes", () => {
     expect(places.filter((p) => !p.rings.some((ring) => contains(ring, p.centre))).map((p) => p.slug)).toEqual([]);
   });
 
-  it("covers all 22 districts", () => {
-    expect(tehran.districts).toEqual(Array.from({ length: 22 }, (_, i) => i + 1));
-  });
-
   it("names every place in both languages", () => {
     expect(places.filter((p) => !p.en.trim() || !/[\u0600-\u06ff]/.test(p.fa)).map((p) => p.slug)).toEqual([]);
   });
+});
+
+it("covers all 22 districts of Tehran", () => {
+  expect(tehran.districts).toEqual(Array.from({ length: 22 }, (_, i) => i + 1));
 });
 
 describe("landmarks", () => {
@@ -31,6 +32,13 @@ describe("landmarks", () => {
     expect(home("Grand Bazaar")).toBe("bazaar");
     expect(home("Mehrabad Airport")).toBe("mehrabad-airport");
     expect(findPlace(home("Cheshmeh Ali")!)!.district).toBe(20);
+  });
+
+  it("stand in the right neighbourhood of Hamedan", () => {
+    const home = Object.fromEntries(hamedan.landmarks.map((landmark) => [landmark.en, landmark.slug]));
+    expect(hamedan.landmarks.filter((landmark) => !landmark.slug || !hamedan.find(landmark.slug))).toEqual([]);
+    expect(home).toMatchObject({ Hegmataneh: "hegmataneh", "Stone Lion": "sang-e-shir", "Tomb of Avicenna": "bu-ali-tomb", "Tomb of Baba Taher": "baba-taher", "Ganjnameh inscriptions": "ganjnameh" });
+    expect(hamedan.landmarks.filter((landmark) => landmark.ancient)).toHaveLength(3);
   });
 
   it("tell what happened at the oldest places", () => {

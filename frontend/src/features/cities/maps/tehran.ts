@@ -7,7 +7,7 @@ export default makeCity({
   slug: "tehran",
   places: (data as unknown as { neighborhoods: Place[] }).neighborhoods,
   landmarks: tehranLandmarks,
-  ridge: { name: "alborz", from: 330, to: 1290, height: 1 },
+  ridge: { name: "alborz", from: 330, to: 1290, height: 1, side: "north" },
   mascot: { home: "saadat-abad", says: { en: "Meow", fa: "میو" } },
   taxi: "vanak",
 });
