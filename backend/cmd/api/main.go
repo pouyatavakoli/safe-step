@@ -79,6 +79,17 @@ func run(logger *slog.Logger) error {
 	return httpapi.Serve(ctx, server, listener)
 }
 
+func setupMailer(cfg config.Config, logger *slog.Logger) (mail.Mailer, error) {
+	mailer, err := mail.FromConfig(cfg.Mailer, logger)
+	if err != nil {
+		return nil, fmt.Errorf("mail: %w", err)
+	}
+	if cfg.Mailer == "log" {
+		logger.Warn("log mailer is for development only: logged links give access to accounts")
+	}
+	return mailer, nil
+}
+
 // cleanSessions deletes expired sessions at once and then every interval,
 // until ctx is cancelled. A failure is logged and tried again next time.
 func cleanSessions(ctx context.Context, svc *service.Service, interval time.Duration, logger *slog.Logger) {
@@ -95,15 +106,4 @@ func cleanSessions(ctx context.Context, svc *service.Service, interval time.Dura
 		case <-ticker.C:
 		}
 	}
-}
-
-func setupMailer(cfg config.Config, logger *slog.Logger) (mail.Mailer, error) {
-	mailer, err := mail.FromConfig(cfg.Mailer, logger)
-	if err != nil {
-		return nil, fmt.Errorf("mail: %w", err)
-	}
-	if cfg.Mailer == "log" {
-		logger.Warn("log mailer is for development only: logged links give access to accounts")
-	}
-	return mailer, nil
 }

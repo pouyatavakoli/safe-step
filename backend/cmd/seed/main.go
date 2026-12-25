@@ -38,11 +38,11 @@ func main() {
 	}
 	defer sqlDB.Close()
 
-	owner, err := service.New(db).SeedOwner(cfg.AdminEmail, cfg.AdminPassword)
+	owner, err := service.New(db).Seed(cfg.AdminEmail, cfg.AdminPassword)
 	if err != nil {
 		log.Printf("seed: %v", err)
 		os.Exit(1)
 	}
 
-	log.Printf("seed: owner %s ready", owner.Email)
+	log.Printf("seed: owner %s and initial data ready", owner.Email)
 }

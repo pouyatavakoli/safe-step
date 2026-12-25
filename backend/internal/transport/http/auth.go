@@ -79,13 +79,28 @@ func (a *authAPI) loadUser(next http.Handler) http.Handler {
 	})
 }
 
+type meResponse struct {
+	userResponse
+	Role        service.Role              `json:"role"`
+	Permissions []service.PermissionGrant `json:"permissions"`
+}
+
 func (a *authAPI) me(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r.Context())
 	if !ok {
 		a.writeErrorStatus(w, http.StatusUnauthorized, "unauthorized", "login required")
 		return
 	}
-	a.writeJSON(w, http.StatusOK, newUserResponse(user))
+	access, err := a.service.Access(user.ID)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	a.writeJSON(w, http.StatusOK, meResponse{
+		userResponse: newUserResponse(user),
+		Role:         access.Role,
+		Permissions:  access.Permissions,
+	})
 }
 
 type registerRequest struct {

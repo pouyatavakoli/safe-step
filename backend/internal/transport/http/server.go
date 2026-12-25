@@ -46,6 +46,7 @@ func NewHandler(
 	mux.HandleFunc("POST /api/auth/login", auth.login)
 	mux.HandleFunc("POST /api/auth/logout", auth.logout)
 	mux.HandleFunc("GET /api/me", auth.me)
+	mux.Handle("GET /api/admin/me", auth.RequireAdmin(http.HandlerFunc(auth.adminMe)))
 	mux.HandleFunc("POST /api/auth/password/forgot", auth.forgotPassword)
 	mux.HandleFunc("POST /api/auth/password/reset", auth.resetPassword)
 	mux.HandleFunc("POST /api/auth/email/verify", auth.verifyEmail)

@@ -262,3 +262,58 @@ func TestLogin_BannedUser(t *testing.T) {
 		t.Fatalf("me status = %d", rec.Code)
 	}
 }
+
+func TestMe_RoleAndPermissions(t *testing.T) {
+	handler, svc := authTest(t)
+	owner := testutil.Owner(t, svc.DB)
+	admin := testutil.Admin(t, svc.DB, testutil.AdminGrantSpec{
+		PermissionKey: service.PermStatsView,
+		GrantedByID:   owner.ID,
+	})
+	user := testutil.User(t, svc.DB)
+
+	for _, tc := range []struct {
+		name      string
+		userID    uint
+		wantRole  string
+		wantCount int
+	}{
+		{"user", user.ID, "user", 0},
+		{"admin", admin.ID, "admin", 1},
+		{"owner", owner.ID, "owner", 10},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			token, _, err := svc.CreateSession(tc.userID, false)
+			if err != nil {
+				t.Fatalf("CreateSession: %v", err)
+			}
+			rec := send(handler, http.MethodGet, "/api/me", "",
+				&http.Cookie{Name: sessionCookieName, Value: token})
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, body %q", rec.Code, rec.Body.String())
+			}
+			var body struct {
+				Role        string                    `json:"role"`
+				Permissions []service.PermissionGrant `json:"permissions"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if body.Role != tc.wantRole {
+				t.Fatalf("role = %q, want %q", body.Role, tc.wantRole)
+			}
+			if body.Permissions == nil {
+				t.Fatal("permissions is null, want []")
+			}
+			if len(body.Permissions) != tc.wantCount {
+				t.Fatalf("permissions = %v, want %d", body.Permissions, tc.wantCount)
+			}
+			if tc.name == "admin" {
+				grant := body.Permissions[0]
+				if grant.Key != service.PermStatsView || grant.CityID != nil {
+					t.Fatalf("admin grant = %+v, want global stats.view", grant)
+				}
+			}
+		})
+	}
+}
