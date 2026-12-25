@@ -12,6 +12,7 @@ import { locationMessages } from "@/features/location/messages";
 import { mapMessages, type Time } from "./messages";
 import { arrange, landmarkScale, placeLandmarks, tokenPoint } from "./placing";
 import { catSpots, confidenceDots, mountains, scatter, streets } from "./scenery";
+import type { Size } from "./camera";
 import { useCamera } from "./useCamera";
 import type { CameraButtons } from "./ZoomButtons";
 
@@ -87,6 +88,27 @@ function Cat({ at: [x, y], says }: { at: Point; says: CityMap["mascot"]["says"] 
       <CatDrawing awake={awake} />
       <text x="8" y="-11">{awake ? says[language] : "z"}</text>
     </g>
+  );
+}
+
+/** Half of the widest name tag, and the room above it, in pixels. */
+const tagRoom = { side: 130, top: 64 };
+
+/** The name of the place under the pointer, large and clear. It moves away from the edges of the map. */
+function PlaceTag({ at: [x, y], gap, size, origin, dir, name, score, note }: { at: Point; /** Between the point and the tag. */ gap: number; size: Size; /** Where the visible map starts in its layer. */ origin: Point; dir: "ltr" | "rtl"; name: string; score: string | null; note: string }) {
+  const within = (value: number, low: number, high: number) => Math.max(low, Math.min(Math.max(low, high), value));
+  const [left, middle] = [within(x, 8, size.width - 8), within(y, 8, size.height - 8)];
+  const below = middle - gap < tagRoom.top;
+  // In the middle over its place, and further to one side near an edge.
+  const share = left < tagRoom.side ? left / (2 * tagRoom.side) : left > size.width - tagRoom.side ? 1 - (size.width - left) / (2 * tagRoom.side) : 0.5;
+  return (
+    <div className="place-tag" dir={dir} aria-hidden="true" style={{ left: origin[0] + left, top: origin[1] + middle + (below ? gap : -gap), transform: `translate(${-share * 100}%, ${below ? 0 : -100}%)` }}>
+      <strong>{name}</strong>
+      <span>
+        {score === null ? null : <b>{score}</b>}
+        {note}
+      </span>
+    </div>
   );
 }
 
@@ -225,6 +247,26 @@ export function Board({ city, areas, cats = noCats, onCat, here = null, label, t
     closeUp: catZoom,
   });
   const openNames = new Set(openPlaces.map((place) => place.slug));
+  const pointed = interactive && hovered ? city.find(hovered) : undefined;
+  const tag = () => {
+    if (!pointed || !drawn || !size) return null;
+    const open = openNames.has(pointed.slug);
+    const score = scoreOf(pointed.slug);
+    const [x, y] = open ? tokenPoint(pointed) : project(pointed.centre, liftAt(pointed.centre, false));
+    const token = arrangement.tokens.get(pointed.slug);
+    return (
+      <PlaceTag
+        at={[drawn.x + x * drawn.zoom, drawn.y + y * drawn.zoom]}
+        gap={token ? (token.dot ? 6 : 15) * token.scale * drawn.zoom + 10 : 10}
+        size={{ width: size.width, height: size.height * (1 - covered) }}
+        origin={[pad * size.width, pad * size.height]}
+        dir={locale === "fa" ? "rtl" : "ltr"}
+        name={nameOf(pointed)}
+        score={open && score !== null ? format.score(score) : null}
+        note={!open ? t.notOpen : managing ? t.isOpen : score === null ? t.noScore : t.safety[time]}
+      />
+    );
+  };
 
   const hereOn = useMemo(() => {
     if (!here) return null;
@@ -255,7 +297,11 @@ export function Board({ city, areas, cats = noCats, onCat, here = null, label, t
         aria-label={label}
         onPointerOver={(event) => event.pointerType === "mouse" && setHovered((event.target as Element).closest<SVGGElement>(".tile")?.dataset.slug ?? null)}
         onPointerLeave={() => setHovered(null)}
-        onFocus={(event) => reveal(event.target)}
+        onFocus={(event) => {
+          reveal(event.target);
+          if (event.target.matches(":focus-visible")) setHovered(event.target.closest<SVGGElement>(".tile")?.dataset.slug ?? null);
+        }}
+        onBlur={() => setHovered(null)}
         onAnimationEnd={() => setShaking(null)}
       >
         <defs>
@@ -352,6 +398,7 @@ export function Board({ city, areas, cats = noCats, onCat, here = null, label, t
             return <LivingCat key={one.id} cat={one} x={drawn.x + pad * size.width + x * drawn.zoom} y={drawn.y + pad * size.height + y * drawn.zoom} scale={scale * drawn.zoom} awake={drawn.zoom >= catZoom} onChoose={onCat} />;
           })}
         {drawn && size && hereOn && <span role="img" aria-label={l.here} className="you-are-here" style={{ left: drawn.x + pad * size.width + hereOn[0] * drawn.zoom, top: drawn.y + pad * size.height + hereOn[1] * drawn.zoom }} />}
+        {tag()}
       </div>
       {controls?.({ zoomIn: () => zoomBy(1.5), zoomOut: () => zoomBy(1 / 1.5), home: goHome, closest, furthest })}
       {interactive ? (

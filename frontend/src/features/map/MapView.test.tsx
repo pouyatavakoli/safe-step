@@ -38,6 +38,23 @@ describe("map", () => {
     expect(pushState).not.toHaveBeenCalled();
   });
 
+  it("names the place under a mouse, open or locked, and not under a finger", async () => {
+    connectSampleApi();
+    show(<MapView city="tehran" />);
+    await screen.findByRole("button", { name: /^Tajrish/ });
+    const tag = () => document.querySelector(".place-tag");
+    const point = (slug: string, pointerType: string) => fireEvent.pointerOver(tile(slug).querySelector(".face")!, { pointerType });
+    point("tajrish", "touch");
+    expect(tag()).toBeNull();
+    point("tajrish", "mouse");
+    expect(tag()).toHaveTextContent(/^Tajrish\d\.\dDaytime safety$/);
+    point("punak", "mouse");
+    expect(tag()).toHaveTextContent("PunakNot open yet");
+    fireEvent.click(screen.getByRole("button", { name: "Night" }));
+    point("tajrish", "mouse");
+    expect(tag()).toHaveTextContent("Night safety");
+  });
+
   it("opens a tile with the keyboard", async () => {
     connectSampleApi();
     show(<MapView city="tehran" />);
