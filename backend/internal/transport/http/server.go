@@ -11,6 +11,7 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/pouyatavakoli/safe-step/backend/internal/mail"
 	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 )
 
@@ -23,9 +24,21 @@ const (
 )
 
 // NewHandler returns the root handler of the API.
-func NewHandler(logger *slog.Logger, svc *service.Service, cookieSecure bool) http.Handler {
+func NewHandler(
+	logger *slog.Logger,
+	svc *service.Service,
+	cookieSecure bool,
+	mailer mail.Mailer,
+	appURL string,
+) http.Handler {
 	a := &api{logger: logger}
-	auth := &authAPI{api: a, service: svc, cookieSecure: cookieSecure}
+	auth := &authAPI{
+		api:          a,
+		service:      svc,
+		cookieSecure: cookieSecure,
+		mailer:       mailer,
+		appURL:       appURL,
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", a.health)
@@ -33,6 +46,10 @@ func NewHandler(logger *slog.Logger, svc *service.Service, cookieSecure bool) ht
 	mux.HandleFunc("POST /api/auth/login", auth.login)
 	mux.HandleFunc("POST /api/auth/logout", auth.logout)
 	mux.HandleFunc("GET /api/me", auth.me)
+	mux.HandleFunc("POST /api/auth/password/forgot", auth.forgotPassword)
+	mux.HandleFunc("POST /api/auth/password/reset", auth.resetPassword)
+	mux.HandleFunc("POST /api/auth/email/verify", auth.verifyEmail)
+	mux.HandleFunc("POST /api/auth/email/resend", auth.resendVerification)
 
 	return a.middleware(auth.loadUser(a.routes(mux)))
 }

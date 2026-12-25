@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/pouyatavakoli/safe-step/backend/internal/mail"
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 )
@@ -15,6 +16,8 @@ type authAPI struct {
 	*api
 	service      *service.Service
 	cookieSecure bool
+	mailer       mail.Mailer
+	appURL       string
 }
 
 // userResponse is what the API says about the logged-in user. It is separate
@@ -115,6 +118,8 @@ func (a *authAPI) register(w http.ResponseWriter, r *http.Request) {
 		a.writeError(w, err)
 		return
 	}
+	// A mail failure must never undo a completed registration.
+	a.sendVerifyEmail(r.Context(), user.ID, user.Email)
 	a.writeJSON(w, http.StatusCreated, newUserResponse(user))
 }
 
