@@ -18,7 +18,7 @@ import { contentMessages } from "@/features/content/messages";
 import { PostList } from "@/features/content/PostList";
 import type { CityMap, Landmark, Place } from "@/features/map/city";
 import { landmarkPieces } from "@/features/map/landmarks";
-import { mapMessages } from "@/features/map/messages";
+import { mapMessages, type Time } from "@/features/map/messages";
 import { useFullPlaceName } from "@/features/map/usePlaceName";
 import { PlaceShape } from "@/features/map/PlaceShape";
 import { SafetySummary } from "@/features/safety/SafetySummary";
@@ -30,15 +30,15 @@ import { nearbyOpen, type Nearby } from "./nearby";
 import { RateDialog } from "./RateDialog";
 import { ScoreTable } from "./ScoreTable";
 
-type Props = { city: CityMap; place: Place; locked: boolean; onClose: () => void; /** Called when scores may have changed. */ onChanged: () => void; /** Every cat on the map. */ cats?: readonly Cat[]; onCat?: (cat: Cat) => void; /** The open neighbourhoods before and after this one. */ steps?: { previous: Step; next: Step } | null; /** Every neighbourhood with its status, to suggest open ones near a locked one. */ areas?: readonly MapArea[]; /** Above everything else, for admins. */ admin?: ReactNode };
+type Props = { city: CityMap; place: Place; locked: boolean; /** Which score the map shows. */ time?: Time; onClose: () => void; /** Called when scores may have changed. */ onChanged: () => void; /** Every cat on the map. */ cats?: readonly Cat[]; onCat?: (cat: Cat) => void; /** The open neighbourhoods before and after this one. */ steps?: { previous: Step; next: Step } | null; /** Every neighbourhood with its status, to suggest open ones near a locked one. */ areas?: readonly MapArea[]; /** Above everything else, for admins. */ admin?: ReactNode };
 
-export function PlacePanel({ city, place, locked, onClose, onChanged, cats = [], onCat = () => {}, steps = null, areas = [], admin }: Props) {
+export function PlacePanel({ city, place, locked, time, onClose, onChanged, cats = [], onCat = () => {}, steps = null, areas = [], admin }: Props) {
   const ref: PlaceRef = { city_slug: city.slug, neighborhood_slug: place.slug };
   const landmarks = <Landmarks list={city.landmarksIn(place.slug)} />;
   return (
     <Frame place={place} onClose={onClose} steps={steps}>
       {admin}
-      {locked ? <Locked landmarks={landmarks} city={city.slug} nearby={nearbyOpen(city, place, areas)} /> : <Open key={place.slug} place={ref} onChanged={onChanged} landmarks={landmarks} cats={<CatsHere place={ref} cats={cats.filter((cat) => samePlace(cat, ref))} onCat={onCat} />} />}
+      {locked ? <Locked landmarks={landmarks} city={city.slug} nearby={nearbyOpen(city, place, areas)} /> : <Open key={place.slug} place={ref} time={time} onChanged={onChanged} landmarks={landmarks} cats={<CatsHere place={ref} cats={cats.filter((cat) => samePlace(cat, ref))} onCat={onCat} />} />}
     </Frame>
   );
 }
@@ -142,7 +142,7 @@ function Landmarks({ list }: { list: readonly Landmark[] }) {
   );
 }
 
-function Open({ place, onChanged, cats, landmarks }: { place: PlaceRef; onChanged: () => void; cats: ReactNode; landmarks: ReactNode }) {
+function Open({ place, time, onChanged, cats, landmarks }: { place: PlaceRef; time?: Time; onChanged: () => void; cats: ReactNode; landmarks: ReactNode }) {
   const t = useMessages(placeMessages);
   const c = useMessages(contentMessages);
   const gate = useGate();
@@ -161,7 +161,7 @@ function Open({ place, onChanged, cats, landmarks }: { place: PlaceRef; onChange
         <PostList place={place} onNote={reload} />
       ) : (
         <div className="grid gap-6">
-          <ScoreTable score={data.score} />
+          <ScoreTable score={data.score} shown={time} />
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => gate(() => setRating(true))}>{data.my_rating ? t.changeRating : t.rate}</Button>
             <Button variant="plain" onClick={() => void share(placePath(place), nameOf(place))}>
