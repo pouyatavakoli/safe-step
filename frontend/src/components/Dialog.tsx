@@ -1,12 +1,20 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useMessages } from "@/lib/i18n/client";
+import { useUnsent } from "@/lib/useUnsent";
+import { Button } from "./Button";
 import { CloseButton } from "./CloseButton";
+import { shared } from "./messages";
 
 /** A window over the page. Render it only while it is needed. */
-export function Dialog({ title, actions, onClose, children }: { title: ReactNode; /** Buttons beside the one that closes. */ actions?: ReactNode; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, actions, unsent = false, onClose, children }: { title: ReactNode; /** There is text that nobody sent yet, so closing asks first. */ unsent?: boolean; /** Buttons beside the one that closes. */ actions?: ReactNode; onClose: () => void; children: ReactNode }) {
   const id = useId();
+  const t = useMessages(shared);
   const dialog = useRef<HTMLDialogElement>(null);
+  const [asking, setAsking] = useState(false);
+  useUnsent(unsent);
+  const close = () => (unsent ? setAsking(true) : onClose());
 
   // Before the browser removes the window, so that it can give the focus back to the button that opened it.
   useLayoutEffect(() => {
@@ -21,7 +29,7 @@ export function Dialog({ title, actions, onClose, children }: { title: ReactNode
       aria-labelledby={id}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        close();
       }}
       className="m-auto max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] max-w-lg overflow-auto rounded-xl bg-paper p-6 text-ink backdrop:bg-ink/60"
     >
@@ -31,9 +39,22 @@ export function Dialog({ title, actions, onClose, children }: { title: ReactNode
         </h2>
         <div className="-m-2 flex">
           {actions}
-          <CloseButton onClick={onClose} />
+          <CloseButton onClick={close} />
         </div>
       </div>
+      {asking && unsent && (
+        <div role="alertdialog" aria-label={t.unsent} className="sticky top-0 z-10 mb-4 rounded-lg bg-warn-soft p-4">
+          <p className="font-semibold">{t.unsent}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" autoFocus onClick={() => setAsking(false)}>
+              {t.keepWriting}
+            </Button>
+            <Button size="sm" variant="plain" onClick={onClose}>
+              {t.throwAway}
+            </Button>
+          </div>
+        </div>
+      )}
       {children}
     </dialog>
   );

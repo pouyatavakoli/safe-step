@@ -55,8 +55,8 @@ export function Friends() {
         <Loading />
       ) : (
         <>
-          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
-            <SearchField label={t.search} value={query} onChange={setQuery} className="self-end sm:max-lg:col-span-2" />
+          <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-[2fr_1fr_1fr]">
+            <SearchField label={t.search} placeholder={t.searchShort} value={query} onChange={setQuery} className="self-end max-lg:col-span-2" />
             <SelectField label={t.breed} value={breed} onChange={(event) => setBreed(event.target.value as CatBreed | "")}>
               <option value="">{t.everyBreed}</option>
               {breeds.map((one) => (

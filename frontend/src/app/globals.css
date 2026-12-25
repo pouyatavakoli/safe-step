@@ -45,6 +45,34 @@
     cursor: pointer;
   }
 
+  /* A second tap is a tap, not a zoom. Pressing shows on the thing itself, not as a grey box. */
+  a,
+  button,
+  input,
+  label,
+  select,
+  summary {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (pointer: coarse) {
+    :is(a, button, summary):active {
+      opacity: 0.75;
+    }
+  }
+
+  /* Numbers under each other line up. */
+  table,
+  dl,
+  li {
+    font-variant-numeric: tabular-nums;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
   :focus-visible {
     outline: 3px solid var(--color-sun);
     outline-offset: 2px;

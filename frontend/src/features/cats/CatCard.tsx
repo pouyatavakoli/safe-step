@@ -28,7 +28,7 @@ export function CatOwner({ cat }: { cat: Cat }) {
   return (
     <>
       {t.belongsTo}{" "}
-      <Link href={`/users/${cat.owner.id}`} className="link">
+      <Link href={`/users/${cat.owner.id}`} className="link inline-flex min-h-6 items-center">
         <bdi>{cat.owner.display_name}</bdi>
       </Link>
     </>

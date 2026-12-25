@@ -77,7 +77,7 @@ function FindCat() {
     >
       <h2 className="text-lg">{t.findOne}</h2>
       <div className="mt-2 flex max-w-xl gap-2">
-        <SearchField label={t.search} value={query} onChange={setQuery} className="flex-1" />
+        <SearchField label={t.search} placeholder={t.searchShort} value={query} onChange={setQuery} className="flex-1" />
         <Button type="submit" variant="plain">
           {t.find}
         </Button>

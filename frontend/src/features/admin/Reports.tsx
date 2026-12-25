@@ -7,7 +7,7 @@ import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
-import { inputClass } from "@/components/Field";
+import { Select } from "@/components/Field";
 import { FormError } from "@/components/FormError";
 import { shared } from "@/components/messages";
 import { SearchField } from "@/components/SearchField";
@@ -70,14 +70,14 @@ function ReportList({ status }: { status: "open" | "decided" }) {
     <>
       <div className="mb-4 flex flex-wrap gap-2.5">
         <SearchField label={t.searchReports} value={query} onChange={setQuery} className="w-full sm:max-w-80" />
-        <select aria-label={t.kindLabel} value={kind} onChange={(event) => setKind(event.target.value as ReportKind | "")} className={`${inputClass} !w-auto max-sm:flex-1`}>
+        <Select aria-label={t.kindLabel} value={kind} onChange={(event) => setKind(event.target.value as ReportKind | "")} className="max-sm:flex-1">
           <option value="">{t.everyKind}</option>
           {Object.entries(t.kinds).map(([key, label]) => (
             <option key={key} value={key}>
               {label}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
       {error ? (
         <LoadError error={error} retry={reload} />

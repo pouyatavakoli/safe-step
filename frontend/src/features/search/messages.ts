@@ -3,6 +3,7 @@ import { defineMessages } from "@/lib/i18n";
 export const searchMessages = defineMessages(
   {
     label: "Search places and cats",
+    short: "Search",
     cities: "Cities",
     places: "Neighbourhoods",
     cats: "Cats",
@@ -18,6 +19,7 @@ export const searchMessages = defineMessages(
   {
     fa: {
       label: "جست‌وجوی محله، شهر و گربه",
+      short: "جست‌وجو",
       cities: "شهرها",
       places: "محله‌ها",
       cats: "گربه‌ها",

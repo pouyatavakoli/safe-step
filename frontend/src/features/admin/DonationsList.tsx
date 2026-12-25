@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
-import { inputClass } from "@/components/Field";
+import { Select } from "@/components/Field";
 import { Pager } from "@/components/Pager";
 import { Marked, SearchField } from "@/components/SearchField";
 import { Loading, LoadError } from "@/components/Status";
@@ -34,14 +34,14 @@ export function DonationsList() {
     <section aria-label={t.donations}>
       <div className="mb-4 flex flex-wrap gap-2.5">
         <SearchField label={t.search} value={query} onChange={filter(setQuery)} className="w-full sm:max-w-96" />
-        <select aria-label={t.status} value={status} onChange={(event) => filter(setStatus)(event.target.value)} className={`${inputClass} !w-auto max-sm:flex-1`}>
+        <Select aria-label={t.status} value={status} onChange={(event) => filter(setStatus)(event.target.value)} className="max-sm:flex-1">
           <option value="">{t.everyStatus}</option>
           {Object.entries(t.statuses).map(([key, label]) => (
             <option key={key} value={key}>
               {label}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
       {error ? (
         <LoadError error={error} retry={reload} />

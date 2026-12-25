@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n/client";
 import type { Content } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
+import { useUnsent } from "@/lib/useUnsent";
 import { useSubmit } from "@/lib/useSubmit";
 import { contentMessages } from "./messages";
 import { ActionButton, Entry } from "./PostCard";
@@ -56,6 +57,7 @@ function ReplyForm({ parent, onSent }: { parent: Content; onSent: () => void }) 
   const gate = useGate();
   const errorText = useErrorText();
   const [body, setBody] = useState("");
+  useUnsent(body.trim() !== "");
   const [checked, setChecked] = useState(false);
   const { busy, error, submit } = useSubmit(async () => {
     setChecked(true);

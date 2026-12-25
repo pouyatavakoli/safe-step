@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { Suspense, useCallback, useMemo, useState } from "react";
 import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
-import { inputClass } from "@/components/Field";
+import { Select } from "@/components/Field";
 import { Pager } from "@/components/Pager";
 import { SearchField } from "@/components/SearchField";
 import { Loading, LoadError } from "@/components/Status";
@@ -145,19 +145,19 @@ function PlaceTable({ city, areas, setStatus }: { city: CityMap; areas: MapArea[
     <>
       <div className="mb-4 flex flex-wrap gap-2.5">
         <SearchField label={t.search} value={query} onChange={filter(setQuery)} className="w-full sm:max-w-80" />
-        <select aria-label={t.statusLabel} value={status} onChange={(e) => filter(setStatusFilter)(e.target.value as PlaceStatus | "")} className={`${inputClass} !w-auto max-sm:flex-1`}>
+        <Select aria-label={t.statusLabel} value={status} onChange={(e) => filter(setStatusFilter)(e.target.value as PlaceStatus | "")} className="max-sm:flex-1">
           <option value="">{t.anyStatus}</option>
           <option value="open">{t.status.open}</option>
           <option value="locked">{t.status.locked}</option>
-        </select>
-        {city.districts.length > 0 && <select aria-label={t.district} value={districtText} onChange={(e) => filter(setDistrict)(e.target.value)} className={`${inputClass} !w-auto max-sm:flex-1`}>
+        </Select>
+        {city.districts.length > 0 && <Select aria-label={t.district} value={districtText} onChange={(e) => filter(setDistrict)(e.target.value)} className="max-sm:flex-1">
           <option value="">{t.anyDistrict}</option>
           {city.districts.map((number) => (
             <option key={number} value={number}>
               {t.district} {format.number(number)}
             </option>
           ))}
-        </select>}
+        </Select>}
       </div>
 
       {chosen.length > 0 && (

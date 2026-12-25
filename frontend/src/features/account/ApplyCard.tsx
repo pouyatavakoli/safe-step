@@ -9,6 +9,7 @@ import { useErrorText } from "@/components/useErrorText";
 import { api } from "@/lib/api";
 import { useFormat, useMessages } from "@/lib/i18n/client";
 import type { Me } from "@/lib/types";
+import { useUnsent } from "@/lib/useUnsent";
 import { useSubmit } from "@/lib/useSubmit";
 import { accountMessages } from "./messages";
 
@@ -24,6 +25,7 @@ export function ApplyCard({ me }: { me: Me }) {
   const [sent, setSent] = useState(false);
   const karmaNeeded = me.karma_to_apply;
   const karma = me.post_karma + me.comment_karma;
+  useUnsent(!sent && message.trim() !== "");
   const valid = message.trim() !== "" && [...message.trim()].length <= longest;
   const { busy, error, submit } = useSubmit(async () => {
     setChecked(true);
