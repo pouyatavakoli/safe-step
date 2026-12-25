@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import hamedan from "@/features/cities/maps/hamedan";
+import shiraz from "@/features/cities/maps/shiraz";
 import tehran from "@/features/cities/maps/tehran";
 import { contains } from "./geometry";
 
 const { find: findPlace, landmarks, landmarksIn, search: searchPlaces } = tehran;
 
-describe.each([tehran, hamedan])("shapes of $slug", ({ places }) => {
+describe.each([tehran, hamedan, shiraz])("shapes of $slug", ({ places }) => {
   it("has unique slugs that the API accepts", () => {
     expect(new Set(places.map((p) => p.slug)).size).toBe(places.length);
     expect(places.filter((p) => !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(p.slug))).toEqual([]);
@@ -39,6 +40,24 @@ describe("landmarks", () => {
     expect(hamedan.landmarks.filter((landmark) => !landmark.slug || !hamedan.find(landmark.slug))).toEqual([]);
     expect(home).toMatchObject({ Hegmataneh: "hegmataneh", "Stone Lion": "sang-e-shir", "Tomb of Avicenna": "bu-ali-tomb", "Tomb of Baba Taher": "baba-taher", "Ganjnameh inscriptions": "ganjnameh" });
     expect(hamedan.landmarks.filter((landmark) => landmark.ancient)).toHaveLength(3);
+  });
+
+  it("stand in the right neighbourhood of Shiraz", () => {
+    const home = Object.fromEntries(shiraz.landmarks.map((landmark) => [landmark.en, landmark.slug]));
+    expect(shiraz.landmarks.filter((landmark) => !landmark.slug || !shiraz.find(landmark.slug))).toEqual([]);
+    expect(home).toMatchObject({ "Tomb of Hafez": "hafezieh", "Eram Garden": "eram", "Shiraz Airport": "shiraz-airport", "Shah Cheragh": "shahcheragh-astaneh" });
+  });
+
+  it("show Persepolis and the tomb of Cyrus in the north-east of Shiraz, off every tile", () => {
+    const [cyrus, persepolis] = shiraz.horizon;
+    expect([cyrus!.en, persepolis!.en]).toEqual(["Tomb of Cyrus", "Persepolis"]);
+    for (const { at } of shiraz.horizon) {
+      expect(shiraz.places.some((place) => place.rings.some((ring) => contains(ring, at)))).toBe(false);
+      const zand = shiraz.find("zand")!.centre;
+      expect(at[0]).toBeGreaterThan(zand[0]);
+      expect(at[1]).toBeLessThan(zand[1]);
+    }
+    expect(cyrus!.kilometres).toBeGreaterThan(persepolis!.kilometres);
   });
 
   it("tell what happened at the oldest places", () => {

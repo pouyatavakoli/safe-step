@@ -29,7 +29,7 @@ describe("cities", () => {
     show(<CityList />);
     expect(await screen.findByRole("link", { name: /Tehran.*40 neighbourhoods open/ })).toHaveAttribute("href", "/tehran");
     expect(screen.getByRole("heading", { name: "Isfahan" }).closest("li")).toHaveTextContent("Not open yet");
-    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tehran", "/hamedan"]);
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tehran", "/hamedan", "/shiraz"]);
   });
 
   it("uses Persian names", async () => {

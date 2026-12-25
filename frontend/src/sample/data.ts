@@ -39,8 +39,8 @@ export const adminGrants: { admin: number; key: PermissionKey; city: number | nu
 export const cities: Omit<City, "open_count" | "total_count">[] = [
   { id: 1, name: "Tehran", slug: "tehran", status: "open" },
   { id: 6, name: "Hamedan", slug: "hamedan", status: "open" },
+  { id: 3, name: "Shiraz", slug: "shiraz", status: "open" },
   { id: 2, name: "Isfahan", slug: "isfahan", status: "locked" },
-  { id: 3, name: "Shiraz", slug: "shiraz", status: "locked" },
   { id: 4, name: "Tabriz", slug: "tabriz", status: "locked" },
   { id: 5, name: "Yazd", slug: "yazd", status: "locked" },
 ];
@@ -64,6 +64,9 @@ export const cats: { owner: number; breed: CatBreed; name: string; city: string;
   { owner: 4, breed: "immortal", name: "Arash", city: "hamedan", slug: "hegmataneh", activity: "guard", daysLeft: 52 },
   { owner: 2, breed: "lion", name: "Alvand", city: "hamedan", slug: "sang-e-shir", activity: "sleep", daysLeft: 18 },
   { owner: 6, breed: "scribe", name: "Shirin", city: "hamedan", slug: "ganjnameh", activity: "groom", daysLeft: 27 },
+  { owner: 6, breed: "lotus", name: "Golnar", city: "shiraz", slug: "eram", activity: "sleep", daysLeft: 34 },
+  { owner: 2, breed: "griffin", name: "Simorgh", city: "shiraz", slug: "darvazeh-ghoran", activity: "guard", daysLeft: 71 },
+  { owner: 4, breed: "gardener", name: "Bahar", city: "shiraz", slug: "hafezieh", activity: "play", daysLeft: 9 },
 ];
 
 /** The neighbourhoods that are open, for each city. */
@@ -78,6 +81,12 @@ export const openSlugs: Record<string, Set<string>> = {
     `hegmataneh hegmataneh-boulevard bu-ali-tomb baba-taher emamzadeh-abdollah sang-e-shir ganjnameh abbas-abad abbas-abad-hill eram-park eram-boulevard
   shohada-street ekbatan-street shariati-street takhti-street mosalla-hill jolan hammam-e-ghaleh shahnaz pardis ostadan etemadieh kuche-meshki
   upper-saidieh lower-saidieh jahad-square bu-ali-sina-university darreh-morad-beyg honarestan farhang`.split(/\s+/),
+  ),
+  shiraz: new Set(
+    `eram zand hafezieh darvazeh-ghoran shahcheragh-astaneh dezak shahrdari god-e-araban-darb-e-sheikh siah-sang golkub shah-dai-dabbagh-khaneh
+  baharestan-hejrat darvazeh-esfahan rahnamaei ferdowsi saadi-cinema molla-sadra afif-abad ghasrodasht khold-e-barin bagh-e-takht-1 bagh-e-takht-3
+  atlasi adabiat-crossroads golestan-haft-tanan neyestan-saadi saadi-town south-saadieh mahdi-abad chogia shiraz-university
+  ghasr-e-abu-nasr sattarkhan neshat abiverdi`.split(/\s+/),
   ),
 };
 

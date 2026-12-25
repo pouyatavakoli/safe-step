@@ -21,6 +21,8 @@ const pages: { path: string; as?: string; open?: (page: Page) => Promise<void> }
   { path: "/tehran?place=tajrish", as: "neda", open: (page) => page.getByRole("tabpanel").getByRole("button").first().click() },
   { path: "/hamedan" },
   { path: "/hamedan?place=hegmataneh", as: "neda" },
+  { path: "/shiraz" },
+  { path: "/shiraz?place=ghasr-e-abu-nasr", as: "neda" },
   { path: "/login" },
   { path: "/register", open: (page) => page.locator("form button[type=submit]").click() },
   { path: "/forgot-password" },

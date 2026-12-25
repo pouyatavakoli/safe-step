@@ -7,6 +7,7 @@ import names from "./maps/names.json";
 const maps: Record<string, () => Promise<{ default: CityMap }>> = {
   tehran: () => import("./maps/tehran"),
   hamedan: () => import("./maps/hamedan"),
+  shiraz: () => import("./maps/shiraz"),
 };
 
 export const firstCity = "tehran";

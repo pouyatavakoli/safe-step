@@ -347,4 +347,172 @@ export const landmarkPieces = {
       <path className="win" fill="#35536b" d="M-20-10h2.2v4H-20zM-16-10h2.2v4H-16zM-12-10h2.2v4H-12zM7-10h2.2v4H7zM11-10h2.2v4H11zM15-10h2.2v4H15z" />
     </>
   ),
+  arg: (
+    <>
+      <g className="wall">
+        <path d="M-19 1v-13h38V1Z" fill="#cf9660" />
+        <path d="M-19-12v-2h2v2h2v-2h2v2h2v-2h2v2h2v-2h2v2h2v-2h2v2h2v-2h2v2h2v-2h2v2h2v-2h2v2h2v-2h2v2h2v-2h2v2Z" fill="#cf9660" />
+        <path d="M-24 2v-20h9V2a4.5 1.6 0 0 1-9 0ZM15 2v-20h9V2a4.5 1.6 0 0 1-9 0Z" fill="#e0ad78" />
+        <path d="M-18.6 3.4V-18h3.6V2a4.5 1.6 0 0 1-3.6 1.4ZM20.4 3.4V-18H24V2a4.5 1.6 0 0 1-3.6 1.4Z" fill="#a96f3b" />
+        <path d="M-25-18v-2.4h11v2.4ZM14-18v-2.4h11v2.4Z" fill="#efc997" />
+        <path d="m-23-13 1.6-1.8 1.6 1.8-1.6 1.8ZM-23-8.4l1.6-1.8 1.6 1.8-1.6 1.8ZM16-13l1.6-1.8 1.6 1.8-1.6 1.8ZM16-8.4l1.6-1.8 1.6 1.8-1.6 1.8Z" fill="#a96f3b" />
+        <path d="M-4.4 1v-8.6L0-11l4.4 3.4V1Z" fill="#1f8f9c" />
+        <path d="M-2.8 1v-7.4L0-8.6l2.8 2.2V1Z" fill="#4b2a1a" />
+      </g>
+    </>
+  ),
+  hafez: (
+    <>
+      <path className="leaf" d="M-21 2C-14-3 14-3 21 2 14 6.6-14 6.6-21 2Z" fill="#7fbb62" />
+      <g className="wall">
+        <path d="M-13 2 -11-1.4h22L13 2Z" fill="#e8e2d4" />
+        <path d="M-3.4-1.4v-2.4h6.8v2.4Z" fill="#fff" />
+        <path d="M-9-1.4V-13M-5.2-1.4V-13M5.2-1.4V-13M9-1.4V-13" stroke="#f3eddd" strokeWidth="1.7" />
+        <path d="M-8.2-1.4V-13M-4.4-1.4V-13M6-1.4V-13M9.8-1.4V-13" stroke="#b9ae99" strokeWidth=".6" />
+        <path d="M-12-13h24v-2.4h-24Z" fill="#f3eddd" />
+        <path d="M-10-15.4C-9.4-20-4.6-20.6 0-25 4.6-20.6 9.4-20 10-15.4Z" fill="#5f9f8f" />
+        <path d="M0-25C4.6-20.6 9.4-20 10-15.4H4C5-19 2.4-22 0-25Z" fill="#3f7a6c" />
+      </g>
+    </>
+  ),
+  saadi: (
+    <>
+      <g className="wall">
+        <path d="M-17 1v-9H3v9Z" fill="#efe3cd" />
+        <path d="M-14.6 1v-6.6h3.4V1ZM-9.6 1v-6.6h3.4V1Z" fill="#c9a88a" />
+        <path d="M0 1v-17h15V1Z" fill="#e3cfae" />
+        <path d="M11 1v-17h4V1Z" fill="#bba07a" />
+        <path d="M2-13.6V1M5-13.6V1M8-13.6V1M10.6-13.6V1" stroke="#8a4a3a" strokeWidth="1.5" />
+        <path d="M0-16h15v-1.8H0Z" fill="#f7ecd8" />
+        <path d="M2-17.8C1.6-23 4.6-25.4 7.5-28.4 10.4-25.4 13.4-23 13-17.8Z" fill="#2aa5a4" />
+        <path d="M7.5-28.4C10.4-25.4 13.4-23 13-17.8H9.4C10.4-22 9.4-25.6 7.5-28.4Z" fill="#1b7a7c" />
+      </g>
+      <path className="leaf" d="M-21 1c-1-6 .4-11 1.8-14 1.4 3 2.8 8 1.8 14ZM17 1c-1-6 .4-11 1.8-14 1.4 3 2.8 8 1.8 14Z" fill="#2f7a45" />
+    </>
+  ),
+  eram: (
+    <>
+      <path className="leaf" d="M-23 0c-1.2-8 .4-15 2.2-19 1.8 4 3.4 11 2.2 19ZM18.6 0c-1.2-8 .4-15 2.2-19C22.600-15 24.2-8 23 0Z" fill="#2f7a45" />
+      <g className="wall">
+        <path d="M-15 0v-12h30V0Z" fill="#f3dcae" />
+        <path d="M9 0v-12h6V0Z" fill="#d0b27c" />
+        <path d="M-6-12c0-7 12-7 12 0ZM-14-12c0-4 6-4 6 0ZM8-12c0-4 6-4 6 0Z" fill="#2a8fa8" />
+        <path d="M-4.4-12c0-4.8 8.800-4.8 8.800 0Z" fill="#f2b8c0" />
+        <path d="M-5 0v-11.4M-1.8 0v-11.4M1.8 0v-11.4M5 0v-11.4" stroke="#fffaf0" strokeWidth="1.3" />
+        <path d="M-15-6h9M6-6h9" stroke="#b81e45" strokeWidth=".9" />
+      </g>
+      <path className="win" fill="#35536b" d="M-13-10.4h2.200v3h-2.200zM-9.600-10.4h2.200v3h-2.200zM-13-4.400h2.200V-1h-2.200zM-9.600-4.400h2.200V-1h-2.200zM7.400-10.4h2.200v3H7.400zM10.800-10.4H13v3h-2.200zM7.400-4.400h2.200V-1H7.400zM10.800-4.400H13V-1h-2.200z" />
+      <path d="M-13 2h26l3 4.400h-32Z" fill="#2aa5c4" />
+      <path d="M-8 4.200q2.400-1.300 4.800 0t4.800 0 4.800 0" stroke="#d5f3f8" strokeWidth=".8" fill="none" />
+    </>
+  ),
+  pinkmosque: (
+    <>
+      <g className="wall">
+        <path d="M-17 0v-11h34V0Z" fill="#f0cdbb" />
+        <path d="M-8 0v-19H8V0Z" fill="#e79aa6" />
+        <path d="M5 0v-19h3V0Z" fill="#c26f82" />
+        <path d="M-6 0v-9.600C-6-13.600-2.600-14.600 0-17 2.600-14.600 6-13.600 6-9.600V0Z" fill="#fbe9e1" />
+        <path d="M-4 0v-8.600C-4-11.600-1.600-12.400 0-14 1.600-12.400 4-11.600 4-8.600V0Z" fill="#a34d63" />
+        <path d="M-8-19v-4.600h2.400V-19ZM5.600-19v-4.600H8V-19Z" fill="#f7d9cf" />
+        <path d="M-9-23.600h4.400l-2.200-2.800ZM4.600-23.600H9l-2.200-2.800Z" fill="#2a8fa8" />
+      </g>
+      <path d="M-15.400-1.400v-6h1.500v6Z" fill="#d6334f" />
+      <path d="M-13.900-1.400v-6h1.500v6ZM12.400-1.400v-6h1.500v6Z" fill="#f2b632" />
+      <path d="M-12.400-1.400v-6h1.500v6ZM10.900-1.400v-6h1.500v6Z" fill="#2f7fb8" />
+      <path d="M-10.900-1.400v-6h1.500v6ZM9.400-1.400v-6h1.500v6Z" fill="#3c8a4d" />
+      <path d="M13.900-1.400v-6h1.500v6Z" fill="#d6334f" />
+    </>
+  ),
+  qurangate: (
+    <>
+      <path className="leaf" d="M-26 1-20-9-14-13-11 1ZM11 1l3-12 6 3 6 9Z" fill="#a08c70" />
+      <g className="wall">
+        <path d="M-12 1v-18h24V1Z" fill="#ecd6a8" />
+        <path d="M8 1v-18h4V1Z" fill="#c4a56d" />
+        <path d="M-7 1v-9.600C-7-13-3-14.400 0-16.600 3-14.400 7-13 7-8.600V1Z" fill="#2a8fa8" />
+        <path d="M-5 1v-8.600C-5-11-2.200-12.200 0-14 2.200-12.200 5-11 5-7.600V1Z" fill="#17324d" />
+        <path d="M-12-17h24v-1.800h-24Z" fill="#f8ebcb" />
+        <path d="M-8-18.800v-5H8v5Z" fill="#ecd6a8" />
+        <path d="M-6-18.800v-3.200a1.400 1.400 0 0 1 2.800 0v3.200ZM-1.400-18.800v-3.200a1.400 1.400 0 0 1 2.800 0v3.200ZM3.200-18.800v-3.200a1.400 1.400 0 0 1 2.800 0v3.200Z" fill="#8a6a3a" />
+        <path d="M-9-23.800H9v-1.400H-9Z" fill="#2a8fa8" />
+      </g>
+    </>
+  ),
+  mirrorshrine: (
+    <>
+      <g className="wall">
+        <path d="M-15 0v-9h30V0Z" fill="#dfe9ea" />
+        <path d="M9 0v-9h6V0Z" fill="#aebfc4" />
+        <path d="M-7-9v-4H7v4Z" fill="#f3f7f7" />
+        <path d="M-6-13C-10-19-4-23 0-28 4-23 10-19 6-13Z" fill="#2aa5a4" />
+        <path d="M0-28C4-23 10-19 6-13H2.400C5-19 3-23 0-28Z" fill="#1b7a7c" />
+        <path d="M-5.600-15h11.200" stroke="#f2c23e" strokeWidth="1.200" />
+        <path d="M0-28v-3.400" stroke="#b8862f" strokeWidth=".9" />
+        <path d="M-14-9v-10h2.600v10ZM11.400-9v-10H14v10Z" fill="#cfdcde" />
+        <path d="M-14.600-19h3.800l-1.900-3.400ZM10.800-19h3.800l-1.900-3.400Z" fill="#2aa5a4" />
+        <path d="m-10-7 1.200 2-1.200 2-1.200-2ZM10-7l1.200 2-1.200 2-1.200-2ZM-6-7l1.200 2L-6-3l-1.200-2ZM6-7l1.200 2L6-3 4.800-5Z" fill="#8fd6e6" />
+        <path d="M-2.600 0v-4.600L0-7l2.600 2.400V0Z" fill="#b8862f" />
+      </g>
+    </>
+  ),
+  fortress: (
+    <>
+      <path className="leaf" d="M-24 3C-18-6-8-9 1-9S19-5 24 3Z" fill="#b08a5a" />
+      <g className="wall">
+        <path d="M-15-4v-7h5v3h7v-6h6v5h6v-3h6v8Z" fill="#d9b98a" />
+        <path d="M-13-4v-7h3v3h3v4ZM0-4v-10h3v5h2v5ZM12-4v-8h3v8Z" fill="#ab8656" />
+        <path d="M-6 2v-9h2V2ZM3 2v-9h2V2ZM-7.400-7H6.400v-2.200H-7.400Z" fill="#8d8478" />
+        <path d="M-7.400-9.200H6.400l-.8-1.200H-6.600Z" fill="#b4aa9c" />
+      </g>
+    </>
+  ),
+  village: (
+    <>
+      <path className="leaf" d="M-20 1C-16-12-4-20 6-19S20-8 21 1Z" fill="#8f7d64" />
+      <g className="wall">
+        <path d="M-15 1v-6h11v6ZM-3 1v-6H8v6ZM-10-5v-6H1v6ZM3-5v-6h10v6ZM-3-11v-6H7v6Z" fill="#d9b98a" />
+        <path d="M-7 1v-6h3v6ZM5 1v-6h3v6ZM-2-5v-6h3v6ZM10-5v-6h3v6ZM4-11v-6h3v6Z" fill="#ab8656" />
+        <path d="M-15.600-5h12.200v-1.200h-12.200ZM-3.600-5H8.600v-1.200H-3.600ZM-10.600-11H1.600v-1.200h-12.200ZM2.400-11h11.200v-1.200H2.400ZM-3.600-17H7.600v-1.200H-3.600Z" fill="#6b4a2f" />
+      </g>
+      <path className="win" fill="#35536b" d="M-13-3.200h2V-1h-2zM-1-3.200h2V-1h-2zM-7.600-9.200h2V-7h-2zM5-9.200h2V-7H5zM-.6-15.200h2V-13h-2z" />
+    </>
+  ),
+  /** The terrace of Persepolis: the Gate of All Nations with its two bulls, tall columns with bull heads, and the great stairs. */
+  persepolis: (
+    <>
+      <path className="leaf" d="M-52 8C-44-8-20-12 4-12S46-6 53 8C40 17-40 17-52 8Z" fill="#b59a72" />
+      <g className="wall">
+        <path d="M-42 7v-8h84v8Z" fill="#cdbb9c" />
+        <path d="M-42 7v-8h84v2h-82v6Z" fill="#e4d6ba" />
+        <path d="M4 7 10 1.400h22L38 7Z" fill="#a8946f" />
+        <path d="M8 7l3.600-4h18.800L34 7ZM13 1.400l2-1.600h12l2 1.600Z" fill="#ddcdb0" />
+        <path d="M-36-1v-21h7V-1ZM-20-1v-21h7V-1Z" fill="#d3c0a0" />
+        <path d="M-32-1v-21h3V-1ZM-16-1v-21h3V-1Z" fill="#a8946f" />
+        <path d="M-38-22h27v-3h-27Z" fill="#e9dcc2" />
+        <path d="M-41-1v-9C-41-14-38-15-37-13l.6 3.600L-34-1ZM-8-1v-9C-8-14-11-15-12-13l-.6 3.600L-15-1Z" fill="#b8a27c" />
+        <path d="M-41-10C-43.400-13-42-17-39-16.400-37.400-16-36.800-14.400-37-13ZM-8-10C-5.600-13-7-17-10-16.400-11.600-16-12.200-14.400-12-13Z" fill="#a8946f" />
+        <path d="M-40-7C-45-9-46-15-44-19c1.600 3 4 5 6 6ZM-9-7C-4-9-3-15-5-19c-1.600 3-4 5-6 6Z" fill="#d9c8a8" />
+        <path d="M3-1v-30M10-1v-30M17-1v-30M24-1v-30M31-1v-24M38-1v-14" stroke="#e4d6ba" strokeWidth="2.800" />
+        <path d="M4-1v-30M11-1v-30M18-1v-30M25-1v-30M32-1v-24M39-1v-14" stroke="#a8946f" strokeWidth=".8" />
+        <path d="M-1-31c-.8-2.600.6-4.600 2.400-4.200L3-34l1.600-1.200C6.400-35.600 7.800-33.600 7-31ZM6-31c-.8-2.600.6-4.600 2.400-4.200L10-34l1.600-1.200c1.800-.4 3.200 1.600 2.400 4.200ZM13-31c-.8-2.600.6-4.600 2.400-4.200L17-34l1.600-1.200c1.800-.4 3.200 1.600 2.400 4.200ZM20-31c-.8-2.600.6-4.600 2.400-4.200L24-34l1.600-1.200c1.800-.4 3.200 1.600 2.400 4.200Z" fill="#c9b48e" />
+      </g>
+    </>
+  ),
+  /** The tomb of Cyrus at Pasargadae: a stone house on six steps. */
+  cyrus: (
+    <>
+      <path className="leaf" d="M-28 5C-22-3 22-3 28 5 20 11-20 11-28 5Z" fill="#8fae62" />
+      <g className="wall">
+        <path d="M-18 4V0h36v4ZM-15.500 0v-3h31v3ZM-13-3v-2.800h26V-3ZM-11-5.800v-2.400h22v2.400ZM-9.200-8.200v-2.200H9.200v2.200ZM-7.800-10.400v-1.800H7.800v1.800Z" fill="#e4dac4" />
+        <path d="M10 4V0h8v4ZM8.500 0v-3h7v3ZM7-3v-2.800h6V-3ZM6-5.800v-2.400h5v2.400ZM5-8.200v-2.200h4.200v2.200ZM4.300-10.400v-1.800h3.500v1.800Z" fill="#b3a68a" />
+        <path d="M-18 0h36M-15.500-3h31M-13-5.800h26M-11-8.200h22M-9.200-10.400H9.200" stroke="#a09275" strokeWidth=".6" />
+        <path d="M-6-12.200V-21H6v8.800Z" fill="#efe6d2" />
+        <path d="M2.600-12.200V-21H6v8.800Z" fill="#b3a68a" />
+        <path d="M-7-21 0-27l7 6Z" fill="#d9cdb2" />
+        <path d="M0-27l7 6H3Z" fill="#a09275" />
+        <path d="M-3.400-12.200v-5h2.800v5Z" fill="#5a4c36" />
+      </g>
+    </>
+  ),
 };

@@ -25,8 +25,8 @@ const layouts = new WeakMap<CityMap, ReturnType<typeof layOut>>();
 const layOut = (city: CityMap) => ({
   northToSouth: [...city.places].sort((a, b) => a.centre[1] - b.centre[1]),
   mountains: mountains(city),
-  /** The whole board, open and closed. */
-  open: cornersOf(city.places, true),
+  /** Everything a visitor can move to. */
+  all: bounds([...city.places.flatMap((place) => place.rings[0]!.map((point) => project(point, liftAt(place.centre, true)))), ...city.horizon.flatMap(({ at: [x, y] }) => [project([x - 90, y - 70]), project([x + 90, y + 50])])]),
   closed: cornersOf(city.places, false),
   boxes: new Map(city.places.map((place) => [place.slug, cornersOf([place], true)])),
   rooms: new Map(city.places.map((place) => [place.slug, edgeDistance(place.rings[0]!, place.centre)])),
@@ -162,7 +162,7 @@ export function Board({ city, areas, cats = noCats, onCat, label, time = "day", 
   const { attach, drawn, size, pad, handlers, wasDragged, zoomBy, goHome, reveal: bringIntoView } = useCamera({
     interactive,
     home: homeBox,
-    limits: layout.open,
+    limits: layout.all,
     margin: managing ? { width: 80, height: 160 } : { width: 80, height: 90 },
     target: chosen ? tokenPoint(chosen) : null,
     targetZoom: placeZoom,
@@ -243,6 +243,21 @@ export function Board({ city, areas, cats = noCats, onCat, label, time = "day", 
         {drawn && size && (
           <g transform={`translate(${drawn.x + pad * size.width} ${drawn.y + pad * size.height}) scale(${drawn.zoom})`}>
             {city.ridge.side === "north" && <Mountains {...layout.mountains} />}
+            {city.horizon.map((far) => {
+              const [x, y] = project(far.at);
+              const name = far[locale === "fa" ? "fa" : "en"];
+              return (
+                <g key={far.en} className="horizon" role="img" aria-label={t.far(name, format.number(far.kilometres))}>
+                  <Piece name={far.kind} x={x} y={y} scale={1.4} />
+                  <text x={x} y={y + 32}>
+                    {name}
+                  </text>
+                  <text className="distance" x={x} y={y + 46}>
+                    {t.kilometres(format.number(far.kilometres))}
+                  </text>
+                </g>
+              );
+            })}
             {layout.northToSouth.map((place) => {
               const open = openNames.has(place.slug);
               const score = scoreOf(place.slug);
