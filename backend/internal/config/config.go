@@ -10,9 +10,13 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// defaultHTTPAddr is used when HTTP_ADDR is unset or blank. It listens on
-// loopback only.
-const defaultHTTPAddr = "127.0.0.1:8080"
+const (
+	// defaultHTTPAddr is used when HTTP_ADDR is unset or blank. It listens on
+	// loopback only.
+	defaultHTTPAddr = "127.0.0.1:8080"
+	defaultAppURL   = "http://localhost:3000"
+	defaultMailer   = "log"
+)
 
 // Config holds application configuration loaded from environment variables.
 type Config struct {
@@ -22,6 +26,8 @@ type Config struct {
 	HTTPAddr      string
 	// CookieSecure limits the session cookie to HTTPS. It defaults to true.
 	CookieSecure bool
+	AppURL       string
+	Mailer       string
 }
 
 // Load reads configuration from environment variables, optionally loading a .env
@@ -40,6 +46,8 @@ func Load() (Config, error) {
 		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
 		HTTPAddr:      strings.TrimSpace(os.Getenv("HTTP_ADDR")),
 		CookieSecure:  true,
+		AppURL:        strings.TrimSpace(os.Getenv("APP_URL")),
+		Mailer:        strings.TrimSpace(os.Getenv("MAILER")),
 	}
 	if cfg.HTTPAddr == "" {
 		cfg.HTTPAddr = defaultHTTPAddr
@@ -51,9 +59,18 @@ func Load() (Config, error) {
 		}
 		cfg.CookieSecure = secure
 	}
+	if cfg.AppURL == "" {
+		cfg.AppURL = defaultAppURL
+	}
+	if cfg.Mailer == "" {
+		cfg.Mailer = defaultMailer
+	}
 
 	if strings.TrimSpace(cfg.DatabaseURL) == "" {
 		return Config{}, errors.New("DATABASE_URL is required")
+	}
+	if cfg.Mailer != defaultMailer {
+		return Config{}, fmt.Errorf("unsupported MAILER %q: only %q is supported", cfg.Mailer, defaultMailer)
 	}
 
 	return cfg, nil
