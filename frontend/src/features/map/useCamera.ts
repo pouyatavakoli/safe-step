@@ -56,7 +56,13 @@ export function useCamera({ interactive, home, limits, margin, target, targetZoo
   const least = size ? Math.min(minZoom, fit(home, size, margin).zoom * 0.9) : minZoom;
 
   const paint = useCallback(() => {
-    if (layer.current && live.current && last.current) layer.current.style.transform = shift(live.current, last.current);
+    if (!layer.current || !live.current || !last.current) return;
+    const before = layer.current.style.transform;
+    const now = shift(live.current, last.current);
+    layer.current.style.transform = now;
+    // Set only when it changes, because the browser then looks at every shape again.
+    const [still, wasStill] = [shift(last.current, last.current) === now, !layer.current.classList.contains("is-shifted")];
+    if (before && still !== wasStill) layer.current.classList.toggle("is-shifted", !still);
   }, []);
 
   // Runs right after React drew the board for a new camera, before the browser shows it.

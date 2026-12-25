@@ -44,7 +44,7 @@ Names and slugs are unique inside one city, so a neighbourhood is always a pair:
 - `Loading` in `components/Status.tsx` is the only loading state. It shows the niloofar after 200 ms.
 - `BackButton`, `Steps` and `CloseButton` in `components/` are the only buttons for moving around. `lib/trail.ts` knows whether going back stays on the site.
 - `features/location` finds the neighbourhood around the visitor. The position stays on the device. `cities/world.ts` holds the place of each city in the world, also for cities without a map.
-- `placing.ts` decides where scores, names, landmarks and cats stand, so that none covers another. Give a new landmark its size there.
+- `placing.ts` decides where scores, names, landmarks and cats stand, so that none covers another. Give a new landmark its size there. Names without room are left out, so `PlaceTag` in `Board.tsx` shows the name of the place under the mouse or the keyboard.
 
 - The outlines come from OpenStreetMap, under the ODbL licence. Every map must show "© OpenStreetMap contributors".
 - Shared borders were simplified together, so neighbouring tiles have no gaps between them.

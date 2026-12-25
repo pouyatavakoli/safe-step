@@ -18,6 +18,7 @@
   --gap: #0f6d73;
   --locked: #2f9698;
   --locked-side: #1c777b;
+  --locked-near: #46a9a9;
   --road: #fff8e580;
   --snow: #ffffff;
   --token-face: var(--color-token);
@@ -40,6 +41,7 @@
   --gap: #0b2338;
   --locked: #1e435f;
   --locked-side: #15344d;
+  --locked-near: #2b5878;
   --road: #ffe7a62e;
   --snow: #93a7ba;
   --peak-far: #40566a;
@@ -192,6 +194,56 @@
   paint-order: stroke;
   font-weight: 600;
   text-anchor: middle;
+}
+
+/* The tag says the name, so the small one steps aside. */
+.board .is-raised .name {
+  opacity: 0;
+}
+
+@media (hover: hover) {
+  .board .tile.can-choose:hover .face {
+    stroke: #fff;
+    stroke-width: 2.4;
+  }
+
+  .board .tile.can-choose:not(.is-open):hover .face {
+    fill: var(--locked-near);
+  }
+}
+
+.board .place-tag {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  width: max-content;
+  max-width: 240px;
+  padding: 6px 14px 8px;
+  border-radius: 10px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  box-shadow: 0 2px 10px #0b233840;
+  text-align: center;
+  pointer-events: none;
+}
+
+.board .place-tag strong {
+  font: 400 19px/1.35 var(--font-display);
+}
+
+.board .place-tag span {
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.board .place-tag b {
+  margin-inline-end: 6px;
+  color: var(--color-ink);
+}
+
+.board :is(.is-moving, .is-shifted) > .place-tag {
+  display: none;
 }
 
 .board .living-cat {
