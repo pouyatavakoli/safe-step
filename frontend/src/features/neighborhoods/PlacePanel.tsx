@@ -1,6 +1,7 @@
 "use client";
 
 import { LockClosedIcon, ShareIcon } from "@heroicons/react/24/outline";
+import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/Button";
 import { CloseButton } from "@/components/CloseButton";
@@ -22,21 +23,22 @@ import { useFullPlaceName } from "@/features/map/usePlaceName";
 import { PlaceShape } from "@/features/map/PlaceShape";
 import { SafetySummary } from "@/features/safety/SafetySummary";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
-import type { Cat, NeighborhoodDetail, PlaceRef } from "@/lib/types";
+import type { Cat, MapArea, NeighborhoodDetail, PlaceRef } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { placeMessages } from "./messages";
+import { nearbyOpen, type Nearby } from "./nearby";
 import { RateDialog } from "./RateDialog";
 import { ScoreTable } from "./ScoreTable";
 
-type Props = { city: CityMap; place: Place; locked: boolean; onClose: () => void; /** Called when scores may have changed. */ onChanged: () => void; /** Every cat on the map. */ cats?: readonly Cat[]; onCat?: (cat: Cat) => void; /** The open neighbourhoods before and after this one. */ steps?: { previous: Step; next: Step } | null; /** Above everything else, for admins. */ admin?: ReactNode };
+type Props = { city: CityMap; place: Place; locked: boolean; onClose: () => void; /** Called when scores may have changed. */ onChanged: () => void; /** Every cat on the map. */ cats?: readonly Cat[]; onCat?: (cat: Cat) => void; /** The open neighbourhoods before and after this one. */ steps?: { previous: Step; next: Step } | null; /** Every neighbourhood with its status, to suggest open ones near a locked one. */ areas?: readonly MapArea[]; /** Above everything else, for admins. */ admin?: ReactNode };
 
-export function PlacePanel({ city, place, locked, onClose, onChanged, cats = [], onCat = () => {}, steps = null, admin }: Props) {
+export function PlacePanel({ city, place, locked, onClose, onChanged, cats = [], onCat = () => {}, steps = null, areas = [], admin }: Props) {
   const ref: PlaceRef = { city_slug: city.slug, neighborhood_slug: place.slug };
   const landmarks = <Landmarks list={city.landmarksIn(place.slug)} />;
   return (
     <Frame place={place} onClose={onClose} steps={steps}>
       {admin}
-      {locked ? <Locked landmarks={landmarks} /> : <Open key={place.slug} place={ref} onChanged={onChanged} landmarks={landmarks} cats={<CatsHere place={ref} cats={cats.filter((cat) => samePlace(cat, ref))} onCat={onCat} />} />}
+      {locked ? <Locked landmarks={landmarks} city={city.slug} nearby={nearbyOpen(city, place, areas)} /> : <Open key={place.slug} place={ref} onChanged={onChanged} landmarks={landmarks} cats={<CatsHere place={ref} cats={cats.filter((cat) => samePlace(cat, ref))} onCat={onCat} />} />}
     </Frame>
   );
 }
@@ -73,8 +75,10 @@ function Frame({ place, onClose, steps, children }: { place: Place; onClose: () 
   );
 }
 
-function Locked({ landmarks }: { landmarks: ReactNode }) {
+function Locked({ landmarks, city, nearby }: { landmarks: ReactNode; city: string; nearby: Nearby[] }) {
   const t = useMessages(placeMessages);
+  const format = useFormat();
+  const fa = useLocale() === "fa";
   return (
     <div className="grid gap-6">
       <div className="flex gap-3 rounded-lg bg-wash p-4">
@@ -84,6 +88,30 @@ function Locked({ landmarks }: { landmarks: ReactNode }) {
           <p className="text-muted">{t.lockedLead}</p>
         </div>
       </div>
+      {nearby.length > 0 && (
+        <section>
+          <h3 className="text-lg">{t.nearby}</h3>
+          <ul className="mt-2 grid gap-2.5">
+            {nearby.map(({ place, score, kilometres }) => (
+              <li key={place.slug}>
+                <Link href={placePath({ city_slug: city, neighborhood_slug: place.slug })} className="flex min-h-16 items-center gap-3.5 rounded-xl border border-line px-3.5 py-2 hover:border-teal">
+                  <PlaceShape place={place} className="h-10 w-12 shrink-0" />
+                  <span className="min-w-0">
+                    <strong className="block truncate">{fa ? place.fa : place.en}</strong>{" "}
+                    <span className="block text-sm text-muted">{t.away(format.score(kilometres))}</span>
+                  </span>{" "}
+                  {score !== null && (
+                    <span className="ms-auto shrink-0 text-end">
+                      <span className="block font-display text-xl leading-tight">{format.score(score)}</span>{" "}
+                      <span className="block text-[13px] text-muted">{t.overall}</span>
+                    </span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {landmarks}
     </div>
   );

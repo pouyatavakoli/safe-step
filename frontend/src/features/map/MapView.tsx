@@ -123,7 +123,7 @@ export function MapView({ city: slug }: { city: string }) {
   const area = areas.find((one) => one.slug === place?.slug);
   return (
     <div className="relative flex h-full">
-      {place && !editing && <PlacePanel city={city} place={place} locked={area?.status !== "open"} admin={manager && area && <PanelStatus key={area.id} city={slug} area={area} onChanged={reload} />} onClose={() => showPlace(slug, null)} onChanged={reload} cats={cats} onCat={setMet} steps={steps} />}
+      {place && !editing && <PlacePanel city={city} place={place} locked={area?.status !== "open"} areas={areas} admin={manager && area && <PanelStatus key={area.id} city={slug} area={area} onChanged={reload} />} onClose={() => showPlace(slug, null)} onChanged={reload} cats={cats} onCat={setMet} steps={steps} />}
       {met && <CatDialog cat={met} among={cats} onCat={setMet} onClose={() => setMet(null)} />}
       <div className="relative min-w-0 flex-1">
         <Board

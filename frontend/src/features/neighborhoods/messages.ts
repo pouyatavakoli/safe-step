@@ -15,8 +15,10 @@ export const placeMessages = defineMessages(
     landmarks: "Famous places here",
     rate: "Rate it",
     changeRating: "Change my rating",
-    lockedTitle: "This tile is still face down",
+    lockedTitle: "Not open yet",
     lockedLead: "We open neighbourhoods one by one, once people who live there have checked them.",
+    nearby: "Open near here",
+    away: (n: string) => `${n} km away`,
     rateTitle: (name: string) => `Rate ${name}`,
     questions: {
       overall: ["Overall", "1 is poor, 5 is excellent"],
@@ -48,8 +50,10 @@ export const placeMessages = defineMessages(
       landmarks: "جاهای نام‌آشنای اینجا",
       rate: "امتیاز بدهید",
       changeRating: "تغییر امتیاز من",
-      lockedTitle: "این کاشی هنوز برنگشته است",
+      lockedTitle: "هنوز باز نشده",
       lockedLead: "محله‌ها را یکی‌یکی باز می‌کنیم، وقتی اهالی آن‌ها را بررسی کرده باشند.",
+      nearby: "محله‌های باز نزدیک اینجا",
+      away: (n) => `در ${n} کیلومتری`,
       rateTitle: (name) => `امتیاز به ${name}`,
       questions: {
         overall: ["در مجموع", "۱ ضعیف، ۵ عالی"],

@@ -36,7 +36,10 @@ test("a tile on the map opens its neighbourhood, and a locked one stays shut", a
   await expect(page).toHaveURL(/\/tehran$/);
 
   const panel = await findPlace(page, "Punak");
-  await expect(panel.getByText("This tile is still face down")).toBeVisible();
+  await expect(panel.getByText("Not open yet")).toBeVisible();
+  // It is no dead end.
+  const nearby = panel.getByRole("link", { name: /km away/ });
+  await expect(nearby).toHaveCount(3);
   await expect(panel.getByRole("button", { name: "Rate it" })).toHaveCount(0);
 });
 
