@@ -146,7 +146,7 @@ export function Entry({ content, onChange, details, actions }: { content: Conten
       {dialog === "edit" && <EditDialog content={content} onClose={close} onSaved={onChange} />}
       {dialog === "delete" && <DeleteDialog content={content} onClose={close} onDeleted={() => onChange({ ...content, status: "deleted" })} />}
       {moderate}
-      {dialog === "report" && <ReportDialog content={content} onClose={close} />}
+      {dialog === "report" && <ReportDialog about="contents" id={content.id} onClose={close} />}
     </div>
   );
 }

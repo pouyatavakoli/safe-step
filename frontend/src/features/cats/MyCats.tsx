@@ -20,15 +20,26 @@ import { useFormat, useMessages } from "@/lib/i18n/client";
 import type { CatShop, MyCat } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { useSubmit } from "@/lib/useSubmit";
+import { contentMessages } from "@/features/content/messages";
 import { careMessages } from "./careMessages";
 import { CatPicture } from "./CatArt";
 import { HomeOptions, homeKey, useHomes } from "./homes";
 import { catMessages } from "./messages";
+import { MyDonations } from "./MyDonations";
 import { activities, catLink, catNamePattern, daysUntil, maxCatName, priceOf } from "./rules";
 import { usePay } from "./usePay";
 
-/** A person's own cats, for their dashboard. */
+/** A person's own cats and donations, for their dashboard. */
 export function MyCats() {
+  return (
+    <>
+      <CatList />
+      <MyDonations />
+    </>
+  );
+}
+
+function CatList() {
   const t = useMessages(careMessages);
   const { data: cats, error, reload } = useApi<MyCat[]>("/me/cats");
   const { data: shop } = useApi<CatShop>("/cats/shop");
@@ -60,6 +71,7 @@ export function MyCats() {
 }
 
 function CatRow({ cat, onOpen }: { cat: MyCat; onOpen: (what: "time" | "change") => void }) {
+  const post = useMessages(contentMessages);
   const t = useMessages(careMessages);
   const format = useFormat();
   const nameOf = useFullPlaceName();
@@ -78,7 +90,7 @@ function CatRow({ cat, onOpen }: { cat: MyCat; onOpen: (what: "time" | "change")
         </span>
         {cat.hidden_reason !== null && (
           <span className="mt-1 block text-sm">
-            <Badge tone="bad">{t.hidden}</Badge> {t.hiddenWhy(cat.hidden_reason)}
+            <Badge tone="bad">{t.hidden}</Badge> {t.hiddenWhy(post.reasons[cat.hidden_reason] ?? cat.hidden_reason)}
           </span>
         )}
       </div>

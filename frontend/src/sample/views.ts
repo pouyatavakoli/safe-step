@@ -1,6 +1,6 @@
 import { samePlace } from "@/features/cities/cities";
-import type { PlaceRef, AdminCat, AdminUser, CatFriends, Income, MyCat, Ban, Content, MapArea, Me, NeighborhoodDetail, Notification, Permission, PermissionKey, PublicUser, SafetyLine, Score, Cat, Donation } from "@/lib/types";
-import type { Store, StoredArea, StoredContent, StoredNotification, StoredUser, StoredCat, StoredDonation } from "./store";
+import type { AdminDonation, AdminDonationDetail, DonationEvent, Report, PlaceRef, AdminCat, AdminUser, CatFriends, Income, MyCat, Ban, Content, MapArea, Me, NeighborhoodDetail, Notification, Permission, PermissionKey, PublicUser, SafetyLine, Score, Cat, Donation } from "@/lib/types";
+import type { Store, StoredArea, StoredContent, StoredNotification, StoredUser, StoredCat, StoredDonation, StoredReport } from "./store";
 
 export const everyPermission: PermissionKey[] = [
   "neighborhoods.manage", "content.moderate", "reports.review", "stats.view", "cities.manage",
@@ -121,6 +121,12 @@ export function content(store: Store, c: StoredContent, viewer?: StoredUser): Co
   };
 }
 
+/** For admins, who also read what they removed. What the writer deleted is gone. */
+export function fullContent(store: Store, c: StoredContent, viewer?: StoredUser): Content {
+  const row = content(store, c, viewer);
+  return c.status === "removed" ? { ...row, title: c.title, body: c.body, url: c.url, option_ids: c.option_ids, author: person(store, c.author_id) } : row;
+}
+
 /** Groups notes by their exact choices, as docs/RULES.md describes. */
 function safety(store: Store, place: PlaceRef): SafetyLine[] {
   const groups = new Map<string, StoredContent[]>();
@@ -174,10 +180,11 @@ export const adminCat = (store: Store, x: StoredCat): AdminCat => ({
   ...myCat(store, x),
   owner: person(store, x.owner_id),
   paid: store.donations.filter((d) => d.cat_id === x.id && d.status === "paid").reduce((sum, d) => sum + d.amount, 0),
+  donation_id: store.donations.find((d) => d.cat_id === x.id && d.kind === "cat")?.id ?? null,
 });
 
 export function friends(store: Store): CatFriends {
-  const ids = new Set(store.donations.filter((d) => d.status === "paid" && !d.anonymous).map((d) => d.user_id));
+  const ids = new Set(store.donations.filter((d) => d.status === "paid" && !d.deleted && !d.anonymous).map((d) => d.user_id));
   const people = store.users.filter((u) => ids.has(u.id)).map(({ id, display_name }) => ({ id, display_name }));
   return { cats: shownCats(store).sort((a, b) => b.id - a.id), people };
 }
@@ -202,6 +209,30 @@ export function warnLeaving(store: Store, u: StoredUser) {
 export function donation(store: Store, { id, kind, status, amount, days, anonymous, created_at, cat_id }: StoredDonation): Donation {
   const found = store.cats.find((x) => x.id === cat_id);
   return { id, kind, status, amount, days, anonymous, created_at, cat: found ? cat(store, found) : null };
+}
+
+export function adminDonation(store: Store, row: StoredDonation): AdminDonation {
+  const { id, kind, status, amount, days, anonymous, created_at, cat_id, user_id, deleted } = row;
+  const found = store.cats.find((x) => x.id === cat_id);
+  return { id, kind, status, amount, days, anonymous, created_at, deleted, person: person(store, user_id), cat: found ? adminCat(store, found) : null };
+}
+
+export function adminDonationDetail(store: Store, row: StoredDonation): AdminDonationDetail {
+  const paid: DonationEvent[] = row.status === "pending" ? [] : [{ at: row.created_at, what: row.status, by: null, text: "" }];
+  const cat = row.kind === "gift" ? [] : store.catEvents.filter((event) => event.cat_id === row.cat_id).map(({ at, what, by, text }) => ({ at, what, by, text }));
+  const deleted: DonationEvent[] = row.deleted ? [{ at: row.deleted.at, what: "deleted", by: row.deleted.by, text: row.deleted.reason }] : [];
+  return { ...adminDonation(store, row), events: [{ at: row.created_at, what: "started", by: null, text: "" }, ...paid, ...cat, ...deleted] };
+}
+
+export function report(store: Store, r: StoredReport): Report {
+  const row = r.kind === "post" ? store.contents.find((x) => x.id === r.target_id) : undefined;
+  const found = r.kind === "cat" ? store.cats.find((x) => x.id === r.target_id) : undefined;
+  const user = r.kind === "user" ? store.users.find((x) => x.id === r.target_id) : undefined;
+  const { id, kind, reason, details, status, created_at, decided_by, decided_at } = r;
+  return {
+    id, kind, reason, details, status, created_at, decided_by, decided_at, reporter: person(store, r.reporter_id),
+    content: row ? fullContent(store, row) : null, cat: found ? adminCat(store, found) : null, user: user ? adminUser(store, user) : null,
+  };
 }
 
 /** A payment that has started keeps its place on the map for this long. */

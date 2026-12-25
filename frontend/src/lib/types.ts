@@ -122,7 +122,7 @@ export type PostNeighbors = { previous: PostNeighbor | null; next: PostNeighbor 
 
 export type Notification = {
   id: number;
-  kind: "reply" | "post_removed" | "cat_hidden" | "cat_leaving" | "application_approved" | "application_rejected";
+  kind: "reply" | "post_removed" | "report_upheld" | "report_dismissed" | "donation_deleted" | "cat_changed" | "cat_hidden" | "cat_leaving" | "application_approved" | "application_rejected";
   read: boolean;
   created_at: string;
   /** Who replied. Empty for the other kinds, and when that account is deleted. */
@@ -136,14 +136,24 @@ export type Notification = {
 
 export type Page<T> = { items: T[]; total: number };
 
+export type ReportKind = "post" | "cat" | "user";
+export type ReportStatus = "open" | "upheld" | "dismissed";
 export type Report = {
   id: number;
+  kind: ReportKind;
   reason: string;
   details: string;
+  status: ReportStatus;
   created_at: string;
+  /** Who decided and when, once somebody has. */
+  decided_by: string | null;
+  decided_at: string | null;
   /** Empty when that account is deleted. */
   reporter: { id: number; display_name: string } | null;
-  content: Content;
+  /** What it is about: the one of the three that `kind` names. */
+  content: Content | null;
+  cat: AdminCat | null;
+  user: AdminUser | null;
 };
 
 export type AdminUser = PublicUser & { role: Exclude<Role, "guest">; ban: Ban | null };
@@ -158,7 +168,7 @@ export type Setting = { key: string; value: number };
 export type Activity = {
   id: number;
   actor: string;
-  action: "removed" | "dismissed" | "banned" | "unbanned" | "opened" | "locked" | "restored" | "hidden" | "shown" | "renamed";
+  action: "removed" | "dismissed" | "banned" | "unbanned" | "opened" | "locked" | "restored" | "hidden" | "shown" | "renamed" | "changed" | "deleted_donation";
   target: string;
   /** The neighbourhood that was opened or locked, when it was only one. */
   place: PlaceRef | null;
@@ -198,9 +208,21 @@ export type Donation = {
   cat: Cat | null;
   created_at: string;
 };
+/** A donation as the person who gave it sees it. */
+export type MyDonation = Donation & { deleted_reason: string | null };
 /** A cat as its own person sees it. */
 export type MyCat = Cat & { anonymous: boolean; hidden_reason: string | null };
-export type AdminCat = MyCat & { paid: number };
+export type AdminCat = MyCat & { paid: number; /** The payment that brought it. */ donation_id: number | null };
+export type DonationStatus = Donation["status"];
+/** A donation as admins see it. The person is empty when that account is deleted. */
+export type AdminDonation = Omit<Donation, "cat"> & {
+  person: { id: number; display_name: string } | null;
+  cat: AdminCat | null;
+  /** A deleted donation gives nothing any more. Its record stays for the accounts. */
+  deleted: { reason: string; by: string; at: string } | null;
+};
+export type DonationEvent = { at: string; what: "started" | "paid" | "cancelled" | "failed" | "changed" | "hidden" | "shown" | "deleted"; /** Empty for the person who gave. */ by: string | null; text: string };
+export type AdminDonationDetail = AdminDonation & { events: DonationEvent[] };
 export type CatFriends = { cats: Cat[]; /** People who gave and let us show their name. */ people: { id: number; display_name: string }[] };
 /** Money that arrived, in toman. */
 export type Income = { this_month: number; total: number; gifts: number; cats: number };

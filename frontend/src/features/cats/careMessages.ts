@@ -8,7 +8,7 @@ type Texts = {
   friends: string; friendsLead: string; friendsLink: string; nowHere: string; people: string; peopleLead: string; nobody: string;
   search: string; breed: string; everyBreed: string; everyCity: string; found: (n: number, shown: string) => string; noMatch: string; showAll: string; findOne: string; find: string;
   admin: string; thisMonth: string; total: string; fromGifts: string; catsNow: string; cat: string; place: string; person: string; paid: string; lastDay: string; status: string; actions: string; asksUnnamed: string;
-  shown: string; gone: string; rename: string; renameOf: (name: string) => string; newName: string; hide: string; hideOf: (name: string) => string; hideLead: string; reason: string; reasonError: string; unhide: string; unhideOf: (name: string) => string; unhideLead: string; done: string; noneYet: string; count: (n: string) => string;
+  shown: string; gone: string; hide: string; hideOf: (name: string) => string; hideLead: string; unhide: string; unhideOf: (name: string) => string; unhideLead: string; done: string; noneYet: string; count: (n: string) => string;
   prices: string; pricesLead: string; priceError: (min: string) => string; pricesSaved: string;
 };
 
@@ -72,14 +72,9 @@ export const careMessages = defineMessages<Texts>(
     asksUnnamed: "unnamed in public",
     shown: "On the map",
     gone: "Left",
-    rename: "Rename",
-    renameOf: (name) => `Rename ${name}`,
-    newName: "New name",
     hide: "Hide",
     hideOf: (name) => `Hide ${name}`,
     hideLead: "Nobody sees the cat until you show it again. Its time keeps running, and its person sees your reason.",
-    reason: "Reason",
-    reasonError: "Write a reason of up to 300 letters.",
     unhide: "Show",
     unhideOf: (name) => `Show ${name}`,
     unhideLead: "Everyone sees the cat again.",
@@ -151,14 +146,9 @@ export const careMessages = defineMessages<Texts>(
       asksUnnamed: "بی‌نام برای دیگران",
       shown: "روی نقشه",
       gone: "رفته",
-      rename: "تغییر نام",
-      renameOf: (name) => `تغییر نام ${name}`,
-      newName: "نام تازه",
       hide: "پنهان کردن",
       hideOf: (name) => `پنهان کردن ${name}`,
       hideLead: "تا وقتی دوباره نمایشش ندهید کسی گربه را نمی‌بیند. زمانش می‌گذرد و صاحبش دلیل شما را می‌بیند.",
-      reason: "دلیل",
-      reasonError: "دلیلی تا ۳۰۰ حرف بنویسید.",
       unhide: "نمایش",
       unhideOf: (name) => `نمایش ${name}`,
       unhideLead: "همه دوباره گربه را می‌بینند.",

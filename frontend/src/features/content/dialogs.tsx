@@ -67,14 +67,19 @@ export function DeleteDialog({ content, onClose, onDeleted }: Props & { onDelete
   );
 }
 
-export function ReportDialog({ content, onClose }: Props) {
+/** What people may say about each kind of thing. */
+const reasonsFor = { contents: ["Unkind language", "Spam", "Out of date", "Dangerous advice", "Other"], cats: ["Unkind language", "Spam", "Other"], users: ["Unkind language", "Spam", "Dangerous advice", "Other"] };
+
+/** Reports a post, a cat or a person to the admins. */
+export function ReportDialog({ about, id, onClose }: { about: keyof typeof reasonsFor; id: number; onClose: () => void }) {
   const t = useMessages(contentMessages);
   const toast = useToast();
   const errorText = useErrorText();
-  const [reason, setReason] = useState(Object.keys(t.reasons)[0]!);
+  const reasons = Object.entries(t.reasons).filter(([key]) => reasonsFor[about].includes(key));
+  const [reason, setReason] = useState(reasons[0]![0]);
   const [details, setDetails] = useState("");
   const { busy, error, submit } = useSubmit(async () => {
-    await api.post(`/contents/${content.id}/reports`, { reason, details: details.trim() });
+    await api.post(`/${about}/${id}/reports`, { reason, details: details.trim() });
     toast(t.reported);
     onClose();
   });
@@ -82,9 +87,9 @@ export function ReportDialog({ content, onClose }: Props) {
   return (
     <Dialog title={t.reportTitle} onClose={onClose}>
       <form onSubmit={submit} className="grid gap-4">
-        <p className="text-muted">{t.reportLead}</p>
+        <p className="text-muted">{t.reportLeads[about]}</p>
         <SelectField label={t.reason} value={reason} onChange={(e) => setReason(e.target.value)}>
-          {Object.entries(t.reasons).map(([key, label]) => (
+          {reasons.map(([key, label]) => (
             <option key={key} value={key}>
               {label}
             </option>

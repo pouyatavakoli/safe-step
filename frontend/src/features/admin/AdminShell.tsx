@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUturnLeftIcon, Bars3Icon, AdjustmentsHorizontalIcon, BuildingOffice2Icon, FlagIcon, HeartIcon, LightBulbIcon, MapIcon, Squares2X2Icon, UserGroupIcon, UsersIcon } from "@heroicons/react/24/outline";
+import { ArrowUturnLeftIcon, Bars3Icon, AdjustmentsHorizontalIcon, BuildingOffice2Icon, ChatBubbleLeftRightIcon, FlagIcon, HeartIcon, LightBulbIcon, MapIcon, Squares2X2Icon, UserGroupIcon, UsersIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ComponentType, type ReactNode } from "react";
@@ -38,6 +38,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     { href: "/admin/neighborhoods", label: p.neighborhoods, icon: MapIcon, show: needs("neighborhoods.manage") },
     { href: "/admin/cities", label: p.cities, icon: BuildingOffice2Icon, show: needs("cities.manage") },
     { href: "/admin/reports", label: m.reports, icon: FlagIcon, show: needs("reports.review") },
+    { href: "/admin/posts", label: m.allPosts, icon: ChatBubbleLeftRightIcon, show: needs("content.moderate") },
     { href: "/admin/users", label: m.users, icon: UsersIcon, show: needs("users.view") },
     { href: "/admin/team", label: team.team, icon: UserGroupIcon, show: needs("admins.manage") },
     { href: "/admin/safety", label: team.safety, icon: LightBulbIcon, show: needs("safety.manage") },
@@ -61,7 +62,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           {items
             .filter((item) => me && item.show(me))
             .map(({ href, label, icon: Icon }) => (
-              <Link key={href} href={href} aria-current={path === href ? "page" : undefined} className={`${row} aria-[current]:bg-white/15 aria-[current]:font-semibold`}>
+              <Link key={href} href={href} aria-current={path === href || (href !== "/admin" && path.startsWith(`${href}/`)) ? "page" : undefined} className={`${row} aria-[current]:bg-white/15 aria-[current]:font-semibold`}>
                 <Icon className="size-5 shrink-0" />
                 {label}
               </Link>

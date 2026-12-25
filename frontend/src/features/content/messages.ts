@@ -9,7 +9,7 @@ type ContentMessages = {
   writeTitle: (place: string) => string; kind: string; title: string; titleHint: string; body: string; bodyOptional: string; url: string; urlHint: string;
   notSure: string; publish: string; published: string; titleError: string; bodyError: string; urlError: string; noteError: string;
   editTitle: string; deleteTitle: string; deleteLead: string; deletedDone: string;
-  reportTitle: string; reportLead: string; reason: string; reasons: Record<string, string>; details: string; sendReport: string; reported: string; alreadyReported: string;
+  reportTitle: string; reportLeads: Record<"contents" | "cats" | "users", string>; reason: string; reasons: Record<string, string>; details: string; sendReport: string; reported: string; alreadyReported: string;
   photo: string;
   remove: string; restore: string; removeTitle: string; restoreTitle: string; removeLead: string; restoreLead: string; removeReason: string; reasonError: string; removedDone: string; restoredDone: string;
 };
@@ -68,7 +68,11 @@ export const contentMessages = defineMessages<ContentMessages>(
     deleteLead: "You cannot undo this. Replies from other people stay.",
     deletedDone: "Deleted.",
     reportTitle: "Report this",
-    reportLead: "An admin will read your report. The writer will not see who sent it.",
+    reportLeads: {
+      contents: "An admin will read your report. The writer will not see who sent it.",
+      cats: "An admin will read your report. The person who gave the cat will not see who sent it.",
+      users: "An admin will read your report. This person will not see who sent it.",
+    },
     reason: "Reason",
     reasons: {
       "Unkind language": "Unkind language",
@@ -146,8 +150,12 @@ export const contentMessages = defineMessages<ContentMessages>(
       deleteTitle: "حذف شود؟",
       deleteLead: "این کار برگشت‌پذیر نیست. پاسخ‌های دیگران باقی می‌ماند.",
       deletedDone: "حذف شد.",
-      reportTitle: "گزارش این مطلب",
-      reportLead: "یک مدیر گزارش شما را می‌خواند. نویسنده نمی‌بیند چه کسی آن را فرستاده است.",
+      reportTitle: "گزارش این مورد",
+      reportLeads: {
+        contents: "یک مدیر گزارش شما را می‌خواند. نویسنده نمی‌بیند چه کسی آن را فرستاده است.",
+        cats: "یک مدیر گزارش شما را می‌خواند. صاحب گربه نمی‌بیند چه کسی آن را فرستاده است.",
+        users: "یک مدیر گزارش شما را می‌خواند. این شخص نمی‌بیند چه کسی آن را فرستاده است.",
+      },
       reason: "دلیل",
       reasons: {
         "Unkind language": "زبان نامهربان",
@@ -159,7 +167,7 @@ export const contentMessages = defineMessages<ContentMessages>(
       details: "توضیح (اختیاری)",
       sendReport: "فرستادن گزارش",
       reported: "سپاس. یک مدیر آن را بررسی می‌کند.",
-      alreadyReported: "پیش‌تر این مطلب را گزارش کرده‌اید.",
+      alreadyReported: "پیش‌تر این مورد را گزارش کرده‌اید.",
       photo: "عکسی که یک بازدیدکننده گذاشته است",
       remove: "حذف به‌عنوان مدیر",
       restore: "بازگرداندن",

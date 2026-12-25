@@ -1,5 +1,12 @@
 "use client";
 
+import { FlagIcon } from "@heroicons/react/24/outline";
+import { useState } from "react";
+import { Button } from "@/components/Button";
+import { useGate } from "@/components/useGate";
+import { ReportDialog } from "@/features/content/dialogs";
+import { contentMessages } from "@/features/content/messages";
+import { useSession } from "@/lib/session";
 import { Avatar } from "@/components/Avatar";
 import { EmptyState } from "@/components/EmptyState";
 import { StatList } from "@/components/Stats";
@@ -15,6 +22,10 @@ import { accountMessages } from "./messages";
 /** What everyone can see about a person. */
 export function Profile({ id }: { id: string }) {
   const t = useMessages(accountMessages);
+  const post = useMessages(contentMessages);
+  const me = useSession();
+  const gate = useGate();
+  const [reporting, setReporting] = useState(false);
   const format = useFormat();
   const { data: user, error, reload } = useApi<PublicUser>(`/users/${id}`);
   const posts = usePages<Content>(`/users/${id}/contents?`);
@@ -30,6 +41,13 @@ export function Profile({ id }: { id: string }) {
           <h1 className="text-3xl [overflow-wrap:anywhere]">{user.display_name}</h1>
           <p className="text-muted">{t.since(format.date(user.created_at))}</p>
         </div>
+        {me?.id !== user.id && (
+          <Button variant="plain" className="md:ms-auto" onClick={() => gate(() => setReporting(true))}>
+            <FlagIcon className="size-5" />
+            {post.report}
+          </Button>
+        )}
+        {reporting && <ReportDialog about="users" id={user.id} onClose={() => setReporting(false)} />}
       </header>
       {user.bio && (
         <p dir="auto" className="mt-4 max-w-[62ch] whitespace-pre-line [overflow-wrap:anywhere]">

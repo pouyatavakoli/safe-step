@@ -206,6 +206,7 @@ describe("cats for admins", () => {
   it("changes a price", async () => {
     const api = signIn("owner");
     const { user } = show(<CatsAdmin />, { me: api.me });
+    await user.click(screen.getByRole("tab", { name: "Prices" }));
     const lion = await screen.findByLabelText("Lion of Susa");
     await user.clear(lion);
     await user.type(lion, "95000");
