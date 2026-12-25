@@ -3,8 +3,25 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+// unsetEnv clears a variable for the test and restores its previous value.
+func unsetEnv(t *testing.T, key string) {
+	t.Helper()
+	prev, had := os.LookupEnv(key)
+	if err := os.Unsetenv(key); err != nil {
+		t.Fatalf("unset %s: %v", key, err)
+	}
+	t.Cleanup(func() {
+		if had {
+			os.Setenv(key, prev)
+		} else {
+			os.Unsetenv(key)
+		}
+	})
+}
 
 func TestLoad_MissingDatabaseURL(t *testing.T) {
 	t.Setenv("DATABASE_URL", "")
@@ -158,6 +175,67 @@ func TestLoad_HTTPAddr(t *testing.T) {
 			}
 			if cfg.HTTPAddr != tc.want {
 				t.Fatalf("expected HTTPAddr %q, got %q", tc.want, cfg.HTTPAddr)
+			}
+		})
+	}
+}
+
+func TestConfig_UnknownMailer(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/safestep_test?sslmode=disable")
+
+	for _, tc := range []struct{ name, value string }{
+		{"unknown provider", "smtp"},
+		{"case mismatch", "LOG"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("MAILER", tc.value)
+			_, err := Load()
+			if err == nil {
+				t.Fatalf("expected error for MAILER=%q, got nil", tc.value)
+			}
+			if !strings.Contains(err.Error(), "MAILER") {
+				t.Fatalf("expected error to mention MAILER, got %v", err)
+			}
+		})
+	}
+
+	t.Run("log is accepted", func(t *testing.T) {
+		t.Setenv("MAILER", "log")
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load() returned error: %v", err)
+		}
+		if cfg.Mailer != "log" {
+			t.Fatalf("expected Mailer %q, got %q", "log", cfg.Mailer)
+		}
+	})
+}
+
+func TestConfig_AppURLDefault(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/safestep_test?sslmode=disable")
+	unsetEnv(t, "MAILER")
+
+	for _, tc := range []struct{ name, value, want string }{
+		{"unset uses default", "", "http://localhost:3000"},
+		{"blank uses default", "   ", "http://localhost:3000"},
+		{"set value is used", "https://safestep.example.test", "https://safestep.example.test"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.value == "" {
+				unsetEnv(t, "APP_URL")
+			} else {
+				t.Setenv("APP_URL", tc.value)
+			}
+
+			cfg, err := Load()
+			if err != nil {
+				t.Fatalf("Load() returned error: %v", err)
+			}
+			if cfg.AppURL != tc.want {
+				t.Fatalf("expected AppURL %q, got %q", tc.want, cfg.AppURL)
+			}
+			if cfg.Mailer != "log" {
+				t.Fatalf("expected default Mailer %q, got %q", "log", cfg.Mailer)
 			}
 		})
 	}

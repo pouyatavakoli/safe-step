@@ -2,15 +2,20 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 
 	"github.com/joho/godotenv"
 )
 
-// defaultHTTPAddr is used when HTTP_ADDR is unset or blank. It listens on
-// loopback only.
-const defaultHTTPAddr = "127.0.0.1:8080"
+const (
+	// defaultHTTPAddr is used when HTTP_ADDR is unset or blank. It listens on
+	// loopback only.
+	defaultHTTPAddr = "127.0.0.1:8080"
+	defaultAppURL   = "http://localhost:3000"
+	defaultMailer   = "log"
+)
 
 // Config holds application configuration loaded from environment variables.
 type Config struct {
@@ -18,6 +23,8 @@ type Config struct {
 	AdminEmail    string
 	AdminPassword string
 	HTTPAddr      string
+	AppURL        string
+	Mailer        string
 }
 
 // Load reads configuration from environment variables, optionally loading a .env
@@ -35,13 +42,24 @@ func Load() (Config, error) {
 		AdminEmail:    os.Getenv("ADMIN_EMAIL"),
 		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
 		HTTPAddr:      strings.TrimSpace(os.Getenv("HTTP_ADDR")),
+		AppURL:        strings.TrimSpace(os.Getenv("APP_URL")),
+		Mailer:        strings.TrimSpace(os.Getenv("MAILER")),
 	}
 	if cfg.HTTPAddr == "" {
 		cfg.HTTPAddr = defaultHTTPAddr
 	}
+	if cfg.AppURL == "" {
+		cfg.AppURL = defaultAppURL
+	}
+	if cfg.Mailer == "" {
+		cfg.Mailer = defaultMailer
+	}
 
 	if strings.TrimSpace(cfg.DatabaseURL) == "" {
 		return Config{}, errors.New("DATABASE_URL is required")
+	}
+	if cfg.Mailer != defaultMailer {
+		return Config{}, fmt.Errorf("unsupported MAILER %q: only %q is supported", cfg.Mailer, defaultMailer)
 	}
 
 	return cfg, nil
