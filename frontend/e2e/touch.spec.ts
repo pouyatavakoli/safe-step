@@ -106,7 +106,11 @@ test("the sheet follows the finger up, down and away", async ({ page }) => {
   await page.goto("/");
   const panel = await findPlace(page, "Bazaar");
   const touch = await fingers(page);
-  const top = async () => (await panel.boundingBox())!.y;
+  // A height read while the sheet still slides is a few pixels off.
+  const top = async () => {
+    await panel.evaluate((sheet) => Promise.all(sheet.getAnimations().map((slide) => slide.finished)));
+    return (await panel.boundingBox())!.y;
+  };
   await expect.poll(async () => Math.round(await top())).toBeLessThan(420);
   const half = await top();
   await touch([[200, half + 14]], [[200, half - 260]]);
