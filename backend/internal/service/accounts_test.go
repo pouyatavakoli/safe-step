@@ -2098,3 +2098,67 @@ func TestUpdateProfile_AvatarURLValidation(t *testing.T) {
 		t.Fatal("cleared avatar URL was not persisted")
 	}
 }
+
+func TestUserByEmail(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+
+	created, err := s.Register("lookup@example.test", "StrongPassword123!", "Lookup User")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	found, err := s.UserByEmail("  LOOKUP@example.test  ")
+	if err != nil {
+		t.Fatalf("UserByEmail: %v", err)
+	}
+	if found.ID != created.ID || found.Email != created.Email || found.PasswordHash != "" {
+		t.Fatalf("UserByEmail returned %+v", found)
+	}
+
+	if _, err := s.UserByEmail("unknown@example.test"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown email error = %v, want ErrNotFound", err)
+	}
+	if _, err := s.UserByEmail("not-an-email"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("invalid email error = %v, want ErrInvalid", err)
+	}
+}
+
+func TestResetPassword_EndsAllSessions(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+
+	user, err := s.Register("reset-sessions@example.test", "OldPassword123!", "Reset Sessions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	short, _, err := s.CreateSession(user.ID, false)
+	if err != nil {
+		t.Fatalf("CreateSession (short): %v", err)
+	}
+	long, _, err := s.CreateSession(user.ID, true)
+	if err != nil {
+		t.Fatalf("CreateSession (long): %v", err)
+	}
+
+	token, err := s.CreateToken(user.ID, "password_reset")
+	if err != nil {
+		t.Fatalf("CreateToken: %v", err)
+	}
+	if err := s.ResetPassword(token, "NewPassword456!"); err != nil {
+		t.Fatalf("ResetPassword: %v", err)
+	}
+
+	var count int64
+	if err := tx.Model(&models.Session{}).Where("user_id = ?", user.ID).Count(&count).Error; err != nil {
+		t.Fatalf("count sessions: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("%d sessions left after reset", count)
+	}
+	for _, value := range []string{short, long} {
+		if _, err := s.SessionUser(value); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("session error = %v, want ErrNotFound", err)
+		}
+	}
+}

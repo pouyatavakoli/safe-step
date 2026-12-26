@@ -2,8 +2,6 @@ package httpapi
 
 import (
 	"encoding/json"
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -23,10 +21,8 @@ var testNow = time.Date(2030, 1, 1, 12, 0, 0, 0, time.UTC)
 func authTest(t *testing.T) (http.Handler, *service.Service) {
 	t.Helper()
 
-	svc := service.New(testutil.NewDB(t))
-	svc.Now = func() time.Time { return testNow }
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return NewHandler(logger, svc, true), svc
+	handler, svc, _ := authTestWithMailer(t)
+	return handler, svc
 }
 
 // send makes one request. A nil cookie sends none.
