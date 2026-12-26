@@ -8,7 +8,7 @@ import { Button } from "@/components/Button";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Dialog } from "@/components/Dialog";
 import { EmptyState } from "@/components/EmptyState";
-import { TextArea } from "@/components/Field";
+import { SelectField, TextArea } from "@/components/Field";
 import { FormError } from "@/components/FormError";
 import { Pager } from "@/components/Pager";
 import { SearchField } from "@/components/SearchField";
@@ -30,6 +30,7 @@ import { adminMessages } from "./messages";
 import { moderationMessages } from "./moderationMessages";
 
 const pageSize = 20;
+const statuses = ["banned", "admins"];
 
 /** Nobody can ban the owner or themselves, and only the owner can ban an admin. */
 const canBan = (me: Me | null, user: AdminUser) =>
@@ -42,30 +43,49 @@ export function Users() {
   const me = useSession();
   const toast = useToast();
   const [query, setQuery] = useFilter("q", "");
+  const [inAddress, setStatus] = useFilter("status", "");
+  // The API refuses a value that it does not know. Here it means everyone.
+  const status = statuses.includes(inAddress) ? inAddress : "";
   const [page, setPage] = useState(0);
   const [chosen, setChosen] = useState<AdminUser | null>(null);
   const search = useDelayed(query.trim());
-  const { data, error, reload } = useApi<Page<AdminUser>>(`/admin/users?query=${encodeURIComponent(search)}&limit=${pageSize}&offset=${page * pageSize}`);
+  const { data, error, reload } = useApi<Page<AdminUser>>(`/admin/users?query=${encodeURIComponent(search)}${status && `&status=${status}`}&limit=${pageSize}&offset=${page * pageSize}`);
+  // The list gets shorter when a ban is lifted, so the page that was open may be gone.
+  const lastPage = data ? Math.max(0, Math.ceil(data.total / pageSize) - 1) : page;
+  if (page > lastPage) setPage(lastPage);
+  const filter = (set: (value: string) => void) => (value: string) => {
+    set(value);
+    setPage(0);
+  };
   const close = () => setChosen(null);
 
   return (
     <AdminPage title={t.users} needs="users.view">
-      <SearchField
-        label={t.search}
-        value={query}
-        onChange={(text) => {
-          setQuery(text);
-          setPage(0);
-        }}
-        className="mb-4 sm:max-w-80"
-      />
+      <div className="mb-4 grid gap-2.5 sm:flex sm:items-end">
+        <SearchField label={t.search} value={query} onChange={filter(setQuery)} className="w-full sm:max-w-80" />
+        <SelectField label={t.status} value={status} onChange={(event) => filter(setStatus)(event.target.value)}>
+          <option value="">{t.everyone}</option>
+          <option value="banned">{t.bannedNow}</option>
+          <option value="admins">{t.admins}</option>
+        </SelectField>
+      </div>
       {error ? (
         <LoadError error={error} retry={reload} />
       ) : !data ? (
         <Loading />
       ) : !data.items.length ? (
         <div className="card">
-          <EmptyState title={t.noUsers} />
+          <EmptyState title={t.noUsers}>
+            <Button
+              variant="plain"
+              onClick={() => {
+                filter(setQuery)("");
+                setStatus("");
+              }}
+            >
+              {t.showEveryone}
+            </Button>
+          </EmptyState>
         </div>
       ) : (
         <>
@@ -93,9 +113,15 @@ export function Users() {
                   </Link>
                 </th>
                 <td data-label={t.role}>{a.roles[user.role]}</td>
-                <td data-label={t.status}>
+                <td data-label={t.status} className={user.ban ? "[.is-cards_&]:basis-full!" : undefined}>
                   {user.ban ? (
-                    <Badge tone="bad">{user.ban.ends_at ? t.bannedUntil(format.date(user.ban.ends_at)) : t.bannedForever}</Badge>
+                    <>
+                      <Badge tone="bad">{user.ban.ends_at ? t.bannedUntil(format.date(user.ban.ends_at)) : t.bannedForever}</Badge>
+                      {/* No width of its own, so a long reason wraps under the date and the column stays as it is. */}
+                      <p dir="auto" className="mt-1 w-0 min-w-full whitespace-normal text-sm text-muted [overflow-wrap:anywhere]">
+                        {t.bannedFor(user.ban.reason)}
+                      </p>
+                    </>
                   ) : (
                     <Badge tone="ok">{t.active}</Badge>
                   )}
@@ -133,7 +159,9 @@ export function Users() {
             reload();
           }}
         >
-          {chosen.ban.reason && <p dir="auto">{chosen.ban.reason}</p>}
+          <p dir="auto" className="[overflow-wrap:anywhere]">
+            {t.bannedFor(chosen.ban.reason)}
+          </p>
           <p className="text-muted">{t.liftLead}</p>
         </ConfirmDialog>
       )}

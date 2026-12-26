@@ -149,7 +149,7 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `GET /api/admin/reports?status&kind&query`, `POST /api/admin/reports/{id}/resolve` | Reports, `open` or `decided`, about a `post`, `cat` or `user`. `upheld` can change later |
 | `GET /api/admin/contents?query&kind&status&city` | All posts and replies in the cities of this admin |
 | `PATCH /api/admin/contents/{id}` | Remove or restore a post, with a reason |
-| `GET /api/admin/users`, `POST`, `DELETE /api/admin/users/{id}/ban` | Users and bans |
+| `GET /api/admin/users?query&status`, `POST`, `DELETE /api/admin/users/{id}/ban` | Users and bans |
 | `GET /api/admin/applications`, `POST /api/admin/applications/{id}/decide` | Applications |
 | `GET /api/admin/team`, `DELETE /api/admin/team/{id}`, `POST /api/admin/team/{id}/grants`, `DELETE /api/admin/grants/{id}` | Admins and their permissions. The first `DELETE` makes an admin an ordinary user |
 | `PATCH /api/admin/safety/dimensions/{id}`, `POST /api/admin/safety/dimensions/{id}/options`, `PATCH /api/admin/safety/options/{id}` | Safety choices |
