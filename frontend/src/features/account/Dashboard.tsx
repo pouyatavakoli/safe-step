@@ -27,7 +27,7 @@ import { ApplyCard } from "./ApplyCard";
 import { CityPicker } from "./CityPicker";
 import { accountMessages } from "./messages";
 
-type RatedPlace = PlaceRef & { rating: Rating };
+type RatedPlace = PlaceRef & { rating: Rating; /** People can only rate open neighbourhoods. */ open: boolean };
 
 const sections = ["posts", "ratings", "cats"] as const;
 
@@ -116,7 +116,7 @@ export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first
   );
 }
 
-function RatedRow({ rating, ...place }: RatedPlace) {
+function RatedRow({ rating, open, ...place }: RatedPlace) {
   const t = useMessages(accountMessages);
   const format = useFormat();
   const nameOf = useFullPlaceName();
@@ -129,9 +129,13 @@ function RatedRow({ rating, ...place }: RatedPlace) {
       </span>
       <span className="font-semibold">{nameOf(place)}</span>
       <span className="ms-auto font-display text-2xl">{format.number(rating.overall)}</span>
-      <Link href={placePath(place)} className="link">
-        {t.change}
-      </Link>
+      {open ? (
+        <Link href={`${placePath(place)}&rate=1`} className="link">
+          {t.change}
+        </Link>
+      ) : (
+        <span className="text-sm text-muted">{t.notOpen}</span>
+      )}
     </li>
   );
 }

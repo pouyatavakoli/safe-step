@@ -130,6 +130,27 @@ func (s *Service) Authenticate(email string, password string) (models.User, erro
 	return user, nil
 }
 
+// UserByEmail looks up an account by email for the recovery endpoints.
+// Invalid and unknown addresses both return ErrInvalid/ErrNotFound so callers
+// can give one uniform answer. The password hash is never returned.
+func (s *Service) UserByEmail(email string) (models.User, error) {
+	normalizedEmail, err := normalizeEmail(email)
+	if err != nil {
+		return models.User{}, err
+	}
+
+	user, err := repository.GetUserByEmail(s.DB, normalizedEmail)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return models.User{}, ErrNotFound
+		}
+		return models.User{}, mapDBError(err)
+	}
+
+	user.PasswordHash = ""
+	return user, nil
+}
+
 func (s *Service) Profile(userID uint) (models.User, error) {
 	user, err := repository.GetUserByID(s.DB, userID)
 	if err != nil {
@@ -415,6 +436,11 @@ func (s *Service) ResetPassword(
 			token.UserID,
 			now,
 		); err != nil {
+			return mapDBError(err)
+		}
+
+		// End every session in the same transaction as the password change.
+		if err := repository.DeleteSessionsByUser(tx, token.UserID); err != nil {
 			return mapDBError(err)
 		}
 
