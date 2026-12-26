@@ -118,7 +118,7 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `POST /api/me/delete` | Delete the account. Needs the password. Posts stay with an empty `author` |
 | `PUT /api/me/cities/{id}` | Link to a city |
 | `GET /api/notifications?limit&offset`, `POST /api/notifications/read` | Replies, removed posts and application answers. The second marks all as read. `GET /api/me` holds `unread_count` |
-| `GET /api/me/ratings` | Own ratings |
+| `GET /api/me/ratings` | Own ratings. `open` is false while the neighbourhood or its city is locked |
 | `POST /api/me/application` | Apply to become an admin |
 | `GET /api/users/{id}`, `GET /api/users/{id}/contents` | Public profile |
 | `GET /api/cities`, `GET /api/cities/{slug}/map` | Cities, and the status and scores of all tiles |
@@ -133,11 +133,11 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `POST /api/contents/{id}/reports`, `POST /api/cats/{id}/reports`, `POST /api/users/{id}/reports` | Report with a `reason` and `details`. 409 for the second time, 403 for what is your own |
 | `GET /api/cats/shop` | Prices, lengths of stay, limits for gifts, and the places left in each open neighbourhood |
 | `POST /api/donations` | Start a gift (`kind: "gift"`, `amount`), add time (`kind: "extend"`, `cat_id`, `days`) or a cat (`kind: "cat"`, `breed`, `name`, `city_slug`, `neighborhood_slug`, `activity`, `days`), with `anonymous`. Answers `{id, pay_url}`, or 409 when the neighbourhood is full |
-| `GET /api/donations/{id}` | Own donation and its status |
+| `GET /api/donations/{id}` | Own donation and its status. `pay_url` is the address to go on paying while the payment waits, for 15 minutes, and otherwise null |
 | `GET /api/cities/{slug}/cats` | Cats that live on the map now |
 | `GET /api/cats/friends` | The same cats, and the people who gave and may be named |
 | `GET /api/me/cats`, `PATCH /api/cats/{id}` | Own cats. Change the name, neighbourhood, activity or `anonymous` |
-| `GET /api/me/donations?limit&offset` | Own donations, with `deleted_reason` |
+| `GET /api/me/donations?limit&offset` | Own donations, with `pay_url` and `deleted_reason` |
 | `GET /api/admin/cats`, `PATCH /api/admin/cats/{id}` | All cats. Change `name`, place, `activity` and `ends_at`, or hide with a reason |
 | `GET /api/admin/donations?query&status`, `GET /api/admin/donations/{id}` | All donations, and one with its `events` |
 | `POST /api/admin/donations/{id}/delete` | Delete with a `reason`. The record stays |
@@ -151,7 +151,7 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `PATCH /api/admin/contents/{id}` | Remove or restore a post, with a reason |
 | `GET /api/admin/users?query&status`, `POST`, `DELETE /api/admin/users/{id}/ban` | Users and bans |
 | `GET /api/admin/applications`, `POST /api/admin/applications/{id}/decide` | Applications |
-| `GET /api/admin/team`, `POST /api/admin/team/{id}/grants`, `DELETE /api/admin/grants/{id}` | Permissions |
+| `GET /api/admin/team`, `DELETE /api/admin/team/{id}`, `POST /api/admin/team/{id}/grants`, `DELETE /api/admin/grants/{id}` | Admins and their permissions. The first `DELETE` makes an admin an ordinary user |
 | `PATCH /api/admin/safety/dimensions/{id}`, `POST /api/admin/safety/dimensions/{id}/options`, `PATCH /api/admin/safety/options/{id}` | Safety choices |
 | `GET /api/admin/settings`, `PUT /api/admin/settings/{key}` | Score settings |
 

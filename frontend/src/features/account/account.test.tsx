@@ -23,6 +23,26 @@ describe("dashboard", () => {
     expect(screen.getByText("You have not rated a neighbourhood yet.")).toBeInTheDocument();
   });
 
+  it("offers no change for a locked neighbourhood", async () => {
+    const { me, call } = signIn("owner");
+    for (const slug of ["bazaar", "tajrish"])
+      call("PUT", `/api/cities/tehran/neighborhoods/${slug}/rating`, { overall: 4, day_safety: 4, night_safety: 3, theft_risk: 2, solo_comfort: 4, familiarity: 3 });
+    const bazaar = (call("GET", "/api/admin/cities/tehran/neighborhoods").body as { id: number; slug: string }[]).find((area) => area.slug === "bazaar")!;
+    call("PATCH", "/api/admin/cities/tehran/neighborhoods", { ids: [bazaar.id], status: "locked" });
+    show(<Dashboard me={me} first="ratings" />, { me });
+    const row = within((await screen.findByText(/^Bazaar/)).closest("li")!);
+    expect(row.getByText("Not open now")).toBeInTheDocument();
+    expect(row.getByText("4")).toBeInTheDocument();
+    expect(row.queryByRole("link")).not.toBeInTheDocument();
+    expect(within(screen.getByText(/^Tajrish/).closest("li")!).getByRole("link", { name: "Change" })).toBeInTheDocument();
+    expect(call("DELETE", "/api/cities/tehran/neighborhoods/bazaar/rating").status).toBe(404);
+
+    // A locked city closes all of its neighbourhoods.
+    const tehran = (call("GET", "/api/cities").body as City[]).find((city) => city.slug === "tehran")!;
+    call("PATCH", `/api/admin/cities/${tehran.id}`, { status: "locked" });
+    expect((call("GET", "/api/me/ratings").body as { open: boolean }[]).map((rated) => rated.open)).toEqual([false, false]);
+  });
+
   it("lets somebody with enough karma apply", async () => {
     const { me } = signIn("mina");
     // Her sample application is still waiting, so the API would refuse another one.

@@ -8,7 +8,7 @@ import { CloseButton } from "./CloseButton";
 import { shared } from "./messages";
 
 /** A window over the page. Render it only while it is needed. */
-export function Dialog({ title, actions, unsent = false, onClose, children }: { title: ReactNode; /** There is text that nobody sent yet, so closing asks first. */ unsent?: boolean; /** Buttons beside the one that closes. */ actions?: ReactNode; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, actions, unsent = false, onClose, children }: { title: ReactNode; /** There are changes that nobody sent yet, so closing asks first. */ unsent?: boolean; /** Buttons beside the one that closes. */ actions?: ReactNode; onClose: () => void; children: ReactNode }) {
   const id = useId();
   const t = useMessages(shared);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -29,6 +29,12 @@ export function Dialog({ title, actions, unsent = false, onClose, children }: { 
       aria-labelledby={id}
       onCancel={(event) => {
         event.preventDefault();
+        close();
+      }}
+      onClose={() => {
+        // When Escape is pressed again and again, the browser closes the window without asking anybody.
+        if (dialog.current?.open !== false) return;
+        if (unsent) dialog.current.showModal();
         close();
       }}
       className="m-auto max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] max-w-lg overflow-auto rounded-xl bg-paper p-6 text-ink backdrop:bg-ink/60"

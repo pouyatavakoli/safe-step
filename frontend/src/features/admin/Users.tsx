@@ -186,7 +186,7 @@ function BanDialog({ user, onClose, onDone }: { user: AdminUser; onClose: () => 
     onClose();
   });
   return (
-    <Dialog title={t.banTitle(user.display_name)} onClose={onClose}>
+    <Dialog title={t.banTitle(user.display_name)} unsent={Boolean(reason.trim())} onClose={onClose}>
       <form onSubmit={submit} noValidate className="grid gap-4">
         <p className="text-muted">{t.banLead}</p>
         <TextArea label={t.reason} dir="auto" value={reason} onChange={(event) => setReason(event.target.value)} error={checked && wrong && t.reasonError} />
