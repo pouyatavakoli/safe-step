@@ -34,6 +34,7 @@ export function WriteDialog({ place, onClose, onCreated }: { place: PlaceRef; on
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [checked, setChecked] = useState(false);
 
+  const answered = Object.values(answers).some((id) => id !== unsure);
   const questions = (safety.dimensions ?? []).filter((dimension) => dimension.is_active);
   const optionIds = questions.map((question) => answers[question.id] ?? unsure).filter((id) => id !== unsure);
   const titleWrong = kind !== "note" && !isTitle(title) && !(kind === "photo" && !title.trim());
@@ -56,7 +57,7 @@ export function WriteDialog({ place, onClose, onCreated }: { place: PlaceRef; on
   });
 
   return (
-    <Dialog title={t.writeTitle(nameOf(place))} unsent={Boolean(title.trim() || body.trim() || url.trim())} onClose={onClose}>
+    <Dialog title={t.writeTitle(nameOf(place))} unsent={Boolean(title.trim() || body.trim() || url.trim()) || answered} onClose={onClose}>
       <form onSubmit={submit} noValidate className="grid gap-4">
         <Choice legend={t.kind} options={(Object.keys(t.kinds) as PostKind[]).map((value) => ({ value, label: t.kinds[value] }))} value={kind} onChange={setKind} />
         {kind === "note" && !safety.dimensions && (safety.error ? <LoadError error={safety.error} retry={safety.reload} /> : <Loading />)}

@@ -3,12 +3,15 @@
 import { LockOpenIcon, MoonIcon, SignalSlashIcon, SunIcon } from "@heroicons/react/24/outline";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { ButtonLink } from "@/components/Button";
+import { Dialog } from "@/components/Dialog";
 import { EmptyState } from "@/components/EmptyState";
 import { Loading, LoadError } from "@/components/Status";
 import { halfSheet } from "@/components/Sheet";
 import { around } from "@/components/Steps";
 import { useToast } from "@/components/Toast";
 import { ApiError } from "@/lib/api";
+import { careMessages } from "@/features/cats/careMessages";
 import { CatDialog } from "@/features/cats/CatCard";
 import { rememberCity } from "@/features/cities/cities";
 import { CityMenu } from "@/features/cities/CityMenu";
@@ -57,7 +60,8 @@ export function MapView({ city: slug }: { city: string }) {
   const { data: areas, error, reload } = useApi<MapArea[]>(`/cities/${slug}/map`);
 
   // Without cats the map still works, so a failure here stays quiet.
-  const { data: cats = noCats } = useApi<Cat[]>(`/cities/${slug}/cats`);
+  const { data: loadedCats } = useApi<Cat[]>(`/cities/${slug}/cats`);
+  const cats = loadedCats ?? noCats;
   const here = useSyncExternalStore(hereStore.subscribe, hereStore.get, () => null);
   const [metId, setMetId] = useFilter("cat", "");
   const met = cats.find((cat) => String(cat.id) === metId);
@@ -125,6 +129,7 @@ export function MapView({ city: slug }: { city: string }) {
     <div className="relative flex h-full">
       {place && !editing && <PlacePanel city={city} place={place} time={time} locked={area?.status !== "open"} areas={areas} admin={manager && area && <PanelStatus key={area.id} city={slug} area={area} onChanged={reload} />} onClose={() => showPlace(slug, null)} onChanged={reload} cats={cats} onCat={setMet} steps={steps} />}
       {met && <CatDialog cat={met} among={cats} onCat={setMet} onClose={() => setMet(null)} />}
+      {loadedCats && metId && !met && <CatNotHere onClose={() => setMet(null)} />}
       <div className="relative min-w-0 flex-1">
         <Board
           city={city}
@@ -177,6 +182,22 @@ export function MapView({ city: slug }: { city: string }) {
         />
       </div>
     </div>
+  );
+}
+
+/** The same for a cat that left, one that is hidden and one that never existed, so nobody learns what an admin did. */
+function CatNotHere({ onClose }: { onClose: () => void }) {
+  const t = useMessages(careMessages);
+  return (
+    <Dialog title={t.notHere} onClose={onClose}>
+      <p>{t.notHereLead}</p>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <ButtonLink href="/cats/friends">{t.seeAll}</ButtonLink>
+        <ButtonLink href="/cats" variant="plain">
+          {t.toShop}
+        </ButtonLink>
+      </div>
+    </Dialog>
   );
 }
 

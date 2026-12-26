@@ -1,8 +1,8 @@
 import { defineMessages } from "@/lib/i18n";
-import type { CatActivity, CatBreed } from "@/lib/types";
+import type { CatActivity, CatBreed, Donation } from "@/lib/types";
 
 type Texts = {
-  title: string; lead: string; choose: string; justGive: string; justGiveText: string;
+  title: string; lead: string; noHomes: string; allFull: string; choose: string; justGive: string; justGiveText: string;
   toman: (amount: string) => string; fromPrice: (amount: string) => string;
   breeds: Record<CatBreed, { name: string; story: string }>;
   makeYours: string; name: string; nameHint: string; nameError: string; suggest: string;
@@ -17,7 +17,7 @@ type Texts = {
   give: string; giveLead: string; amount: string; otherAmount: string; amountError: (min: string, max: string) => string; giveNow: string; adoptInstead: string;
   test: string; testLead: string; gift: string; catStay: (name: string, days: string) => string; payTest: string; failTest: string; cancelTest: string; testDone: string;
   paidCat: (name: string) => string; paidCatText: (place: string, date: string) => string; paidGift: string; paidGiftText: string;
-  cancelled: string; cancelledText: string; failed: string; failedText: string; pending: string; pendingText: string; check: string;
+  cancelled: string; cancelledText: string; failed: string; failedText: Record<Donation["kind"], string>; pending: string; pendingText: string; kept: (time: string) => string; noNews: string; check: string;
   seeOnMap: string; another: string; tryAgain: string; backToMap: string; thanksUnnamed: string; thanksNamed: string; everyone: string; yours: string; deleted: string;
 };
 
@@ -25,6 +25,8 @@ export const catMessages = defineMessages<Texts>(
   {
     title: "Give a cat a home on the map",
     lead: "Choose a cat, name it, and pick its neighbourhood. It lives there for everyone to see, and you help run SafeStep.",
+    noHomes: "No neighbourhood is open for cats right now.",
+    allFull: "Every neighbourhood is full of cats right now. A place opens when a cat leaves.",
     choose: "Choose a cat",
     justGive: "Give without a cat",
     justGiveText: "Every amount helps, with or without whiskers.",
@@ -92,9 +94,15 @@ export const catMessages = defineMessages<Texts>(
     cancelled: "You cancelled the payment",
     cancelledText: "You paid nothing. Your choices are still here if you change your mind.",
     failed: "The payment did not work",
-    failedText: "You did not get a cat, and nothing should leave your account. If your bank shows a charge, it sends it back.",
+    failedText: {
+      cat: "You did not get a cat, and nothing should leave your account. If your bank shows a charge, it sends it back.",
+      extend: "Your cat did not get more time, and nothing should leave your account. If your bank shows a charge, it sends it back.",
+      gift: "Your gift did not arrive, and nothing should leave your account. If your bank shows a charge, it sends it back.",
+    },
     pending: "We are waiting for the payment",
     pendingText: "The payment provider has not answered yet. This usually takes a moment.",
+    kept: (time) => `Its place is kept until ${time}.`,
+    noNews: "We have not heard about this payment. If you did not pay, you can start again. If you did pay, this page changes when we hear from the payment provider.",
     check: "Check again",
     seeOnMap: "See it on the map",
     another: "Give another cat a home",
@@ -110,6 +118,8 @@ export const catMessages = defineMessages<Texts>(
     fa: {
       title: "به یک گربه روی نقشه خانه بدهید",
       lead: "یک گربه انتخاب کنید، برایش نام بگذارید و محله‌اش را مشخص کنید. آنجا زندگی می‌کند و همه او را می‌بینند. شما هم به ادارهٔ سیف‌استپ کمک می‌کنید.",
+      noHomes: "اکنون هیچ محله‌ای برای گربه‌ها باز نیست.",
+      allFull: "اکنون همهٔ محله‌ها پر از گربه است. با رفتن یک گربه جا باز می‌شود.",
       choose: "انتخاب گربه",
       justGive: "کمک بدون گربه",
       justGiveText: "هر مبلغی کمک است، با سبیل یا بی‌سبیل.",
@@ -177,9 +187,15 @@ export const catMessages = defineMessages<Texts>(
       cancelled: "پرداخت را لغو کردید",
       cancelledText: "چیزی نپرداختید. اگر نظرتان عوض شد، انتخاب‌هایتان هنوز اینجاست.",
       failed: "پرداخت انجام نشد",
-      failedText: "گربه‌ای نگرفتید و نباید پولی از حسابتان کم شود. اگر بانک برداشتی نشان می‌دهد، آن را برمی‌گرداند.",
+      failedText: {
+        cat: "گربه‌ای نگرفتید و نباید پولی از حسابتان کم شود. اگر بانک برداشتی نشان می‌دهد، آن را برمی‌گرداند.",
+        extend: "گربهٔ شما وقت بیشتری نگرفت و نباید پولی از حسابتان کم شود. اگر بانک برداشتی نشان می‌دهد، آن را برمی‌گرداند.",
+        gift: "کمک شما نرسید و نباید پولی از حسابتان کم شود. اگر بانک برداشتی نشان می‌دهد، آن را برمی‌گرداند.",
+      },
       pending: "منتظر پرداخت هستیم",
       pendingText: "درگاه هنوز پاسخ نداده است. معمولاً کمی طول می‌کشد.",
+      kept: (time) => `جایش تا ساعت ${time} نگه داشته می‌شود.`,
+      noNews: "از این پرداخت خبری نداریم. اگر نپرداخته‌اید، می‌توانید دوباره شروع کنید. اگر پرداخته‌اید، این صفحه با رسیدن خبر از درگاه پرداخت تغییر می‌کند.",
       check: "بررسی دوباره",
       seeOnMap: "دیدن روی نقشه",
       another: "به گربهٔ دیگری خانه بدهید",
