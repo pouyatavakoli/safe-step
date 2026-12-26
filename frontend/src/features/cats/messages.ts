@@ -17,7 +17,7 @@ type Texts = {
   give: string; giveLead: string; amount: string; otherAmount: string; amountError: (min: string, max: string) => string; giveNow: string; adoptInstead: string;
   test: string; testLead: string; gift: string; catStay: (name: string, days: string) => string; payTest: string; failTest: string; cancelTest: string; testDone: string;
   paidCat: (name: string) => string; paidCatText: (place: string, date: string) => string; paidGift: string; paidGiftText: string;
-  cancelled: string; cancelledText: string; failed: string; failedText: string; pending: string; pendingText: string; check: string;
+  cancelled: string; cancelledText: string; failed: string; failedText: string; pending: string; pendingText: string; kept: (time: string) => string; noNews: string; check: string;
   seeOnMap: string; another: string; tryAgain: string; backToMap: string; thanksUnnamed: string; thanksNamed: string; everyone: string; yours: string; deleted: string;
 };
 
@@ -95,6 +95,8 @@ export const catMessages = defineMessages<Texts>(
     failedText: "You did not get a cat, and nothing should leave your account. If your bank shows a charge, it sends it back.",
     pending: "We are waiting for the payment",
     pendingText: "The payment provider has not answered yet. This usually takes a moment.",
+    kept: (time) => `Its place is kept until ${time}.`,
+    noNews: "We have not heard about this payment. If you did not pay, you can start again. If you did pay, this page changes when we hear from the payment provider.",
     check: "Check again",
     seeOnMap: "See it on the map",
     another: "Give another cat a home",
@@ -180,6 +182,8 @@ export const catMessages = defineMessages<Texts>(
       failedText: "گربه‌ای نگرفتید و نباید پولی از حسابتان کم شود. اگر بانک برداشتی نشان می‌دهد، آن را برمی‌گرداند.",
       pending: "منتظر پرداخت هستیم",
       pendingText: "درگاه هنوز پاسخ نداده است. معمولاً کمی طول می‌کشد.",
+      kept: (time) => `جایش تا ساعت ${time} نگه داشته می‌شود.`,
+      noNews: "از این پرداخت خبری نداریم. اگر نپرداخته‌اید، می‌توانید دوباره شروع کنید. اگر پرداخته‌اید، این صفحه با رسیدن خبر از درگاه پرداخت تغییر می‌کند.",
       check: "بررسی دوباره",
       seeOnMap: "دیدن روی نقشه",
       another: "به گربهٔ دیگری خانه بدهید",

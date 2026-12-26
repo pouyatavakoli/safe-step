@@ -1,14 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { ShareIcon } from "@heroicons/react/24/outline";
 import { Button, ButtonLink } from "@/components/Button";
 import { shared } from "@/components/messages";
-import { useShare } from "@/components/useShare";
 import { Loading, LoadError } from "@/components/Status";
+import { useToast } from "@/components/Toast";
+import { useErrorText } from "@/components/useErrorText";
+import { useShare } from "@/components/useShare";
 import { catOnMap } from "@/features/cities/cities";
 import { usePlaceName } from "@/features/map/usePlaceName";
+import { api } from "@/lib/api";
 import { useFormat, useMessages } from "@/lib/i18n/client";
 import type { Donation } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
@@ -18,18 +21,71 @@ import { CatScene } from "./CatScene";
 import { donationMessages } from "./donationMessages";
 import { catMessages } from "./messages";
 import { catLink } from "./rules";
+import { heldUntil, useContinuePay, useHoldOver, usePayUrl } from "./usePay";
 
 /** Where the payment provider sends people back to. */
 export function Result({ id }: { id: string }) {
-  const { data: donation, error, reload } = useApi<Donation>(`/donations/${id}`);
+  const { data: donation, error, reload, setData } = useApi<Donation>(`/donations/${id}`);
   return (
     <main id="main" className="page max-w-[640px]">
-      {error ? <LoadError error={error} retry={reload} /> : !donation ? <Loading /> : <Outcome donation={donation} reload={reload} />}
+      {error ? <LoadError error={error} retry={reload} /> : !donation ? <Loading /> : <Outcome donation={donation} update={setData} />}
     </main>
   );
 }
 
-function Outcome({ donation, reload }: { donation: Donation; reload: () => void }) {
+/** Asks about a waiting payment every few seconds while somebody looks. Returns a function that asks at once. */
+function useChecks(donation: Donation, update: (donation: Donation) => void) {
+  const { id, status } = donation;
+  const waiting = !useHoldOver(donation) && status === "pending" && donation.deleted_reason === null;
+  const end = heldUntil(donation);
+  const page = useRef<AbortController>(null);
+  const running = useRef<Promise<void>>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    page.current = controller;
+    return () => controller.abort();
+  }, []);
+
+  const check = useCallback(() => {
+    // One request at a time, so that an older answer never replaces a newer one.
+    running.current ??= api
+      .get<Donation>(`/donations/${id}`, page.current?.signal)
+      .then(update)
+      .finally(() => (running.current = null));
+    return running.current;
+  }, [id, update]);
+
+  useEffect(() => {
+    if (!waiting) return;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    // When a check fails, the next one may work.
+    const ask = () => void (Date.now() < end && check().catch(() => {}));
+    const start = () => {
+      clearInterval(timer);
+      if (!document.hidden) timer = setInterval(ask, 5000);
+    };
+    const turn = () => {
+      start();
+      if (!document.hidden) ask();
+    };
+    start();
+    document.addEventListener("visibilitychange", turn);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", turn);
+    };
+  }, [waiting, end, check]);
+
+  const toast = useToast();
+  const errorText = useErrorText();
+  return () =>
+    void check().catch((problem) => {
+      if (!page.current?.signal.aborted) toast(errorText(problem));
+    });
+}
+
+function Outcome({ donation, update }: { donation: Donation; update: (donation: Donation) => void }) {
   const t = useMessages(catMessages);
   const format = useFormat();
   const nameOf = usePlaceName();
@@ -37,6 +93,9 @@ function Outcome({ donation, reload }: { donation: Donation; reload: () => void 
   const share = useShare();
   const s = useMessages(shared);
   const d = useMessages(donationMessages);
+  const check = useChecks(donation, update);
+  const payUrl = usePayUrl(donation);
+  const continuePay = useContinuePay();
   const { cat, status, anonymous } = donation;
   const longer = donation.kind === "extend";
   const again = !cat ? "/cats/give" : longer ? "/account?tab=cats" : catLink({ ...cat, anonymous }, donation.days!);
@@ -90,9 +149,29 @@ function Outcome({ donation, reload }: { donation: Donation; reload: () => void 
       </Message>
     );
   }
+  if (status === "pending") {
+    const kept = donation.kind === "cat" ? ` ${t.kept(format.time(heldUntil(donation)))}` : "";
+    return (
+      <Message picture={<CatPicture breed={cat?.breed ?? "scribe"} activity="guard" className="h-40" />} title={t.pending} text={payUrl ? t.pendingText + kept : t.noNews}>
+        {payUrl && <Button onClick={() => continuePay(payUrl)}>{t.pay}</Button>}
+        <Button variant={payUrl ? "plain" : "primary"} onClick={check}>
+          {t.check}
+        </Button>
+        {payUrl ? (
+          <ButtonLink href="/" variant="plain">
+            {t.backToMap}
+          </ButtonLink>
+        ) : (
+          <ButtonLink href={again} variant="plain">
+            {t.tryAgain}
+          </ButtonLink>
+        )}
+      </Message>
+    );
+  }
   return (
-    <Message picture={<CatPicture breed={cat?.breed ?? "scribe"} activity={status === "pending" ? "guard" : "sleep"} className="h-40" />} title={t[status]} text={t[`${status}Text`]}>
-      {status === "pending" ? <Button onClick={reload}>{t.check}</Button> : <ButtonLink href={again}>{t.tryAgain}</ButtonLink>}
+    <Message picture={<CatPicture breed={cat?.breed ?? "scribe"} activity="sleep" className="h-40" />} title={t[status]} text={t[`${status}Text`]}>
+      <ButtonLink href={again}>{t.tryAgain}</ButtonLink>
       <ButtonLink href="/" variant="plain">
         {t.backToMap}
       </ButtonLink>
