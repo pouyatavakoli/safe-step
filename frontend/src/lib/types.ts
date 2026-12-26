@@ -132,6 +132,8 @@ export type Notification = {
   place: PlaceRef | null;
   /** The start of a reply, the reason for a removal, or the name of a cat. */
   text: string;
+  /** What an admin removed: its title, or the start of its text. Null for the other kinds, and when the writer has deleted it since. */
+  post: { kind: Content["kind"]; text: string } | null;
 };
 
 export type Page<T> = { items: T[]; total: number };

@@ -9,6 +9,7 @@ type AccountMessages = {
   profileEmpty: string; noUser: string;
   settingsTitle: string; publicPart: string; name: string; nameHint: string; nameError: string; bio: string; bioHint: string; bioError: string;
   tellCities: string; cities: string; citiesLead: string; relationship: Record<Relationship, string>; cityKept: (city: string, how: string) => string; cityForgotten: (city: string) => string;
+  banReason: string;
 };
 
 export const accountMessages = defineMessages<AccountMessages>(
@@ -27,6 +28,7 @@ export const accountMessages = defineMessages<AccountMessages>(
     since: (date) => `Here since ${date}`,
     bannedUntil: (date) => `Your account is banned until ${date}. You can still read everything.`,
     banned: "Your account is banned. You can still read everything.",
+    banReason: "Reason:",
     helpTitle: "Become an admin",
     helpProgress: (karma, needed) => `${karma} of ${needed} karma`,
     helpLead: "With enough karma you can apply to help run the site. Votes on your posts give you karma.",
@@ -72,6 +74,7 @@ export const accountMessages = defineMessages<AccountMessages>(
       since: (date) => `عضو از ${date}`,
       bannedUntil: (date) => `حساب شما تا ${date} مسدود است. همچنان می‌توانید همه‌چیز را بخوانید.`,
       banned: "حساب شما مسدود است. همچنان می‌توانید همه‌چیز را بخوانید.",
+      banReason: "دلیل:",
       helpTitle: "مدیر شوید",
       helpProgress: (karma, needed) => `${karma} از ${needed} کارما`,
       helpLead: "با کارمای کافی می‌توانید برای کمک به ادارهٔ سایت درخواست بدهید. رأی به مطالب شما کارما می‌دهد.",

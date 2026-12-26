@@ -9,9 +9,11 @@ import { FormError } from "@/components/FormError";
 import { StatList } from "@/components/Stats";
 import { Loading, LoadError } from "@/components/Status";
 import { Tabs } from "@/components/Tabs";
+import { shared } from "@/components/messages";
 import { EmailStatus } from "@/features/auth/EmailStatus";
 import { careMessages } from "@/features/cats/careMessages";
 import { MyCats } from "@/features/cats/MyCats";
+import { contentMessages } from "@/features/content/messages";
 import { Posts } from "@/features/content/PostList";
 import { PlaceShape } from "@/features/map/PlaceShape";
 import { placePath } from "@/features/cities/cities";
@@ -34,6 +36,8 @@ const sections = ["posts", "ratings", "cats"] as const;
 export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first?: string }) {
   const t = useMessages(accountMessages);
   const care = useMessages(careMessages);
+  const s = useMessages(shared);
+  const { reasons } = useMessages(contentMessages);
   const format = useFormat();
   const [tab, setTab] = useState(sections.find((one) => one === first) ?? "posts");
   // It stays while people answer, and is gone on the next visit.
@@ -45,7 +49,18 @@ export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first
     <main id="main" className="page">
       {me.ban && (
         <div className="mb-6">
-          <FormError>{me.ban.ends_at ? t.bannedUntil(format.date(me.ban.ends_at)) : t.banned}</FormError>
+          <FormError>
+            <p>{me.ban.ends_at ? t.bannedUntil(format.date(me.ban.ends_at)) : t.banned}</p>
+            {me.ban.reason && (
+              <p className="[overflow-wrap:anywhere]">
+                {/* It may be one of the known reasons for a report. */}
+                {t.banReason} <bdi dir="auto">{reasons[me.ban.reason] ?? me.ban.reason}</bdi>
+              </p>
+            )}
+            <Link href="/rules" className="link inline-flex min-h-6 items-center">
+              {s.rules}
+            </Link>
+          </FormError>
         </div>
       )}
       <header className="flex flex-wrap items-center gap-5">
