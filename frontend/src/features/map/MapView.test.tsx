@@ -1,7 +1,8 @@
-import { within, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, within, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectSampleApi } from "@/test/api";
 import { show } from "@/test/render";
+import type { Cat } from "@/lib/types";
 import { MapView } from "./MapView";
 
 const address = vi.hoisted(() => ({ query: "" }));
@@ -120,6 +121,53 @@ describe("map", () => {
     expect(await screen.findByRole("region", { name: "Punak" })).toHaveTextContent("Not open yet");
     expect(within(screen.getByRole("region", { name: "Punak" })).getAllByRole("link", { name: /km away/ })).toHaveLength(3);
     expect(screen.queryByRole("button", { name: "Rate it" })).not.toBeInTheDocument();
+  });
+
+  describe("a cat in the address", () => {
+    const title = "This cat is not on the map";
+
+    it("says when a cat is not on the map", async () => {
+      const { call } = connectSampleApi("owner");
+      const [hidden, living] = call("GET", "/api/cities/tehran/cats").body as Cat[];
+      expect(call("PATCH", `/api/admin/cats/${hidden!.id}`, { hidden: true, reason: "Not kind" }).status).toBe(200);
+      const texts = [];
+      // One that never existed, and one that an admin hid.
+      for (const id of [999999, hidden!.id]) {
+        window.history.replaceState(null, "", `/tehran?place=tajrish&cat=${id}`);
+        address.query = `place=tajrish&cat=${id}`;
+        const { user, unmount } = show(<MapView city="tehran" />);
+        const dialog = await screen.findByRole("dialog", { name: title });
+        expect(within(dialog).getByRole("link", { name: "See all cats" })).toHaveAttribute("href", "/cats/friends");
+        expect(within(dialog).getByRole("link", { name: "Give a cat a home" })).toHaveAttribute("href", "/cats");
+        texts.push(dialog.textContent);
+        await user.click(within(dialog).getByRole("button", { name: "Close" }));
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+        expect(window.location.pathname + window.location.search).toBe("/tehran?place=tajrish");
+        unmount();
+      }
+      expect(texts[0]).toBe(texts[1]);
+
+      address.query = `cat=${living!.id}`;
+      show(<MapView city="tehran" />);
+      expect(await screen.findByRole("dialog", { name: living!.name })).toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: title })).not.toBeInTheDocument();
+      window.history.replaceState(null, "", "/");
+    });
+
+    it("stays quiet when the cats cannot load", async () => {
+      const { fetch } = connectSampleApi();
+      const answer = fetch.getMockImplementation()!;
+      let fail = () => {};
+      fetch.mockImplementation((path, init) => (path.endsWith("/tehran/cats") ? new Promise((_, reject) => (fail = () => reject(new TypeError("down")))) : answer(path, init)));
+      address.query = "cat=999999";
+      const { user } = show(<MapView city="tehran" />);
+      await screen.findByRole("button", { name: /^Tajrish/ });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      await act(async () => fail());
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      await user.click(tile("tajrish"));
+      expect(pushState).toHaveBeenCalledWith(null, "", expect.stringContaining("place=tajrish"));
+    });
   });
 
   it("wakes the cat", async () => {
