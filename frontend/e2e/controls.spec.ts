@@ -38,7 +38,7 @@ test("text in a review survives a wrong press", async ({ page, logIn }) => {
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill("Best saffron in town");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Keep writing" }).click();
+  await page.getByRole("button", { name: "Go back" }).click();
   await expect(dialog.getByLabel("Title")).toHaveValue("Best saffron in town");
   await dialog.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Throw it away" }).click();

@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { ShareIcon } from "@heroicons/react/24/outline";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge } from "@/components/Badge";
 import { Button, ButtonLink } from "@/components/Button";
 import { Choice } from "@/components/Choice";
@@ -51,6 +51,8 @@ function CatList() {
   const gate = useGate();
   const banned = Boolean(useSession()?.ban);
   const [open, setOpen] = useState<{ cat: MyCat; what: "time" | "change" } | null>(null);
+  // The window is here and the form is inside it, so the form tells whether it holds changes.
+  const [unsent, setUnsent] = useState(false);
   // "Try again" after a payment names a cat and its days in the address.
   const query = useSearchParams();
   const [asked, setAsked] = useState(() => ({ id: query.get("cat"), days: Number(query.get("days")) }));
@@ -85,7 +87,7 @@ function CatList() {
         {t.toShop}
       </ButtonLink>
       {shown && (
-        <Dialog title={(shown.what === "time" ? t.addTimeTo : t.changeOf)(shown.cat.name)} onClose={close}>
+        <Dialog title={(shown.what === "time" ? t.addTimeTo : t.changeOf)(shown.cat.name)} unsent={unsent} onClose={close}>
           {noPrices ? (
             <LoadError error={noPrices} retry={reloadShop} />
           ) : !shop ? (
@@ -93,7 +95,7 @@ function CatList() {
           ) : shown.what === "time" ? (
             <TimeForm cat={shown.cat} shop={shop} first={open ? undefined : asked.days} />
           ) : (
-            <ChangeForm cat={shown.cat} shop={shop} onClose={close} onSaved={reload} />
+            <ChangeForm cat={shown.cat} shop={shop} onUnsent={setUnsent} onClose={close} onSaved={reload} />
           )}
         </Dialog>
       )}
@@ -193,7 +195,7 @@ function TimeForm({ cat, shop, first }: { cat: MyCat; shop: CatShop; /** The day
   );
 }
 
-function ChangeForm({ cat, shop, onClose, onSaved }: { cat: MyCat; shop: CatShop; onClose: () => void; onSaved: () => void }) {
+function ChangeForm({ cat, shop, onUnsent, onClose, onSaved }: { cat: MyCat; shop: CatShop; onUnsent: (unsent: boolean) => void; onClose: () => void; onSaved: () => void }) {
   const t = useMessages(careMessages);
   const c = useMessages(catMessages);
   const s = useMessages(shared);
@@ -208,6 +210,11 @@ function ChangeForm({ cat, shop, onClose, onSaved }: { cat: MyCat; shop: CatShop
   // Its own neighbourhood may be locked by now. The cat can still stay there.
   const all = homes.some((one) => samePlace(one, cat)) ? homes : [{ ...cat, free: 0, name: nameOf(cat) }, ...homes];
   const wrong = !catNamePattern.test(name.trim());
+  const changed = name.trim() !== cat.name || homeId !== homeKey(cat) || activity !== cat.activity || anonymous !== cat.anonymous;
+  useEffect(() => {
+    onUnsent(changed);
+    return () => onUnsent(false);
+  }, [changed, onUnsent]);
   const { busy, error, submit } = useSubmit(async () => {
     if (wrong) return;
     const { city_slug, neighborhood_slug } = all.find((one) => homeKey(one) === homeId)!;
