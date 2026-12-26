@@ -28,7 +28,7 @@ type Props = {
   expanded?: boolean;
 };
 
-/** One post with its votes, actions and replies. */
+/** One post with its votes, actions and replies. A reply in a list of its own links to its conversation instead. */
 export function PostCard({ content, onChange, withPlace, expanded = false }: Props) {
   const t = useMessages(contentMessages);
   const format = useFormat();
@@ -37,7 +37,6 @@ export function PostCard({ content, onChange, withPlace, expanded = false }: Pro
   const share = useShare();
   const s = useMessages(shared);
   const [open, setOpen] = useState(expanded);
-  const kind = content.kind === "comment" ? "post" : content.kind;
   return (
     <article className="border-b border-line py-4">
       <Entry
@@ -45,7 +44,7 @@ export function PostCard({ content, onChange, withPlace, expanded = false }: Pro
         onChange={onChange}
         details={
           <>
-            <span>{t.kinds[kind]}</span>
+            {content.kind !== "comment" && <span>{t.kinds[content.kind]}</span>}
             {withPlace && (
               <Link href={placePath(content)} className="link inline-flex min-h-6 items-center">
                 {fullNameOf(content)}
@@ -54,12 +53,21 @@ export function PostCard({ content, onChange, withPlace, expanded = false }: Pro
           </>
         }
         actions={
-          <>
-            <ActionButton onClick={() => setOpen(!open)} expanded={open}>
-              {t.replies(content.reply_count, format.number(content.reply_count))}
-            </ActionButton>
-            {content.status === "visible" && <ActionButton onClick={() => void share(`/posts/${content.id}`, content.title || nameOf(content))}>{s.share}</ActionButton>}
-          </>
+          content.kind === "comment" ? (
+            <>
+              <span>{t.answers(content.reply_count, format.number(content.reply_count))}</span>
+              <Link href={`/posts/${content.root_id}`} className="link inline-flex min-h-8 items-center">
+                {t.openConversation}
+              </Link>
+            </>
+          ) : (
+            <>
+              <ActionButton onClick={() => setOpen(!open)} expanded={open}>
+                {t.replies(content.reply_count, format.number(content.reply_count))}
+              </ActionButton>
+              {content.status === "visible" && <ActionButton onClick={() => void share(`/posts/${content.id}`, content.title || nameOf(content))}>{s.share}</ActionButton>}
+            </>
+          )
         }
       />
       {open && <Thread root={content} onCount={(reply_count) => onChange({ ...content, reply_count })} />}

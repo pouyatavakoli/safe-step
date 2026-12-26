@@ -39,6 +39,7 @@ const pages: { path: string; as?: string; open?: (page: Page) => Promise<void> }
   { path: "/cats" },
   { path: "/cats", open: (page) => page.locator("form:not([role=search]) button[type=submit]").click() },
   { path: "/cats/friends" },
+  { path: "/account?tab=replies", as: "neda" },
   { path: "/account?tab=cats", as: "neda" },
   { path: "/account?tab=cats", as: "neda", open: (page) => page.getByRole("tabpanel").getByRole("button").nth(1).click() },
   { path: "/admin/cats", as: "owner" },

@@ -48,6 +48,15 @@ test("a second press while more is loading asks only once", async () => {
   expect(result.current.items).toHaveLength(40);
 });
 
+test("a deleted item leaves nothing more to show", async () => {
+  fetch.mockResolvedValueOnce(answer(items(1, 3), 3));
+  const { result } = open();
+  await waitFor(() => expect(result.current.items).toHaveLength(3));
+  act(() => result.current.update((all) => all.filter(({ id }) => id !== 2)));
+  expect(result.current.items).toHaveLength(2);
+  expect(result.current.hasMore).toBe(false);
+});
+
 test("a failed first page can be tried again", async () => {
   fetch.mockResolvedValueOnce(Response.json({}, { status: 500 })).mockResolvedValueOnce(answer(items(1, 2), 2));
   const { result } = open();

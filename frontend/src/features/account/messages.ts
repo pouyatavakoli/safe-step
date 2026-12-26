@@ -2,6 +2,7 @@ import { defineMessages } from "@/lib/i18n";
 import type { Relationship } from "@/lib/types";
 
 type AccountMessages = {
+  replies: string; noReplies: string; contributions: string;
   karma: string; trust: string; trustHint: string; posts: string; ratings: string; noPosts: string; noRatings: string; myThings: string;
   settings: string; profile: string; toMap: string; since: (date: string) => string; bannedUntil: (date: string) => string; banned: string;
   helpTitle: string; helpProgress: (karma: string, needed: string) => string; helpLead: string; applyLabel: string; applyHint: string; apply: string; applied: string;
@@ -18,6 +19,9 @@ export const accountMessages = defineMessages<AccountMessages>(
     trust: "Trust",
     trustHint: "Only you can see your trust. Your ratings count for more when it is higher.",
     posts: "Posts",
+    replies: "Replies",
+    noReplies: "You have not replied to anyone yet.",
+    contributions: "Posts and replies",
     ratings: "Ratings",
     noPosts: "You have not written anything yet. Pick a tile and tell us about it.",
     noRatings: "You have not rated a neighbourhood yet.",
@@ -64,6 +68,9 @@ export const accountMessages = defineMessages<AccountMessages>(
       trust: "اعتماد",
       trustHint: "فقط شما میزان اعتماد خود را می‌بینید. هرچه بیشتر باشد، امتیازهای شما وزن بیشتری دارند.",
       posts: "مطالب",
+      replies: "پاسخ‌ها",
+      noReplies: "هنوز به کسی پاسخ نداده‌اید.",
+      contributions: "نوشته‌ها و پاسخ‌ها",
       ratings: "امتیازها",
       noPosts: "هنوز چیزی ننوشته‌اید. یک کاشی انتخاب کنید و دربارهٔ آن بگویید.",
       noRatings: "هنوز به محله‌ای امتیاز نداده‌اید.",

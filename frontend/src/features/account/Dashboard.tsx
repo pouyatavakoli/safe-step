@@ -31,7 +31,7 @@ import { accountMessages } from "./messages";
 
 type RatedPlace = PlaceRef & { rating: Rating; /** People can only rate open neighbourhoods. */ open: boolean };
 
-const sections = ["posts", "ratings", "cats"] as const;
+const sections = ["posts", "replies", "ratings", "cats"] as const;
 
 export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first?: string }) {
   const t = useMessages(accountMessages);
@@ -83,7 +83,7 @@ export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first
           items={[
             [t.karma, format.number(me.post_karma + me.comment_karma)],
             [t.trust, format.number(me.trust_score)],
-            [t.posts, format.number(me.contribution_count)],
+            [t.contributions, format.number(me.contribution_count)],
             [t.ratings, ratings.data ? format.number(ratings.data.length) : "–"],
           ]}
         />
@@ -103,9 +103,11 @@ export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section className="card" aria-label={t.myThings}>
-          <Tabs label={t.myThings} tabs={{ posts: t.posts, ratings: t.ratings, cats: care.myCats }} value={tab} onChange={setTab}>
+          <Tabs label={t.myThings} tabs={{ posts: t.posts, replies: t.replies, ratings: t.ratings, cats: care.myCats }} value={tab} onChange={setTab} className="max-[420px]:gap-0 max-[420px]:[&>button]:px-1.5 max-[420px]:[&>button]:text-sm">
             {tab === "posts" ? (
               <Posts pages={posts} empty={t.noPosts} withPlace />
+            ) : tab === "replies" ? (
+              <MyReplies id={me.id} />
             ) : tab === "cats" ? (
               <MyCats />
             ) : ratings.error ? (
@@ -153,6 +155,12 @@ function RatedRow({ rating, open, ...place }: RatedPlace) {
       )}
     </li>
   );
+}
+
+function MyReplies({ id }: { id: number }) {
+  const t = useMessages(accountMessages);
+  const replies = usePages<Content>(`/users/${id}/contents?kind=replies`);
+  return <Posts pages={replies} empty={t.noReplies} withPlace />;
 }
 
 function RatedShape({ place }: { place: PlaceRef }) {

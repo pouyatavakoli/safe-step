@@ -65,6 +65,48 @@ describe("sample posts", () => {
   });
 });
 
+describe("sample replies", () => {
+  const of = (person: number, query?: string) => call("GET", `/users/${person}/contents`, { query });
+  const ids = (person: number) => (of(person, "kind=replies&limit=100").body as Page<Content>).items.map((item) => item.id);
+
+  it("returns only replies when asked", () => {
+    const session = login("neda");
+    const root = firstPost();
+    const mine = call("POST", `/contents/${root.id}/replies`, { session, body: { body: "I saw it too." } }).body as Content;
+    const replies = of(3, "kind=replies&limit=5").body as Page<Content>;
+    expect(replies.items[0]).toMatchObject({ id: mine.id, root_id: root.id, reply_count: 0 });
+    expect(replies.items.every((item) => item.kind === "comment")).toBe(true);
+    expect(replies.total).toBe(ids(3).length);
+    const dates = replies.items.map((item) => item.created_at);
+    expect(dates).toEqual([...dates].sort().reverse());
+
+    call("POST", `/contents/${mine.id}/replies`, { session: login("omid"), body: { body: "Me too." } });
+    expect((of(3, "kind=replies").body as Page<Content>).items[0]).toMatchObject({ id: mine.id, reply_count: 1 });
+
+    const posts = of(3).body as Page<Content>;
+    expect(posts.items.some((item) => item.kind === "comment")).toBe(false);
+    expect(of(3, "kind=posts").body).toEqual(posts);
+    expect(of(3, "kind=abc")).toMatchObject({ status: 400, body: { error: { code: "invalid" } } });
+  });
+
+  it("leaves out replies that nobody can open", () => {
+    const [neda, owner] = [login("neda"), login("owner")];
+    const answer = (root: Content) => (call("POST", `/contents/${root.id}/replies`, { session: neda, body: { body: "Thank you." } }).body as Content).id;
+    const remove = (id: number) => expect(call("PATCH", `/admin/contents/${id}`, { session: owner, body: { removed: true, reason: "Spam" } }).status).toBe(200);
+    const roots = ["tajrish", "vanak", "bazaar", "evin"].map((slug) => firstPost(slug));
+    const [removed, locked, orphan, kept] = roots.map(answer);
+    expect(ids(3)).toEqual(expect.arrayContaining([removed, locked, orphan, kept]));
+
+    remove(removed!);
+    remove(roots[2]!.id);
+    const vanak = (call("GET", "/cities/tehran/map").body as { id: number; slug: string }[]).find((area) => area.slug === "vanak")!;
+    expect(call("PATCH", "/admin/cities/tehran/neighborhoods", { session: owner, body: { ids: [vanak.id], status: "locked" } }).status).toBe(204);
+    const left = ids(3);
+    expect(left).toContain(kept);
+    for (const id of [removed, locked, orphan]) expect(left).not.toContain(id);
+  });
+});
+
 describe("sample rules", () => {
   it("guest cannot vote", () => {
     expect(call("PUT", `/contents/${firstPost().id}/vote`, { body: { value: 1 } }).status).toBe(401);

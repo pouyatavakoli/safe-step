@@ -58,7 +58,7 @@ export function Profile({ id }: { id: string }) {
         <StatList
           items={[
             [t.karma, format.number(user.post_karma + user.comment_karma)],
-            [t.posts, format.number(user.contribution_count)],
+            [t.contributions, format.number(user.contribution_count)],
           ]}
         />
       </div>
