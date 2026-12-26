@@ -8,7 +8,7 @@ type Texts = {
   payment: string; cat: string; noCat: string; gone: string; seeOnMap: string; change: string; changeOf: (name: string) => string; dayError: string; changed: string;
   story: string; events: Record<DonationEvent["what"], (text: string) => string>; by: (name: string) => string;
   remove: string; removeTitle: (id: string) => string; removeCat: (name: string) => string; removeDays: (name: string) => string; removeGift: string; recordStays: string; refund: string; reason: string; reasonError: string; removed: string;
-  mine: string; mineLead: string; deletedWhy: (reason: string) => string;
+  mine: string; mineLead: string; /** Names a donation by its amount, its kind and its cat. */ nameOf: (parts: string[]) => string; deletedWhy: (reason: string) => string;
 };
 
 export const donationMessages = defineMessages<Texts>(
@@ -70,6 +70,7 @@ export const donationMessages = defineMessages<Texts>(
     removed: "The donation is deleted.",
     mine: "Your donations",
     mineLead: "Everything you gave, the newest first.",
+    nameOf: (parts) => parts.join(", "),
     deletedWhy: (reason) => `An admin deleted this. Reason: ${reason}`,
   },
   {
@@ -131,6 +132,7 @@ export const donationMessages = defineMessages<Texts>(
       removed: "کمک حذف شد.",
       mine: "کمک‌های شما",
       mineLead: "همهٔ کمک‌های شما، از تازه‌ترین.",
+      nameOf: (parts) => parts.join("، "),
       deletedWhy: (reason) => `یک مدیر این را حذف کرد. دلیل: ${reason}`,
     },
   },

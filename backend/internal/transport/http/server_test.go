@@ -12,11 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pouyatavakoli/safe-step/backend/internal/mail"
 	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 )
 
 func testHandler(logs io.Writer) http.Handler {
-	return NewHandler(slog.New(slog.NewTextHandler(logs, nil)), service.New(nil), true)
+	logger := slog.New(slog.NewTextHandler(logs, nil))
+	mailer := mail.NewLogMailer(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return NewHandler(logger, service.New(nil), true, mailer, "http://localhost:3000")
 }
 
 func TestHealth(t *testing.T) {
