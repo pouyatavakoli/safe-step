@@ -222,7 +222,8 @@ export function warnLeaving(store: Store, u: StoredUser) {
 
 export function donation(store: Store, { id, kind, status, amount, days, anonymous, created_at, cat_id, deleted }: StoredDonation): Donation {
   const found = store.cats.find((x) => x.id === cat_id);
-  return { id, kind, status, amount, days, anonymous, created_at, cat: found ? cat(store, found) : null, deleted_reason: deleted?.reason ?? null };
+  const pay_url = status === "pending" && isHeld(created_at) ? `/cats/pay/${id}` : null;
+  return { id, kind, status, amount, days, anonymous, created_at, pay_url, cat: found ? cat(store, found) : null, deleted_reason: deleted?.reason ?? null };
 }
 
 export function adminDonation(store: Store, row: StoredDonation): AdminDonation {
@@ -251,11 +252,12 @@ export function report(store: Store, r: StoredReport): Report {
 
 /** A payment that has started keeps its place on the map for this long. */
 const holdFor = 15 * 60_000;
+const isHeld = (created_at: string) => Date.now() - new Date(created_at).getTime() < holdFor;
 export const catsPerPlace = 3;
 
 /** How many more cats fit in a neighbourhood. */
 export function freePlaces(store: Store, place: PlaceRef): number {
-  const held = store.donations.filter((d) => d.status === "pending" && Date.now() - new Date(d.created_at).getTime() < holdFor).map((d) => d.cat_id);
+  const held = store.donations.filter((d) => d.status === "pending" && isHeld(d.created_at)).map((d) => d.cat_id);
   const live = new Set(liveCats(store));
   const taken = store.cats.filter((x) => (live.has(x) || held.includes(x.id)) && samePlace(x, place)).length;
   return Math.max(0, catsPerPlace - taken);

@@ -13,7 +13,7 @@ type ModerationMessages = {
   upheld: Record<ReportKind, string>; left: string; decidedBy: (who: string, date: string) => string; decideAgain: string; undoTitle: string; undoLead: Record<ReportKind, string>; undoAction: Record<ReportKind, string>; undone: string; about: string;
   allPosts: string; searchPosts: string; everyStatus: string; visible: string; hiddenPost: string; everyCity: string; reply: string; noPosts: string; totalPosts: (n: number, text: string) => string; post: string; writer: string; date: string; score: string;
   search: string; name: string; role: string; status: string; karma: string; posts: string; joined: string; actions: string;
-  active: string; bannedUntil: (date: string) => string; bannedForever: string; noUsers: string; total: (n: number, text: string) => string;
+  active: string; bannedUntil: (date: string) => string; bannedForever: string; bannedFor: (reason: string) => string; everyone: string; bannedNow: string; admins: string; showEveryone: string; noUsers: string; total: (n: number, text: string) => string;
   ban: string; liftBan: string; banUser: (name: string) => string; liftBanOf: (name: string) => string;
   banTitle: (name: string) => string; banLead: string; reason: string; reasonError: string;
   banDone: (name: string, date: string) => string; banDoneForever: (name: string) => string;
@@ -43,6 +43,7 @@ export const moderationMessages = defineMessages<ModerationMessages>(
       unbanned: (who, what) => `${who} lifted the ban of ${what}`,
       opened: (who, what) => `${who} opened ${what}`,
       locked: (who, what) => `${who} locked ${what}`,
+      removed_admin: (who, what) => `${who} removed ${what} as admin`,
     },
     group: (n) => `${n} neighbourhoods`,
     progress: "Open neighbourhoods by district",
@@ -110,7 +111,12 @@ export const moderationMessages = defineMessages<ModerationMessages>(
     active: "Active",
     bannedUntil: (date) => `Banned until ${date}`,
     bannedForever: "Banned for good",
-    noUsers: "No user has this name.",
+    bannedFor: (reason) => `Reason: ${reason}`,
+    everyone: "Everyone",
+    bannedNow: "Banned now",
+    admins: "Admins",
+    showEveryone: "Show everyone",
+    noUsers: "Nobody matches.",
     total: (n, text) => (n === 1 ? "1 user" : `${text} users`),
     ban: "Ban",
     liftBan: "Lift ban",
@@ -149,6 +155,7 @@ export const moderationMessages = defineMessages<ModerationMessages>(
         unbanned: (who, what) => `${who} مسدودی ${what} را برداشت`,
         opened: (who, what) => `${who} ${what} را باز کرد`,
         locked: (who, what) => `${who} ${what} را قفل کرد`,
+        removed_admin: (who, what) => `${who}، ${what} را از مدیران برداشت`,
       },
       group: (n) => `${n} محله`,
       progress: "محله‌های باز در هر منطقه",
@@ -216,7 +223,12 @@ export const moderationMessages = defineMessages<ModerationMessages>(
       active: "فعال",
       bannedUntil: (date) => `مسدود تا ${date}`,
       bannedForever: "مسدود برای همیشه",
-      noUsers: "کاربری با این نام پیدا نشد.",
+      bannedFor: (reason) => `دلیل: ${reason}`,
+      everyone: "همه",
+      bannedNow: "اکنون مسدود",
+      admins: "مدیران",
+      showEveryone: "نمایش همه",
+      noUsers: "کسی پیدا نشد.",
       total: (_, text) => `${text} کاربر`,
       ban: "مسدود کردن",
       liftBan: "رفع مسدودی",

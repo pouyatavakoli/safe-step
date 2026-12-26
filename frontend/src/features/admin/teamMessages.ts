@@ -7,6 +7,8 @@ type TeamMessages = {
   rejectTitle: (name: string) => string; rejectLead: string; accepted: (name: string) => string; rejected: string;
   search: string; noAdmin: string; admins: string; ownerNote: string; selfNote: string; none: string; banned: string;
   give: string; giveTo: (name: string) => string; takeBack: (what: string, name: string) => string;
+  takeBackTitle: (what: string, name: string) => string; takeBackAction: string;
+  remove: string; removeOf: (name: string) => string; cannotRemove: string; removeTitle: (name: string) => string; removeLead: string; removed: (name: string) => string;
   permission: string; where: string; everywhere: string; everywhereOnly: string; given: string; taken: string; alreadyGiven: string; nothingToGive: string;
   safetyLead: string; required: string; requiredOf: (name: string) => string; inUse: string; inUseOf: (name: string) => string; keepOne: string;
   choices: string; rename: string; renameOf: (name: string) => string; addChoice: string; addChoiceTo: (name: string) => string; label: string; labelHint: string; labelError: string; exists: string;
@@ -40,6 +42,14 @@ export const teamMessages = defineMessages<TeamMessages>(
     give: "Give a permission",
     giveTo: (name) => `Give a permission to ${name}`,
     takeBack: (what, name) => `Take back “${what}” from ${name}`,
+    takeBackTitle: (what, name) => `Take back “${what}” from ${name}?`,
+    takeBackAction: "Take back",
+    remove: "Remove as admin",
+    removeOf: (name) => `Remove ${name} as admin`,
+    cannotRemove: "Only somebody with all of these permissions can remove this admin.",
+    removeTitle: (name) => `Remove ${name} as admin?`,
+    removeLead: "They lose every permission at once and become an ordinary user. Their posts, ratings and cats stay. They can apply again.",
+    removed: (name) => `${name} is no longer an admin.`,
     permission: "Permission",
     where: "Where",
     everywhere: "Every city",
@@ -104,6 +114,14 @@ export const teamMessages = defineMessages<TeamMessages>(
       give: "دادن مجوز",
       giveTo: (name) => `دادن مجوز به ${name}`,
       takeBack: (what, name) => `پس گرفتن «${what}» از ${name}`,
+      takeBackTitle: (what, name) => `دسترسی «${what}» از ${name} گرفته شود؟`,
+      takeBackAction: "پس گرفتن",
+      remove: "برداشتن از مدیران",
+      removeOf: (name) => `برداشتن ${name} از مدیران`,
+      cannotRemove: "فقط کسی که همهٔ این دسترسی‌ها را دارد می‌تواند این مدیر را بردارد.",
+      removeTitle: (name) => `${name} از مدیران برداشته شود؟`,
+      removeLead: "همهٔ دسترسی‌ها بی‌درنگ گرفته می‌شود و کاربر عادی می‌شود. نوشته‌ها، امتیازها و گربه‌هایش می‌ماند. می‌تواند دوباره درخواست بدهد.",
+      removed: (name) => `${name} دیگر مدیر نیست.`,
       permission: "مجوز",
       where: "کجا",
       everywhere: "همهٔ شهرها",

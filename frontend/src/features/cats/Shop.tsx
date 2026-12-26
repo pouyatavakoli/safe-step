@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/Button";
 import { Choice } from "@/components/Choice";
+import { EmptyState } from "@/components/EmptyState";
 import { SelectField, TextField } from "@/components/Field";
 import { FormError } from "@/components/FormError";
 import { SearchField } from "@/components/SearchField";
@@ -37,7 +38,17 @@ export function Shop() {
     <main id="main" className="page">
       <Hero />
       <FindCat />
-      {error ? <LoadError error={error} retry={reload} /> : !shop ? <Loading /> : shop.homes.length ? <Maker shop={shop} reload={reload} /> : null}
+      {error ? (
+        <LoadError error={error} retry={reload} />
+      ) : !shop ? (
+        <Loading />
+      ) : shop.homes.length ? (
+        <Maker shop={shop} reload={reload} />
+      ) : (
+        <EmptyState title={t.noHomes}>
+          <ButtonLink href="/cats/give">{t.justGive}</ButtonLink>
+        </EmptyState>
+      )}
       <section className="mt-12 grid items-start gap-5 md:grid-cols-2">
         <div>
           <h2 className="text-xl">{t.goodToKnow}</h2>
@@ -118,6 +129,7 @@ function Maker({ shop, reload }: { shop: CatShop; reload: () => void }) {
 
   const homes = useHomes(shop);
   const free = homes.filter((home) => home.free > 0);
+  const full = !free.length;
   const [breed, setBreed] = useState<CatBreed>(() => shop.cats.find((cat) => cat.breed === query.get("cat"))?.breed ?? "lion");
   const [name, setName] = useState(() => (query.get("name") ?? "").slice(0, maxCatName));
   const [homeId, setHomeId] = useState(() => {
@@ -166,10 +178,18 @@ function Maker({ shop, reload }: { shop: CatShop; reload: () => void }) {
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        start();
+        if (!full) start();
       }}
       noValidate
     >
+      {full && (
+        <div className="mt-8 flex flex-wrap items-center gap-3 rounded-xl bg-warn-soft px-5 py-4 text-warn">
+          <p className="flex-1 basis-64 font-semibold">{t.allFull}</p>
+          <ButtonLink href="/cats/give" variant="plain">
+            {t.justGive}
+          </ButtonLink>
+        </div>
+      )}
       <fieldset className="mt-8">
         <legend className="text-2xl font-bold">{t.choose}</legend>
         <div className="mt-3 grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
@@ -244,11 +264,13 @@ function Maker({ shop, reload }: { shop: CatShop; reload: () => void }) {
           <p className="mt-1 text-[15px] text-muted">
             {t.leaves(format.date(leaves.toISOString()))}. {t.once}
           </p>
-          <Button type="submit" disabled={busy} className="mt-4 w-full">
-            {t.pay}
-          </Button>
+          {!full && (
+            <Button type="submit" disabled={busy} className="mt-4 w-full">
+              {t.pay}
+            </Button>
+          )}
           <div className="mt-3 grid gap-3">
-            <FormError>{error ? (error instanceof ApiError && error.code === "conflict" ? t.tooLate : errorText(error)) : null}</FormError>
+            <FormError>{error ? (error instanceof ApiError && error.code === "conflict" ? (full ? t.allFull : t.tooLate) : errorText(error)) : null}</FormError>
             <p className="text-sm text-muted">{t.payNote}</p>
           </div>
         </div>

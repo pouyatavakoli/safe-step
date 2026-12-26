@@ -1,14 +1,19 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectSampleApi } from "@/test/api";
 import { person, show } from "@/test/render";
+import type { Content } from "@/lib/types";
 import { PostList } from "./PostList";
 import { isPhotoUrl } from "./rules";
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push, refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 beforeEach(() => push.mockReset());
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 const taxiTip = "Agree the taxi fare first";
 const post = async (title: string) => (await screen.findByRole("heading", { name: title })).closest("article")!;
@@ -119,6 +124,106 @@ describe("writing", () => {
     expect(isPhotoUrl("javascript:alert(1)")).toBe(false);
     expect(isPhotoUrl("data:image/png;base64,AA")).toBe(false);
     expect(isPhotoUrl("photo.jpg")).toBe(false);
+  });
+});
+
+describe("photos", () => {
+  const url = "https://photo.invalid/a.jpg";
+  const openPhoto = "Open the photo's address";
+  const withPhoto = () => {
+    const api = connectSampleApi("neda");
+    const photo = api.call("POST", "/api/cities/tehran/neighborhoods/bazaar/contents", { kind: "photo", title: "The old gate", body: "", url, option_ids: [] }).body as Content;
+    return { ...api, photo };
+  };
+  const connection = (on: boolean) => {
+    vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(on);
+    fireEvent(window, new Event(on ? "online" : "offline"));
+  };
+  const write = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(dialog.getByRole("radio", { name: "Photo" }));
+    const type = (value: string) => fireEvent.change(dialog.getByLabelText("Link to the photo"), { target: { value } });
+    return { dialog, type };
+  };
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  it("says when a photo cannot load", async () => {
+    withPhoto();
+    const { unmount } = show(list, { me: person() });
+    const card = within(await post("The old gate"));
+    expect(card.queryByText("This photo cannot be shown.")).not.toBeInTheDocument();
+    fireEvent.error(card.getByRole("img", { name: "The old gate" }));
+    const explained = () => {
+      expect(card.getByText("This photo cannot be shown.")).toBeInTheDocument();
+      expect(card.queryByRole("img")).not.toBeInTheDocument();
+      const link = card.getByRole("link", { name: openPhoto });
+      expect(link).toHaveAttribute("href", url);
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer nofollow ugc");
+    };
+    explained();
+    expect(card.getByRole("button", { name: "Vote up" })).toBeInTheDocument();
+    expect(card.getByRole("button", { name: "Reply" })).toBeInTheDocument();
+    unmount();
+
+    // It failed before React listened, so no event comes any more.
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(0);
+    show(list, { me: person() });
+    const late = within(await post("The old gate"));
+    expect(late.getByText("This photo cannot be shown.")).toBeInTheDocument();
+    expect(late.queryByRole("img")).not.toBeInTheDocument();
+  });
+
+  it("waits for a connection to show the photo", async () => {
+    withPhoto();
+    show(list, { me: person() });
+    const card = within(await post("The old gate"));
+    connection(false);
+    fireEvent.error(card.getByRole("img"));
+    expect(card.getByText(/^You have no connection now/)).toBeInTheDocument();
+    expect(card.queryByText("This photo cannot be shown.")).not.toBeInTheDocument();
+    connection(true);
+    expect(card.getByRole("img", { name: "The old gate" })).toHaveAttribute("src", url);
+    expect(card.queryByText(/^You have no connection now/)).not.toBeInTheDocument();
+  });
+
+  it("previews the photo while writing", async () => {
+    connectSampleApi("neda");
+    show(list, { me: person() });
+    await post(taxiTip);
+    vi.useFakeTimers();
+    const { dialog, type } = write();
+    type("https://photo.test/a.jp");
+    await pass(499);
+    type("https://photo.test/a.jpg");
+    await pass(499);
+    expect(dialog.queryByRole("img")).not.toBeInTheDocument();
+    await pass(1);
+    expect(dialog.getByRole("img")).toHaveAttribute("src", "https://photo.test/a.jpg");
+    expect(dialog.getByRole("img")).toHaveAttribute("referrerpolicy", "no-referrer");
+
+    for (const wrong of ["photo.jpg", "javascript:alert(1)"]) {
+      type(wrong);
+      await pass(1000);
+      expect(dialog.queryByRole("img")).not.toBeInTheDocument();
+    }
+  });
+
+  it("lets people publish a photo that did not load", async () => {
+    const { fetch } = connectSampleApi("neda");
+    show(list, { me: person() });
+    await post(taxiTip);
+    const { dialog, type } = write();
+    type(url);
+    fireEvent.error(await dialog.findByRole("img"));
+    expect(dialog.getByLabelText("Link to the photo")).toHaveAccessibleDescription(/We cannot load a photo from this address/);
+    fireEvent.click(dialog.getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const sent = fetch.mock.calls.find(([, init]) => init?.method === "POST")!;
+    expect(JSON.parse(sent[1]!.body as string)).toMatchObject({ kind: "photo", url });
+    expect(await screen.findByRole("img", { name: "Photo shared by a visitor" })).toHaveAttribute("src", url);
   });
 });
 
