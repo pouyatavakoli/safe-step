@@ -198,6 +198,8 @@ const banUser = (c: Context, user: StoredUser, target: StoredUser, reason: strin
   target.bans.push({ id: c.store.nextId++, reason, starts_at: new Date().toISOString(), ends_at: ends, lifted: false });
   log(c.store, user, "banned", target.display_name);
 };
+/** A ban stops the permissions of an admin, but they still hold them. */
+const heldBy = (store: Store, user: StoredUser) => view.permissionsOf(store, { ...user, bans: [] });
 const contentName = (store: Store, row: StoredContent) => row.title || store.areas.find((a) => samePlace(view.refOf(a), row))!.name;
 
 const routes: [method: string, pattern: string, handler: Handler][] = [
@@ -293,7 +295,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   }],
   ["GET", "/me/ratings", (c) => {
     const user = signedIn(c);
-    return ok(c.store.areas.filter((a) => a.ratings.has(user.id)).map((a) => ({ ...view.refOf(a), rating: a.ratings.get(user.id) })));
+    return ok(c.store.areas.filter((a) => a.ratings.has(user.id)).map((a) => ({ ...view.refOf(a), rating: a.ratings.get(user.id), open: view.isOpen(c.store, a) })));
   }],
   ["POST", "/me/application", (c) => {
     const user = writer(c);
@@ -652,7 +654,8 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   ["GET", "/admin/users", (c) => {
     admin(c, "users.view");
     const { limit, offset } = page(c.query);
-    const rows = c.store.users.filter((u) => matches(wanted(c), u.display_name));
+    const status = c.query.has("status") ? oneOf(c.query.get("status"), ["banned", "admins"]) : null;
+    const rows = c.store.users.filter((u) => matches(wanted(c), u.display_name) && (status === null || (status === "banned" ? view.activeBan(u) !== null : view.isAdmin(u))));
     return ok({ items: rows.slice(offset, offset + limit).map((u) => view.adminUser(c.store, u)), total: rows.length });
   }],
   ["POST", "/admin/users/:id/ban", (c) => {
@@ -777,7 +780,18 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   }],
   ["GET", "/admin/team", (c) => {
     admin(c, "admins.manage");
-    return ok(c.store.users.filter(view.isAdmin).map((u) => ({ ...view.adminUser(c.store, u), permissions: view.permissionsOf(c.store, u) })));
+    return ok(c.store.users.filter(view.isAdmin).map((u) => ({ ...view.adminUser(c.store, u), permissions: heldBy(c.store, u) })));
+  }],
+  ["DELETE", "/admin/team/:id", (c) => {
+    const user = admin(c, "admins.manage");
+    const target = found(c.store.users.find((u) => u.id === Number(c.params[0])));
+    if (target.id === user.id || target.role !== "admin") throw notAllowed();
+    const mine = view.permissionsOf(c.store, user);
+    if (!heldBy(c.store, target).every(({ key, city_id }) => mine.some((p) => p.key === key && (p.city_id === null || p.city_id === city_id)))) throw notAllowed();
+    c.store.grants = c.store.grants.filter((g) => g.admin_id !== target.id);
+    target.role = "user";
+    log(c.store, user, "removed_admin", target.display_name);
+    return done;
   }],
   ["POST", "/admin/team/:id/grants", (c) => {
     const user = admin(c, "admins.manage");

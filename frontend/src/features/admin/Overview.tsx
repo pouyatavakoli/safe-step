@@ -52,7 +52,7 @@ function Numbers() {
     [t.openReports, data.open_reports, can(me, "reports.review") && "/admin/reports"],
     [t.waiting, data.pending_applications, me?.role === "owner" && "/admin/team"],
     [t.openPlaces, data.open_neighborhoods, can(me, "neighborhoods.manage") && "/admin/neighborhoods"],
-    [t.bannedUsers, data.banned_users, can(me, "users.view") && "/admin/users"],
+    [t.bannedUsers, data.banned_users, can(me, "users.view") && "/admin/users?status=banned"],
   ];
   return (
     <ul className="grid grid-cols-2 gap-4 lg:grid-cols-4">
