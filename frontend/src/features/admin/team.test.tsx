@@ -1,10 +1,12 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Dashboard } from "@/features/account/Dashboard";
-import type { Me, SafetyDimension, Setting } from "@/lib/types";
+import { isAdmin } from "@/lib/access";
+import type { Activity, Application, Me, Permission, PermissionKey, SafetyDimension, Setting } from "@/lib/types";
 import { connectSampleApi, signIn } from "@/test/api";
 import { show } from "@/test/render";
 import { AdminShell } from "./AdminShell";
+import { Overview } from "./Overview";
 import { SafetyChoices } from "./SafetyChoices";
 import { ScoreSettings } from "./ScoreSettings";
 import { Team } from "./Team";
@@ -13,6 +15,9 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/admin", useRouter: () =
 afterEach(() => vi.unstubAllGlobals());
 
 const card = async (name: string) => within((await screen.findByRole("heading", { name })).closest("li")!);
+
+type Call = ReturnType<typeof signIn>["call"];
+const grantsOfArash = (call: Call) => (call("GET", "/api/admin/team").body as { id: number; permissions: Permission[] }[]).find(({ id }) => id === 2)!.permissions;
 
 describe("applications", () => {
   it("makes an accepted person an admin with no permissions", async () => {
@@ -52,6 +57,7 @@ describe("permissions", () => {
     const arash = await card("Arash");
     await arash.findByText("Add, open and lock cities");
     await user.click(arash.getByRole("button", { name: "Take back “Review reports” from Arash" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Take back" }));
     await waitFor(() => expect(arash.queryByText("Review reports")).not.toBeInTheDocument());
 
     call("POST", "/api/auth/login", { email: "admin@example.test", password: "walk-safely-1" });
@@ -76,6 +82,146 @@ describe("permissions", () => {
     const { me } = signIn("owner");
     show(<Team />, { me });
     expect((await card("Parisa")).queryByRole("button")).not.toBeInTheDocument();
+  });
+});
+
+describe("removing an admin", () => {
+  const logIn = (call: Call, name: string) => {
+    call("POST", "/api/auth/login", { email: `${name}@example.test`, password: "walk-safely-1" });
+    return call("GET", "/api/me").body as Me;
+  };
+  /** Mina is an admin with these permissions, and she is at the screen. */
+  const asMina = (...grants: { key: PermissionKey; city_id: number | null }[]) => {
+    const { call } = signIn("owner");
+    const [application] = call("GET", "/api/admin/applications").body as Application[];
+    expect(application!.user.display_name).toBe("Mina");
+    call("POST", `/api/admin/applications/${application!.id}/decide`, { approve: true });
+    for (const grant of grants) expect(call("POST", "/api/admin/team/4/grants", grant).status).toBe(201);
+    return { call, me: logIn(call, "mina") };
+  };
+  const everywhere = (...keys: PermissionKey[]) => keys.map((key) => ({ key, city_id: null }));
+  const allOfArash = everywhere("admins.manage", "neighborhoods.manage", "content.moderate", "reports.review", "stats.view", "users.view", "users.ban");
+  const note = "Only somebody with all of these permissions can remove this admin.";
+
+  it("removes an admin after asking", async () => {
+    const { me, call } = signIn("owner");
+    const { user } = show(<Team />, { me });
+    await user.click(await screen.findByRole("button", { name: "Remove Arash as admin" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Remove Arash as admin?" }));
+    expect(dialog.getByText(/^They lose every permission at once/)).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Remove as admin" }));
+    expect(await screen.findByText("Arash is no longer an admin.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Arash" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect((call("GET", "/api/admin/activity").body as Activity[])[0]).toMatchObject({ actor: "Parisa", action: "removed_admin", target: "Arash" });
+
+    const arash = logIn(call, "admin");
+    expect(arash).toMatchObject({ role: "user", permissions: [] });
+    // The layout of /admin lets only admins in, and so does the API behind it.
+    expect(isAdmin(arash)).toBe(false);
+    expect(call("GET", "/api/admin/stats").status).toBe(403);
+  });
+
+  it("says it in the latest actions", async () => {
+    const { me, call } = signIn("owner");
+    expect(call("DELETE", "/api/admin/team/2").status).toBe(204);
+    show(<Overview />, { me });
+    expect(await screen.findByText("Parisa removed Arash as admin")).toBeInTheDocument();
+  });
+
+  it("does not offer to remove the owner or yourself", async () => {
+    const { me, call } = asMina(...allOfArash);
+    show(<Team />, { me });
+    expect((await card("Arash")).getByRole("button", { name: "Remove Arash as admin" })).toBeInTheDocument();
+    for (const name of ["Parisa", "Mina"]) {
+      expect((await card(name)).queryByRole("button", { name: /^Remove/ })).not.toBeInTheDocument();
+      expect((await card(name)).queryByText(note)).not.toBeInTheDocument();
+    }
+    for (const id of [1, me.id]) expect(call("DELETE", `/api/admin/team/${id}`).status).toBe(403);
+  });
+
+  it("needs every permission of the admin", async () => {
+    // Stats for Shiraz do not cover stats for Tehran.
+    const { me, call } = asMina(...allOfArash.filter(({ key }) => key !== "stats.view"), { key: "stats.view", city_id: 3 });
+    show(<Team />, { me });
+    const arash = await card("Arash");
+    expect(arash.getByText(note)).toBeInTheDocument();
+    expect(arash.queryByRole("button", { name: /^Remove/ })).not.toBeInTheDocument();
+    expect(call("DELETE", "/api/admin/team/2").status).toBe(403);
+  });
+
+  it("covers one city with every city, but not the other way round", () => {
+    const { call } = asMina(...allOfArash.filter(({ key }) => key !== "stats.view"), { key: "stats.view", city_id: 1 });
+    logIn(call, "owner");
+    call("POST", "/api/admin/team/2/grants", { key: "stats.view", city_id: null });
+    const wide = grantsOfArash(call).find(({ key, city_id }) => key === "stats.view" && city_id === null)!;
+    logIn(call, "mina");
+    expect(call("DELETE", "/api/admin/team/2").status).toBe(403);
+    logIn(call, "owner");
+    call("DELETE", `/api/admin/grants/${wide.id}`);
+    logIn(call, "mina");
+    expect(call("DELETE", "/api/admin/team/2").status).toBe(204);
+  });
+
+  it("also counts the permissions of a banned admin", async () => {
+    const { call } = asMina(...everywhere("admins.manage"));
+    logIn(call, "owner");
+    call("POST", "/api/admin/users/2/ban", { reason: "Test" });
+    show(<Team />, { me: logIn(call, "mina") });
+    expect((await card("Arash")).getByText(note)).toBeInTheDocument();
+    expect(call("DELETE", "/api/admin/team/2").status).toBe(403);
+  });
+
+  it("answers people who may not do it, and wrong ids", () => {
+    const { call } = signIn("owner");
+    expect(call("DELETE", "/api/admin/team/999").status).toBe(404);
+    expect(call("DELETE", "/api/admin/team/3").status).toBe(403);
+    logIn(call, "admin");
+    expect(call("DELETE", "/api/admin/team/2").status).toBe(403);
+    call("POST", "/api/auth/logout");
+    expect(call("DELETE", "/api/admin/team/2").status).toBe(401);
+  });
+
+  it("refuses a second removal", async () => {
+    const { me, call } = signIn("owner");
+    const { user } = show(<Team />, { me });
+    await user.click(await screen.findByRole("button", { name: "Remove Arash as admin" }));
+    // Somebody else was faster.
+    expect(call("DELETE", "/api/admin/team/2").status).toBe(204);
+    expect(call("DELETE", "/api/admin/team/2").status).toBe(403);
+    const dialog = within(screen.getByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Remove as admin" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("You are not allowed to do this.");
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Arash" })).not.toBeInTheDocument());
+    expect(dialog.getByRole("alert")).toBeInTheDocument();
+  });
+});
+
+describe("taking back a permission", () => {
+  it("asks before it takes back a permission", async () => {
+    const { me, call } = signIn("owner");
+    const { user } = show(<Team />, { me });
+    const cross = "Take back “Review reports” from Arash";
+    await user.click(await screen.findByRole("button", { name: cross }));
+    const dialog = within(screen.getByRole("dialog", { name: `${cross}?` }));
+    expect(await dialog.findByText("Tehran")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const reports = () => grantsOfArash(call).find(({ key }) => key === "reports.review");
+    expect(reports()).toBeDefined();
+
+    // When it fails, the window stays open with the error.
+    await user.click(screen.getByRole("button", { name: cross }));
+    call("DELETE", `/api/admin/grants/${reports()!.id}`);
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Take back" }));
+    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent("This no longer exists");
+  });
+
+  it("names every city", async () => {
+    const { me } = signIn("owner");
+    const { user } = show(<Team />, { me });
+    await user.click(await screen.findByRole("button", { name: "Take back “Ban users” from Arash" }));
+    expect(within(screen.getByRole("dialog")).getByText("Every city")).toBeInTheDocument();
   });
 });
 
