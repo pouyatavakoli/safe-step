@@ -62,6 +62,18 @@ describe("map", () => {
     expect(pushState).toHaveBeenCalledWith(null, "", "/tehran?place=tajrish");
   });
 
+  it("asks for a rating only when the address names an open neighbourhood", async () => {
+    connectSampleApi();
+    for (const [query, asks] of [["rate=1", false], ["place=nowhere&rate=1", false], ["place=punak&rate=1", false], ["place=tajrish&rate=1", true]] as const) {
+      address.query = query;
+      const page = show(<MapView city="tehran" />);
+      await screen.findByRole("button", { name: /^Tajrish/ });
+      if (asks) expect(await screen.findByRole("dialog", { name: "This needs an account" })).toBeInTheDocument();
+      else expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      page.unmount();
+    }
+  });
+
   it("shows night scores at night", async () => {
     connectSampleApi();
     const { user } = show(<MapView city="tehran" />);
