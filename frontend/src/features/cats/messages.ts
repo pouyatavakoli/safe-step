@@ -2,7 +2,7 @@ import { defineMessages } from "@/lib/i18n";
 import type { CatActivity, CatBreed, Donation } from "@/lib/types";
 
 type Texts = {
-  title: string; lead: string; choose: string; justGive: string; justGiveText: string;
+  title: string; lead: string; noHomes: string; allFull: string; choose: string; justGive: string; justGiveText: string;
   toman: (amount: string) => string; fromPrice: (amount: string) => string;
   breeds: Record<CatBreed, { name: string; story: string }>;
   makeYours: string; name: string; nameHint: string; nameError: string; suggest: string;
@@ -25,6 +25,8 @@ export const catMessages = defineMessages<Texts>(
   {
     title: "Give a cat a home on the map",
     lead: "Choose a cat, name it, and pick its neighbourhood. It lives there for everyone to see, and you help run SafeStep.",
+    noHomes: "No neighbourhood is open for cats right now.",
+    allFull: "Every neighbourhood is full of cats right now. A place opens when a cat leaves.",
     choose: "Choose a cat",
     justGive: "Give without a cat",
     justGiveText: "Every amount helps, with or without whiskers.",
@@ -116,6 +118,8 @@ export const catMessages = defineMessages<Texts>(
     fa: {
       title: "به یک گربه روی نقشه خانه بدهید",
       lead: "یک گربه انتخاب کنید، برایش نام بگذارید و محله‌اش را مشخص کنید. آنجا زندگی می‌کند و همه او را می‌بینند. شما هم به ادارهٔ سیف‌استپ کمک می‌کنید.",
+      noHomes: "اکنون هیچ محله‌ای برای گربه‌ها باز نیست.",
+      allFull: "اکنون همهٔ محله‌ها پر از گربه است. با رفتن یک گربه جا باز می‌شود.",
       choose: "انتخاب گربه",
       justGive: "کمک بدون گربه",
       justGiveText: "هر مبلغی کمک است، با سبیل یا بی‌سبیل.",
