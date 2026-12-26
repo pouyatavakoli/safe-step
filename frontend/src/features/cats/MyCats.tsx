@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Badge } from "@/components/Badge";
 import { Button, ButtonLink } from "@/components/Button";
@@ -44,7 +45,20 @@ function CatList() {
   const { data: cats, error, reload } = useApi<MyCat[]>("/me/cats");
   const { data: shop } = useApi<CatShop>("/cats/shop");
   const [open, setOpen] = useState<{ cat: MyCat; what: "time" | "change" } | null>(null);
-  const close = () => setOpen(null);
+  // "Try again" after a payment names a cat and its days in the address.
+  const query = useSearchParams();
+  const [asked, setAsked] = useState(() => ({ id: query.get("cat"), days: Number(query.get("days")) }));
+  const askedCat = cats?.find((cat) => String(cat.id) === asked.id && daysUntil(cat.ends_at!) > 0);
+  const shown = open ?? (askedCat && { cat: askedCat, what: "time" as const });
+  function close() {
+    setOpen(null);
+    setAsked({ id: null, days: 0 });
+    const address = new URL(window.location.href);
+    if (!address.searchParams.has("cat")) return;
+    address.searchParams.delete("cat");
+    address.searchParams.delete("days");
+    window.history.replaceState(null, "", address.pathname + address.search);
+  }
   if (error) return <LoadError error={error} retry={reload} />;
   if (!cats) return <Loading />;
   if (!cats.length) {
@@ -64,8 +78,8 @@ function CatList() {
       <ButtonLink href="/cats" variant="plain" className="mt-4">
         {t.toShop}
       </ButtonLink>
-      {open && shop && open.what === "time" && <TimeDialog cat={open.cat} shop={shop} onClose={close} />}
-      {open && shop && open.what === "change" && <ChangeDialog cat={open.cat} shop={shop} onClose={close} onSaved={reload} />}
+      {shown && shop && shown.what === "time" && <TimeDialog cat={shown.cat} shop={shop} first={open ? undefined : asked.days} onClose={close} />}
+      {shown && shop && shown.what === "change" && <ChangeDialog cat={shown.cat} shop={shop} onClose={close} onSaved={reload} />}
     </>
   );
 }
@@ -117,13 +131,13 @@ function CatRow({ cat, onOpen }: { cat: MyCat; onOpen: (what: "time" | "change")
   );
 }
 
-function TimeDialog({ cat, shop, onClose }: { cat: MyCat; shop: CatShop; onClose: () => void }) {
+function TimeDialog({ cat, shop, first, onClose }: { cat: MyCat; shop: CatShop; /** The days to select. */ first?: number; onClose: () => void }) {
   const t = useMessages(careMessages);
   const c = useMessages(catMessages);
   const format = useFormat();
   const errorText = useErrorText();
   const pay = usePay();
-  const [days, setDays] = useState(shop.stays[0]!.days);
+  const [days, setDays] = useState((shop.stays.find((stay) => stay.days === first) ?? shop.stays[0]!).days);
   const { busy, error, submit } = useSubmit(() => pay({ kind: "extend", cat_id: cat.id, days }));
   return (
     <Dialog title={t.addTimeTo(cat.name)} onClose={onClose}>

@@ -20,7 +20,7 @@ import { CatPicture } from "./CatArt";
 import { CatScene } from "./CatScene";
 import { donationMessages } from "./donationMessages";
 import { catMessages } from "./messages";
-import { catLink } from "./rules";
+import { catLink, giveLink, timeLink } from "./rules";
 import { heldUntil, useContinuePay, useHoldOver, usePayUrl } from "./usePay";
 
 /** Where the payment provider sends people back to. */
@@ -98,7 +98,7 @@ function Outcome({ donation, update }: { donation: Donation; update: (donation: 
   const continuePay = useContinuePay();
   const { cat, status, anonymous } = donation;
   const longer = donation.kind === "extend";
-  const again = !cat ? "/cats/give" : longer ? "/account?tab=cats" : catLink({ ...cat, anonymous }, donation.days!);
+  const again = donation.kind === "gift" ? giveLink(donation.amount, anonymous) : !cat ? "/cats" : longer ? timeLink(cat, donation.days!) : catLink({ ...cat, anonymous }, donation.days!);
 
   if (donation.deleted_reason !== null) {
     return (
@@ -170,7 +170,7 @@ function Outcome({ donation, update }: { donation: Donation; update: (donation: 
     );
   }
   return (
-    <Message picture={<CatPicture breed={cat?.breed ?? "scribe"} activity="sleep" className="h-40" />} title={t[status]} text={t[`${status}Text`]}>
+    <Message picture={<CatPicture breed={cat?.breed ?? "scribe"} activity="sleep" className="h-40" />} title={t[status]} text={status === "failed" ? t.failedText[donation.kind] : t.cancelledText}>
       <ButtonLink href={again}>{t.tryAgain}</ButtonLink>
       <ButtonLink href="/" variant="plain">
         {t.backToMap}
