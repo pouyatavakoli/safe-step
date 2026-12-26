@@ -2,7 +2,7 @@
 
 import { LockClosedIcon, ShareIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/Button";
 import { CloseButton } from "@/components/CloseButton";
 import { Sheet } from "@/components/Sheet";
@@ -25,6 +25,7 @@ import { SafetySummary } from "@/features/safety/SafetySummary";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
 import type { Cat, MapArea, NeighborhoodDetail, PlaceRef } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
+import { useFilter } from "@/lib/useFilter";
 import { placeMessages } from "./messages";
 import { nearbyOpen, type Nearby } from "./nearby";
 import { RateDialog } from "./RateDialog";
@@ -153,6 +154,20 @@ function Open({ place, time, onChanged, cats, landmarks }: { place: PlaceRef; ti
   const [rating, setRating] = useState(false);
   const { data, error, reload, setData } = useApi<NeighborhoodDetail>(placeApi(place));
 
+  // A link such as /tehran?place=bazaar&rate=1 opens the rating window once.
+  const [asked, setAsked] = useFilter("rate", "");
+  const opened = useRef(false);
+  const ready = Boolean(data?.score);
+  useEffect(() => {
+    if (!ready || asked !== "1" || opened.current) return;
+    opened.current = true;
+    gate(() => setRating(true));
+  }, [ready, asked, gate]);
+  function closeRating() {
+    setRating(false);
+    if (asked) setAsked("");
+  }
+
   if (error) return <LoadError error={error} retry={reload} />;
   if (!data?.score) return <Loading />;
   return (
@@ -175,7 +190,7 @@ function Open({ place, time, onChanged, cats, landmarks }: { place: PlaceRef; ti
           {rating && (
             <RateDialog
               place={data}
-              onClose={() => setRating(false)}
+              onClose={closeRating}
               onSaved={(place) => {
                 setData(place);
                 onChanged();

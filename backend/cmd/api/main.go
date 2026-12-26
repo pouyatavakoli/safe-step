@@ -39,8 +39,6 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	// Auth handlers will take this mail.Mailer when reset/verification endpoints land.
-	var _ mail.Mailer = mailer
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -76,7 +74,8 @@ func run(logger *slog.Logger) error {
 		<-cleanupDone
 	}()
 
-	server := httpapi.NewServer(httpapi.NewHandler(logger, svc, cfg.CookieSecure), logger)
+	handler := httpapi.NewHandler(logger, svc, cfg.CookieSecure, mailer, cfg.AppURL)
+	server := httpapi.NewServer(handler, logger)
 	return httpapi.Serve(ctx, server, listener)
 }
 
