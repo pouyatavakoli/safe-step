@@ -11,6 +11,9 @@ type ContentMessages = {
   editTitle: string; deleteTitle: string; deleteLead: string; deletedDone: string;
   reportTitle: string; reportLeads: Record<"contents" | "cats" | "users", string>; reason: string; reasons: Record<string, string>; details: string; sendReport: string; reported: string; alreadyReported: string;
   photo: string;
+  photoMissing: string;
+  openPhoto: string;
+  photoNotLoading: string;
   remove: string; restore: string; removeTitle: string; restoreTitle: string; removeLead: string; restoreLead: string; removeReason: string; reasonError: string; removedDone: string; restoredDone: string;
 };
 
@@ -85,6 +88,9 @@ export const contentMessages = defineMessages<ContentMessages>(
     reported: "Thank you. An admin will look at it.",
     alreadyReported: "You have already reported this.",
     photo: "Photo shared by a visitor",
+    photoMissing: "This photo cannot be shown.",
+    openPhoto: "Open the photo's address",
+    photoNotLoading: "We cannot load a photo from this address. Check that it opens the picture itself.",
     remove: "Remove",
     restore: "Restore",
     removeTitle: "Remove this as an admin?",
@@ -167,6 +173,9 @@ export const contentMessages = defineMessages<ContentMessages>(
       reported: "سپاس. یک مدیر آن را بررسی می‌کند.",
       alreadyReported: "پیش‌تر این مورد را گزارش کرده‌اید.",
       photo: "عکسی که یک بازدیدکننده گذاشته است",
+      photoMissing: "این عکس را نمی‌توان نشان داد.",
+      openPhoto: "باز کردن نشانی عکس",
+      photoNotLoading: "از این نشانی عکسی باز نمی‌شود. مطمئن شوید که نشانیِ خودِ عکس است.",
       remove: "حذف به‌عنوان مدیر",
       restore: "بازگرداندن",
       removeTitle: "این مطلب به‌عنوان مدیر حذف شود؟",

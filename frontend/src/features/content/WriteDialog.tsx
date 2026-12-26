@@ -15,8 +15,10 @@ import { useSafety } from "@/features/safety/useSafety";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n/client";
 import type { PlaceRef, Content, PostKind } from "@/lib/types";
+import { useDelayed } from "@/lib/useDelayed";
 import { useSubmit } from "@/lib/useSubmit";
 import { contentMessages } from "./messages";
+import { Photo } from "./PostCard";
 import { isPhotoUrl, isTitle } from "./rules";
 
 const unsure = 0;
@@ -40,6 +42,12 @@ export function WriteDialog({ place, onClose, onCreated }: { place: PlaceRef; on
   const titleWrong = kind !== "note" && !isTitle(title) && !(kind === "photo" && !title.trim());
   const urlWrong = kind === "photo" && !isPhotoUrl(url);
   const noteWrong = kind === "note" && (!optionIds.length || questions.some((question) => question.is_required && !answers[question.id]));
+
+  // The address whose photo shows below the field, and the one that did not load.
+  const settled = useDelayed(url.trim(), 500);
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
+  const previewed = settled === url.trim() && isPhotoUrl(settled);
+  const broken = previewed && brokenUrl === settled;
 
   const { busy, error, submit } = useSubmit(async () => {
     setChecked(true);
@@ -75,7 +83,22 @@ export function WriteDialog({ place, onClose, onCreated }: { place: PlaceRef; on
             />
           ))}
         {kind === "photo" && (
-          <TextField label={t.url} type="url" dir="ltr" value={url} onChange={(e) => setUrl(e.target.value)} hint={t.urlHint} error={checked && urlWrong && t.urlError} />
+          <div>
+            <TextField
+              label={t.url}
+              type="url"
+              dir="ltr"
+              value={url}
+              onChange={(e) => {
+                setUrl(e.target.value);
+                setBrokenUrl(null);
+              }}
+              hint={t.urlHint}
+              // A photo that does not load is only a warning, because the connection of the writer may be the reason.
+              error={(checked && urlWrong && t.urlError) || (broken && t.photoNotLoading)}
+            />
+            {previewed && !broken && <Photo key={settled} url={settled} alt={title.trim() || t.photo} onFail={() => setBrokenUrl(settled)} />}
+          </div>
         )}
         {kind !== "note" && (
           <TextField label={t.title} dir="auto" value={title} onChange={(e) => setTitle(e.target.value)} hint={t.titleHint} error={checked && titleWrong && t.titleError} />
