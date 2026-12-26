@@ -132,6 +132,8 @@ export type Notification = {
   place: PlaceRef | null;
   /** The start of a reply, the reason for a removal, or the name of a cat. */
   text: string;
+  /** What an admin removed: its title, or the start of its text. Null for the other kinds, and when the writer has deleted it since. */
+  post: { kind: Content["kind"]; text: string } | null;
 };
 
 export type Page<T> = { items: T[]; total: number };
@@ -168,7 +170,7 @@ export type Setting = { key: string; value: number };
 export type Activity = {
   id: number;
   actor: string;
-  action: "removed" | "dismissed" | "banned" | "unbanned" | "opened" | "locked" | "restored" | "hidden" | "shown" | "renamed" | "changed" | "deleted_donation";
+  action: "removed" | "dismissed" | "banned" | "unbanned" | "opened" | "locked" | "restored" | "hidden" | "shown" | "renamed" | "changed" | "deleted_donation" | "removed_admin";
   target: string;
   /** The neighbourhood that was opened or locked, when it was only one. */
   place: PlaceRef | null;
@@ -207,6 +209,8 @@ export type Donation = {
   anonymous: boolean;
   cat: Cat | null;
   created_at: string;
+  /** Where to go on paying. Null when the payment is finished, or was started 15 minutes ago or earlier. */
+  pay_url: string | null;
   /** Why an admin deleted it. Null when nobody did. */
   deleted_reason: string | null;
 };
@@ -215,7 +219,7 @@ export type MyCat = Cat & { anonymous: boolean; hidden_reason: string | null };
 export type AdminCat = MyCat & { paid: number; /** The payment that brought it. */ donation_id: number | null };
 export type DonationStatus = Donation["status"];
 /** A donation as admins see it. The person is empty when that account is deleted. */
-export type AdminDonation = Omit<Donation, "cat" | "deleted_reason"> & {
+export type AdminDonation = Omit<Donation, "cat" | "pay_url" | "deleted_reason"> & {
   person: { id: number; display_name: string } | null;
   cat: AdminCat | null;
   /** A deleted donation gives nothing any more. Its record stays for the accounts. */

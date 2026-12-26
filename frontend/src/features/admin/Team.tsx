@@ -16,6 +16,7 @@ import { Loading, LoadError } from "@/components/Status";
 import { useToast } from "@/components/Toast";
 import { useErrorText } from "@/components/useErrorText";
 import { useCityName } from "@/features/cities/useCityName";
+import { can } from "@/lib/access";
 import { api, ApiError } from "@/lib/api";
 import { useFormat, useMessages } from "@/lib/i18n/client";
 import { useSession } from "@/lib/session";
@@ -30,6 +31,7 @@ import { teamMessages } from "./teamMessages";
 import { useScopeName } from "./useScopeName";
 
 type Member = AdminUser & { permissions: Permission[] };
+type Taking = { member: Member; permission: Permission };
 
 /** Permissions that can be limited to one city. */
 const scoped: ReadonlySet<PermissionKey> = new Set(["neighborhoods.manage", "content.moderate", "reports.review", "stats.view"]);
@@ -41,6 +43,9 @@ export function Team() {
   const t = useMessages(teamMessages);
   const me = useSession();
   const { data: members, error, reload } = useApi<Member[]>("/admin/team");
+  // The questions stand here and not in the card, because the card may be gone when the list loads again.
+  const [removing, setRemoving] = useState<Member | null>(null);
+  const [taking, setTaking] = useState<Taking | null>(null);
   const [query, setQuery] = useFilter("q", "");
   const found = members?.filter((member) => matches(query, member.display_name));
   return (
@@ -61,13 +66,54 @@ export function Team() {
           ) : (
             <ul className="grid gap-4">
               {found.map((member) => (
-                <MemberCard key={member.id} member={member} onChanged={reload} />
+                <MemberCard key={member.id} member={member} onChanged={reload} onRemove={() => setRemoving(member)} onTakeBack={(permission) => setTaking({ member, permission })} />
               ))}
             </ul>
           )}
         </section>
       </div>
+      {removing && <RemoveDialog member={removing} onClose={() => setRemoving(null)} onChanged={reload} />}
+      {taking && <TakeBackDialog {...taking} onClose={() => setTaking(null)} onChanged={reload} />}
     </AdminPage>
+  );
+}
+
+function RemoveDialog({ member: { id, display_name: name }, onClose, onChanged }: { member: Member; onClose: () => void; onChanged: () => void }) {
+  const t = useMessages(teamMessages);
+  const toast = useToast();
+  return (
+    <ConfirmDialog
+      title={t.removeTitle(name)}
+      action={t.remove}
+      onClose={onClose}
+      onConfirm={async () => {
+        // Also after an error: somebody else may have been faster.
+        await api.delete(`/admin/team/${id}`).finally(onChanged);
+        toast(t.removed(name));
+      }}
+    >
+      {t.removeLead}
+    </ConfirmDialog>
+  );
+}
+
+function TakeBackDialog({ member, permission, onClose, onChanged }: Taking & { onClose: () => void; onChanged: () => void }) {
+  const t = useMessages(teamMessages);
+  const a = useMessages(adminMessages);
+  const toast = useToast();
+  const scopeName = useScopeName([permission]);
+  return (
+    <ConfirmDialog
+      title={t.takeBackTitle(a.permission[permission.key], member.display_name)}
+      action={t.takeBackAction}
+      onClose={onClose}
+      onConfirm={async () => {
+        await api.delete(`/admin/grants/${permission.id}`).finally(onChanged);
+        toast(t.taken);
+      }}
+    >
+      {scopeName(permission)}
+    </ConfirmDialog>
   );
 }
 
@@ -160,27 +206,19 @@ function useSubmitFor<T>(action: (item: T) => Promise<void>) {
   };
 }
 
-function MemberCard({ member, onChanged }: { member: Member; onChanged: () => void }) {
+type CardProps = { member: Member; onChanged: () => void; onRemove: () => void; onTakeBack: (permission: Permission) => void };
+
+function MemberCard({ member, onChanged, onRemove, onTakeBack }: CardProps) {
   const t = useMessages(teamMessages);
   const a = useMessages(adminMessages);
   const me = useSession();
-  const toast = useToast();
-  const errorText = useErrorText();
+  const mine = me?.permissions ?? [];
   const scopeName = useScopeName(member.permissions);
   const [giving, setGiving] = useState(false);
   const isMe = member.id === me?.id;
   const fixed = member.role === "owner" || isMe;
+  const removable = can(me, "admins.manage") && member.permissions.every(({ key, city_id }) => holds(mine, key, city_id));
   const name = member.display_name;
-
-  const takeBack = useSubmitFor<Permission>(async ({ id }) => {
-    try {
-      await api.delete(`/admin/grants/${id}`);
-      toast(t.taken);
-    } catch (problem) {
-      toast(errorText(problem));
-    }
-    onChanged();
-  });
 
   return (
     <li className="card grid gap-3">
@@ -192,9 +230,18 @@ function MemberCard({ member, onChanged }: { member: Member; onChanged: () => vo
         <Badge tone={member.role === "owner" ? "ok" : "plain"}>{a.roles[member.role]}</Badge>
         {member.ban && <Badge tone="bad">{t.banned}</Badge>}
         {!fixed && (
-          <Button size="sm" variant="plain" className="ms-auto" aria-label={t.giveTo(name)} onClick={() => setGiving(true)}>
-            {t.give}
-          </Button>
+          <div className="ms-auto flex flex-wrap gap-2">
+            <Button size="sm" variant="plain" aria-label={t.giveTo(name)} onClick={() => setGiving(true)}>
+              {t.give}
+            </Button>
+            {removable && (
+              <Button size="sm" variant="danger" onClick={onRemove}>
+                {/* The name stands in the middle of the words, so an aria-label would not contain the text that people see. */}
+                <span aria-hidden="true">{t.remove}</span>
+                <span className="sr-only">{t.removeOf(name)}</span>
+              </Button>
+            )}
+          </div>
         )}
       </div>
       {member.role === "owner" ? (
@@ -208,12 +255,11 @@ function MemberCard({ member, onChanged }: { member: Member; onChanged: () => vo
                 <li key={permission.id} className="flex min-h-9 items-center rounded-lg border border-line ps-3 text-[15px]">
                   <span className="py-1">{a.permission[permission.key]}</span>
                   <span className="pe-3 ps-2 text-muted">{scopeName(permission)}</span>
-                  {!fixed && holds(me?.permissions ?? [], permission.key, permission.city_id) && (
+                  {!fixed && holds(mine, permission.key, permission.city_id) && (
                     <button
                       type="button"
                       aria-label={t.takeBack(a.permission[permission.key], name)}
-                      disabled={takeBack.busy}
-                      onClick={() => takeBack.run(permission)}
+                      onClick={() => onTakeBack(permission)}
                       className="grid size-9 place-items-center rounded-e-lg border-s border-line text-muted hover:bg-accent-soft hover:text-accent-deep"
                     >
                       <XMarkIcon className="size-4" />
@@ -225,6 +271,7 @@ function MemberCard({ member, onChanged }: { member: Member; onChanged: () => vo
           ) : (
             <p className="text-[15px] text-muted">{t.none}</p>
           )}
+          {!fixed && !removable && <p className="text-[15px] text-muted">{t.cannotRemove}</p>}
         </>
       )}
       {giving && <GiveDialog member={member} onClose={() => setGiving(false)} onGiven={onChanged} />}

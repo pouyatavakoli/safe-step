@@ -23,6 +23,26 @@ describe("dashboard", () => {
     expect(screen.getByText("You have not rated a neighbourhood yet.")).toBeInTheDocument();
   });
 
+  it("offers no change for a locked neighbourhood", async () => {
+    const { me, call } = signIn("owner");
+    for (const slug of ["bazaar", "tajrish"])
+      call("PUT", `/api/cities/tehran/neighborhoods/${slug}/rating`, { overall: 4, day_safety: 4, night_safety: 3, theft_risk: 2, solo_comfort: 4, familiarity: 3 });
+    const bazaar = (call("GET", "/api/admin/cities/tehran/neighborhoods").body as { id: number; slug: string }[]).find((area) => area.slug === "bazaar")!;
+    call("PATCH", "/api/admin/cities/tehran/neighborhoods", { ids: [bazaar.id], status: "locked" });
+    show(<Dashboard me={me} first="ratings" />, { me });
+    const row = within((await screen.findByText(/^Bazaar/)).closest("li")!);
+    expect(row.getByText("Not open now")).toBeInTheDocument();
+    expect(row.getByText("4")).toBeInTheDocument();
+    expect(row.queryByRole("link")).not.toBeInTheDocument();
+    expect(within(screen.getByText(/^Tajrish/).closest("li")!).getByRole("link", { name: "Change" })).toBeInTheDocument();
+    expect(call("DELETE", "/api/cities/tehran/neighborhoods/bazaar/rating").status).toBe(404);
+
+    // A locked city closes all of its neighbourhoods.
+    const tehran = (call("GET", "/api/cities").body as City[]).find((city) => city.slug === "tehran")!;
+    call("PATCH", `/api/admin/cities/${tehran.id}`, { status: "locked" });
+    expect((call("GET", "/api/me/ratings").body as { open: boolean }[]).map((rated) => rated.open)).toEqual([false, false]);
+  });
+
   it("lets somebody with enough karma apply", async () => {
     const { me } = signIn("mina");
     // Her sample application is still waiting, so the API would refuse another one.
@@ -49,6 +69,19 @@ describe("dashboard", () => {
     show(<Dashboard me={me} />, { me });
     expect(screen.getByRole("alert")).toHaveTextContent(/banned until \d\d\/\d\d\/\d{4}/);
     expect(screen.queryByText("Become an admin")).not.toBeInTheDocument();
+  });
+
+  it("tells a banned person the reason", () => {
+    const { me } = signIn("kian");
+    const dated = show(<Dashboard me={me} />, { me });
+    expect(screen.getByRole("alert")).toHaveTextContent(/banned until \d\d\/\d\d\/\d{4}.*Reason: Unkind replies/);
+    expect(screen.getByText("Unkind replies")).toHaveAttribute("dir", "auto");
+    expect(within(screen.getByRole("alert")).getByRole("link", { name: "Community rules" })).toHaveAttribute("href", "/rules");
+    dated.unmount();
+
+    const forever = { ...me, ban: { ...me.ban!, ends_at: null } };
+    show(<Dashboard me={forever} />, { me: forever });
+    expect(screen.getByRole("alert")).toHaveTextContent(/Your account is banned\. .*Reason: Unkind replies/);
   });
 });
 
@@ -120,6 +153,15 @@ describe("public profile", () => {
     await screen.findAllByRole("article");
     expect(document.body).not.toHaveTextContent("mina@example.test");
     expect(document.body).not.toHaveTextContent("Trust");
+  });
+
+  it("does not show a ban on the public profile", async () => {
+    const { call } = connectSampleApi();
+    show(<Profile id="5" />);
+    expect(await screen.findByRole("heading", { name: "Kian" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Loading…")).not.toBeInTheDocument());
+    expect(document.body).not.toHaveTextContent(/banned|Unkind replies/i);
+    expect(JSON.stringify(call("GET", "/api/users/5").body)).not.toMatch(/ban|Unkind/i);
   });
 
   it("explains an unknown address", async () => {

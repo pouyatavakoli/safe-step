@@ -9,9 +9,11 @@ import { FormError } from "@/components/FormError";
 import { StatList } from "@/components/Stats";
 import { Loading, LoadError } from "@/components/Status";
 import { Tabs } from "@/components/Tabs";
+import { shared } from "@/components/messages";
 import { EmailStatus } from "@/features/auth/EmailStatus";
 import { careMessages } from "@/features/cats/careMessages";
 import { MyCats } from "@/features/cats/MyCats";
+import { contentMessages } from "@/features/content/messages";
 import { Posts } from "@/features/content/PostList";
 import { PlaceShape } from "@/features/map/PlaceShape";
 import { placePath } from "@/features/cities/cities";
@@ -27,13 +29,15 @@ import { ApplyCard } from "./ApplyCard";
 import { CityPicker } from "./CityPicker";
 import { accountMessages } from "./messages";
 
-type RatedPlace = PlaceRef & { rating: Rating };
+type RatedPlace = PlaceRef & { rating: Rating; /** People can only rate open neighbourhoods. */ open: boolean };
 
 const sections = ["posts", "replies", "ratings", "cats"] as const;
 
 export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first?: string }) {
   const t = useMessages(accountMessages);
   const care = useMessages(careMessages);
+  const s = useMessages(shared);
+  const { reasons } = useMessages(contentMessages);
   const format = useFormat();
   const [tab, setTab] = useState(sections.find((one) => one === first) ?? "posts");
   // It stays while people answer, and is gone on the next visit.
@@ -45,7 +49,18 @@ export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first
     <main id="main" className="page">
       {me.ban && (
         <div className="mb-6">
-          <FormError>{me.ban.ends_at ? t.bannedUntil(format.date(me.ban.ends_at)) : t.banned}</FormError>
+          <FormError>
+            <p>{me.ban.ends_at ? t.bannedUntil(format.date(me.ban.ends_at)) : t.banned}</p>
+            {me.ban.reason && (
+              <p className="[overflow-wrap:anywhere]">
+                {/* It may be one of the known reasons for a report. */}
+                {t.banReason} <bdi dir="auto">{reasons[me.ban.reason] ?? me.ban.reason}</bdi>
+              </p>
+            )}
+            <Link href="/rules" className="link inline-flex min-h-6 items-center">
+              {s.rules}
+            </Link>
+          </FormError>
         </div>
       )}
       <header className="flex flex-wrap items-center gap-5">
@@ -118,7 +133,7 @@ export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first
   );
 }
 
-function RatedRow({ rating, ...place }: RatedPlace) {
+function RatedRow({ rating, open, ...place }: RatedPlace) {
   const t = useMessages(accountMessages);
   const format = useFormat();
   const nameOf = useFullPlaceName();
@@ -131,9 +146,13 @@ function RatedRow({ rating, ...place }: RatedPlace) {
       </span>
       <span className="font-semibold">{nameOf(place)}</span>
       <span className="ms-auto font-display text-2xl">{format.number(rating.overall)}</span>
-      <Link href={placePath(place)} className="link">
-        {t.change}
-      </Link>
+      {open ? (
+        <Link href={`${placePath(place)}&rate=1`} className="link">
+          {t.change}
+        </Link>
+      ) : (
+        <span className="text-sm text-muted">{t.notOpen}</span>
+      )}
     </li>
   );
 }

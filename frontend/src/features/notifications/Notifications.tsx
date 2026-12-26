@@ -95,6 +95,16 @@ function Row({ item }: { item: Notification }) {
         <Icon className="mt-0.5 size-6 shrink-0 text-teal" />
         <span className="min-w-0 [overflow-wrap:anywhere]">
           <strong className="block">{titles[item.kind]}</strong>{" "}
+          {item.post && (
+            <span className="block text-[15px]">
+              {item.post.kind === "comment" ? t.aReply : c.kinds[item.post.kind]}
+              {item.post.text && (
+                <>
+                  : <bdi dir="auto">{item.post.text}</bdi>
+                </>
+              )}
+            </span>
+          )}{" "}
           {below && (
             <span dir="auto" className="block text-[15px] text-muted">
               {below}

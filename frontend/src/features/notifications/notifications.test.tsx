@@ -37,6 +37,58 @@ describe("notifications", () => {
     expect(newsOf(call, "mina")[0]).toMatchObject({ kind: "post_removed", text: "An advert" });
   });
 
+  /** Writes something as Neda, and removes it as the owner. */
+  const removed = (call: ReturnType<typeof signIn>["call"], body: Record<string, unknown>, path = "/api/cities/tehran/neighborhoods/bazaar/contents") => {
+    newsOf(call, "neda");
+    const { id } = call("POST", path, body).body as Content;
+    newsOf(call, "owner");
+    call("PATCH", `/api/admin/contents/${id}`, { removed: true, reason: "Spam" });
+    return id;
+  };
+
+  it("names the post that was removed", async () => {
+    const { call, me } = signIn("neda");
+    const lamp = "The lamp by the bridge has been out for a week, so take the other street after dark, please.";
+    const { items } = call("GET", "/api/cities/tehran/neighborhoods/bazaar/contents").body as Page<Content>;
+    const url = "https://example.test/lamp.jpg";
+    removed(call, { kind: "tip", title: "Carry small notes for the bakery", body: "They have no change." });
+    removed(call, { kind: "photo", title: "", url, body: lamp });
+    removed(call, { kind: "photo", title: "", url, body: "a".repeat(90) });
+    removed(call, { kind: "note", body: "", option_ids: items.find((item) => item.kind === "note")!.option_ids });
+    removed(call, { body: "Not true at all" }, `/api/contents/${items[0]!.id}/replies`);
+
+    const news = newsOf(call, "neda").filter((item) => item.kind === "post_removed").sort((a, b) => a.id - b.id);
+    const start = "The lamp by the bridge has been out for a week, so take the other street after…";
+    expect(news.map((item) => item.post)).toEqual([
+      { kind: "tip", text: "Carry small notes for the bakery" },
+      { kind: "photo", text: start },
+      { kind: "photo", text: `${"a".repeat(80)}…` },
+      { kind: "note", text: "" },
+      { kind: "comment", text: "Not true at all" },
+    ]);
+    expect(newsOf(call, "neda").filter((item) => item.kind !== "post_removed").every((item) => item.post === null)).toBe(true);
+
+    show(<Notifications />, { me });
+    const row = await screen.findByRole("link", { name: /Tip: Carry small notes for the bakery Reason: Spam/ });
+    expect(row).toHaveAttribute("href", "/rules");
+    expect(screen.getByText(start)).toHaveAttribute("dir", "auto");
+    expect(screen.getByText("Safety note")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Reply: Not true at all/ })).toBeInTheDocument();
+  });
+
+  it("still works when the removed post is deleted", async () => {
+    const { call, me } = signIn("neda");
+    const id = removed(call, { kind: "tip", title: "Carry small notes for the bakery", body: "" });
+    // Only a post that an admin restored can be deleted by its writer.
+    call("PATCH", `/api/admin/contents/${id}`, { removed: false, reason: "A mistake" });
+    newsOf(call, "neda");
+    expect(call("DELETE", `/api/contents/${id}`).status).toBe(204);
+    expect(newsOf(call, "neda")[0]).toMatchObject({ kind: "post_removed", post: null });
+    show(<Notifications />, { me });
+    const row = await screen.findByRole("link", { name: /An admin removed your post in Bazaar Reason: Spam/ });
+    expect(row).not.toHaveTextContent("bakery");
+  });
+
   it("marks everything as read when the page opens", async () => {
     const { call, me } = signIn("mina");
     newsOf(call, "owner");

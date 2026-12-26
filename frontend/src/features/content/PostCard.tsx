@@ -1,13 +1,15 @@
 "use client";
 
+import { PhotoIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useGate } from "@/components/useGate";
 import { placePath } from "@/features/cities/cities";
 import { useFullPlaceName, usePlaceName } from "@/features/map/usePlaceName";
 import { useSafety } from "@/features/safety/useSafety";
 import { can } from "@/lib/access";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
+import { useFreshAnswers } from "@/lib/saved";
 import { useSession } from "@/lib/session";
 import type { Content } from "@/lib/types";
 import { DeleteDialog, EditDialog, ModerateDialog, ReportDialog } from "./dialogs";
@@ -116,11 +118,7 @@ export function Entry({ content, onChange, details, actions }: { content: Conten
           </h3>
         )}
         {content.option_ids.length > 0 && <NoteChoices ids={content.option_ids} />}
-        {content.url && (
-          // The photo can be on any site, so the image optimiser cannot know its address in advance.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={content.url} alt={content.title || t.photo} loading="lazy" referrerPolicy="no-referrer" className="my-2 max-h-72 w-full rounded-lg bg-line object-cover" />
-        )}
+        {content.url && <PostPhoto key={content.url} url={content.url} alt={content.title || t.photo} />}
         {content.body && (
           <p dir="auto" className="whitespace-pre-line text-muted">
             {content.body}
@@ -158,6 +156,50 @@ export function Entry({ content, onChange, details, actions }: { content: Conten
       {dialog === "delete" && <DeleteDialog content={content} onClose={close} onDeleted={() => onChange({ ...content, status: "deleted" })} />}
       {moderate}
       {dialog === "report" && <ReportDialog about="contents" id={content.id} onClose={close} />}
+    </div>
+  );
+}
+
+/** A photo from any site. It tells when it cannot load, also when that happened before React started. */
+export function Photo({ url, alt, lazy, onFail }: { url: string; alt: string; lazy?: boolean; onFail: () => void }) {
+  const check = (image: HTMLImageElement | null) => {
+    if (image?.complete && image.naturalWidth === 0) onFail();
+  };
+  return (
+    // The image optimiser cannot know the address in advance.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img ref={check} src={url} alt={alt} loading={lazy ? "lazy" : undefined} referrerPolicy="no-referrer" onError={onFail} className="my-2 max-h-72 w-full rounded-lg bg-line object-cover" />
+  );
+}
+
+function PostPhoto({ url, alt }: { url: string; alt: string }) {
+  const [failed, setFailed] = useState(false);
+  useFreshAnswers(url, failed, useCallback(() => setFailed(false), []));
+  return failed ? <MissingPhoto url={url} /> : <Photo url={url} alt={alt} lazy onFail={() => setFailed(true)} />;
+}
+
+const watchConnection = (tell: () => void) => {
+  window.addEventListener("online", tell);
+  window.addEventListener("offline", tell);
+  return () => {
+    window.removeEventListener("online", tell);
+    window.removeEventListener("offline", tell);
+  };
+};
+
+function MissingPhoto({ url }: { url: string }) {
+  const t = useMessages(contentMessages);
+  const s = useMessages(shared);
+  const online = useSyncExternalStore(watchConnection, () => navigator.onLine, () => true);
+  return (
+    <div className="my-2 flex min-h-24 items-center gap-3 rounded-lg bg-wash px-4 py-3">
+      <PhotoIcon className="size-7 shrink-0 text-muted" />
+      <div>
+        <p>{online ? t.photoMissing : s.needsConnection}</p>
+        <a href={url} target="_blank" rel="noopener noreferrer nofollow ugc" className="link inline-flex min-h-11 items-center">
+          {t.openPhoto}
+        </a>
+      </div>
     </div>
   );
 }

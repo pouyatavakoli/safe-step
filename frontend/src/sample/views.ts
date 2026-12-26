@@ -151,9 +151,23 @@ export const detail = (store: Store, a: StoredArea, viewer?: StoredUser): Neighb
   my_rating: (viewer && a.ratings.get(viewer.id)) || null,
 });
 
+/** The first 80 characters, cut at a whole word. Only a single word that is longer than that is cut inside. */
+function startOf(body: string): string {
+  const letters = [...body];
+  if (letters.length <= 80) return body;
+  const words = letters.slice(0, 81).join("").replace(/\s+\S*$/, "");
+  return `${[...words].slice(0, 80).join("")}…`;
+}
+
+/** Enough for the writer to know which post it was. */
+function removedPost(store: Store, id: number | null): Notification["post"] {
+  const row = store.contents.find((c) => c.id === id && c.status !== "deleted");
+  return row ? { kind: row.kind, text: row.title || startOf(row.body) } : null;
+}
+
 export function notification(store: Store, { id, kind, read, created_at, content_id, place, text, actor_id }: StoredNotification): Notification {
   const actor = store.users.find((u) => u.id === actor_id);
-  return { id, kind, read, created_at, content_id, place, text, actor: actor ? { id: actor.id, display_name: actor.display_name } : null };
+  return { id, kind, read, created_at, content_id, place, text, actor: actor ? { id: actor.id, display_name: actor.display_name } : null, post: kind === "post_removed" ? removedPost(store, content_id) : null };
 }
 
 /** Cats whose time has not ended. Hidden ones keep their place. */
@@ -208,7 +222,8 @@ export function warnLeaving(store: Store, u: StoredUser) {
 
 export function donation(store: Store, { id, kind, status, amount, days, anonymous, created_at, cat_id, deleted }: StoredDonation): Donation {
   const found = store.cats.find((x) => x.id === cat_id);
-  return { id, kind, status, amount, days, anonymous, created_at, cat: found ? cat(store, found) : null, deleted_reason: deleted?.reason ?? null };
+  const pay_url = status === "pending" && isHeld(created_at) ? `/cats/pay/${id}` : null;
+  return { id, kind, status, amount, days, anonymous, created_at, pay_url, cat: found ? cat(store, found) : null, deleted_reason: deleted?.reason ?? null };
 }
 
 export function adminDonation(store: Store, row: StoredDonation): AdminDonation {
@@ -237,11 +252,12 @@ export function report(store: Store, r: StoredReport): Report {
 
 /** A payment that has started keeps its place on the map for this long. */
 const holdFor = 15 * 60_000;
+const isHeld = (created_at: string) => Date.now() - new Date(created_at).getTime() < holdFor;
 export const catsPerPlace = 3;
 
 /** How many more cats fit in a neighbourhood. */
 export function freePlaces(store: Store, place: PlaceRef): number {
-  const held = store.donations.filter((d) => d.status === "pending" && Date.now() - new Date(d.created_at).getTime() < holdFor).map((d) => d.cat_id);
+  const held = store.donations.filter((d) => d.status === "pending" && isHeld(d.created_at)).map((d) => d.cat_id);
   const live = new Set(liveCats(store));
   const taken = store.cats.filter((x) => (live.has(x) || held.includes(x.id)) && samePlace(x, place)).length;
   return Math.max(0, catsPerPlace - taken);
