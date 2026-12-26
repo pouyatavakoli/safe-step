@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sampleToken } from "@/sample/data";
 import { connectSampleApi } from "@/test/api";
@@ -13,13 +13,114 @@ const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams() }));
 
 beforeEach(() => vi.clearAllMocks());
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 it.each(["neda@example.test", "nobody@example.test"])("says the same for %s", async (email) => {
   connectSampleApi();
   const { user } = show(<EmailLinkForm kind="password/forgot" />);
   await user.type(screen.getByLabelText("Email"), `${email}{Enter}`);
   expect(await screen.findByText(/^If this email has an account/)).toBeInTheDocument();
+});
+
+describe("after sending a link", () => {
+  const linkSent = /^If this email has an account/;
+  const sendTo = (email: string) => {
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
+    fireEvent.click(screen.getByRole("button", { name: "Send the link" }));
+  };
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  it("shows where the link was sent", async () => {
+    connectSampleApi();
+    const pages = ["neda@example.test", "nobody@example.test"].map(async (email) => {
+      const { container, unmount } = show(<EmailLinkForm kind="password/forgot" />);
+      const page = within(container);
+      fireEvent.change(page.getByLabelText("Email"), { target: { value: ` ${email} ` } });
+      fireEvent.click(page.getByRole("button", { name: "Send the link" }));
+      expect((await page.findByText(linkSent)).closest("[role=status]")).toHaveTextContent(`Sent to ${email}`);
+      expect(page.getByText(email)).toHaveAttribute("dir", "ltr");
+      const html = container.innerHTML.replace(email, "");
+      unmount();
+      return html;
+    });
+    const [known, unknown] = await Promise.all(pages);
+    expect(known).toBe(unknown);
+  });
+
+  it("sends the link again after a minute", async () => {
+    vi.useFakeTimers();
+    const { fetch } = connectSampleApi();
+    show(<EmailLinkForm kind="email/resend" />);
+    sendTo("sara@example.test");
+    await pass(0);
+    const button = () => screen.getByRole("button", { name: /^Send again/ });
+    expect(button()).toHaveTextContent("Send again in 60 seconds");
+    // Nothing around the button tells a screen reader about every second.
+    expect(button().closest("[role=status], [role=alert], [aria-live]")).toBeNull();
+    await pass(59_000);
+    expect(button()).toBeDisabled();
+    expect(button()).toHaveTextContent("Send again in 1 seconds");
+    await pass(1000);
+    expect(button()).toBeEnabled();
+    expect(button()).toHaveTextContent(/^Send again$/);
+
+    fireEvent.click(button());
+    await pass(0);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[1]).toEqual(fetch.mock.calls[0]);
+    expect(button()).toBeDisabled();
+
+    // A page in the background gets few ticks, so only the clock counts.
+    vi.setSystemTime(Date.now() + 60_000);
+    await pass(1000);
+    expect(button()).toBeEnabled();
+  });
+
+  it("lets people correct their address", async () => {
+    const { fetch } = connectSampleApi();
+    const { user } = show(<EmailLinkForm kind="password/forgot" />);
+    await user.type(screen.getByLabelText("Email"), "neda@exmple.test{Enter}");
+    await user.click(await screen.findByRole("button", { name: "Use another address" }));
+    const field = screen.getByLabelText("Email");
+    expect(field).toHaveValue("neda@exmple.test");
+    expect(field).toHaveFocus();
+    await user.clear(field);
+    await user.type(field, "neda@example.test{Enter}");
+    expect((await screen.findByText(linkSent)).closest("[role=status]")).toHaveTextContent("Sent to neda@example.test");
+    expect(fetch).toHaveBeenLastCalledWith("/api/auth/password/forgot", expect.objectContaining({ body: '{"email":"neda@example.test"}' }));
+  });
+
+  it("keeps the address when there were too many attempts", async () => {
+    vi.useFakeTimers();
+    const { fetch } = connectSampleApi();
+    show(<EmailLinkForm kind="password/forgot" />);
+    sendTo("neda@example.test");
+    await pass(0);
+    await pass(60_000);
+    fetch.mockResolvedValue(Response.json({ error: { code: "too_many_attempts", message: "" } }, { status: 429, headers: { "Retry-After": "120" } }));
+    fireEvent.click(screen.getByRole("button", { name: "Send again" }));
+    await pass(0);
+    expect(screen.getByRole("alert")).toHaveTextContent("Too many attempts. Try again in 2 min.");
+    expect(screen.getByText(linkSent).closest("[role=status]")).toHaveTextContent("Sent to neda@example.test");
+    expect(screen.getByRole("button", { name: /^Send again/ })).toBeDisabled();
+  });
+
+  it("does not wait after a request that never arrived", async () => {
+    vi.useFakeTimers();
+    const { fetch } = connectSampleApi();
+    show(<EmailLinkForm kind="password/forgot" />);
+    sendTo("neda@example.test");
+    await pass(0);
+    await pass(60_000);
+    fetch.mockRejectedValue(new TypeError("down"));
+    fireEvent.click(screen.getByRole("button", { name: "Send again" }));
+    await pass(0);
+    expect(screen.getByRole("alert")).toHaveTextContent("cannot reach SafeStep");
+    expect(screen.getByRole("button", { name: "Send again" })).toBeEnabled();
+  });
 });
 
 describe("reset", () => {
@@ -48,6 +149,18 @@ describe("verify", () => {
     expect(fetch).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Verify my email" }));
     expect(await screen.findByText(/^Your email is verified/)).toBeInTheDocument();
+  });
+
+  it("offers login after verifying as a guest", async () => {
+    connectSampleApi();
+    for (const [me, name, href] of [[null, "Log in", "/login"], [person(), "My dashboard", "/account"]] as const) {
+      const { user, unmount } = show(<VerifyForm token={sampleToken} />, { me });
+      await user.click(screen.getByRole("button", { name: "Verify my email" }));
+      await screen.findByText(/^Your email is verified/);
+      const links = screen.getAllByRole("link");
+      expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([[name, href], ["Go to the map", "/"]]);
+      unmount();
+    }
   });
 
   it("offers a new link when this one is old", async () => {

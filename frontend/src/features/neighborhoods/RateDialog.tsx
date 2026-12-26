@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/Button";
 import { Choice } from "@/components/Choice";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Dialog } from "@/components/Dialog";
 import { FormError } from "@/components/FormError";
 import { useToast } from "@/components/Toast";
@@ -27,58 +28,71 @@ export function RateDialog({ place, onSaved, onClose }: Props) {
   const nameOf = usePlaceName();
   const toast = useToast();
   const errorText = useErrorText();
-  const [answers, setAnswers] = useState<Partial<Rating>>(place.my_rating ?? {});
+  const [first] = useState<Partial<Rating>>(place.my_rating ?? {});
+  const [answers, setAnswers] = useState(first);
+  const unsent = keys.some((key) => answers[key] !== first[key]);
   const [checked, setChecked] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const ref = { city_slug: place.city_slug, neighborhood_slug: place.slug };
   const path = `${placeApi(ref)}/rating`;
 
-  const save = useSubmit(async () => {
+  const { busy, error, submit } = useSubmit(async () => {
     setChecked(true);
     if (!isComplete(answers)) return;
     onSaved(await api.put<NeighborhoodDetail>(path, answers));
     toast(t.thanks);
     onClose();
   });
-  const remove = useSubmit(async () => {
-    onSaved(await api.delete<NeighborhoodDetail>(path));
-    toast(t.removed);
-    onClose();
-  });
-  const error = save.error ?? remove.error;
-  const busy = save.busy || remove.busy;
 
   return (
-    <Dialog title={t.rateTitle(nameOf(ref))} onClose={onClose}>
-      <form onSubmit={save.submit} noValidate className="grid gap-5">
-        {questions.map((key) => (
+    <>
+      <Dialog title={t.rateTitle(nameOf(ref))} unsent={unsent} onClose={onClose}>
+        <form onSubmit={submit} noValidate className="grid gap-5">
+          {questions.map((key) => (
+            <Choice
+              key={key}
+              legend={t.questions[key][0]}
+              hint={t.questions[key][1]}
+              options={[1, 2, 3, 4, 5].map((value) => ({ value, label: format.number(value) }))}
+              value={answers[key] ?? null}
+              onChange={(value) => setAnswers({ ...answers, [key]: value })}
+            />
+          ))}
           <Choice
-            key={key}
-            legend={t.questions[key][0]}
-            hint={t.questions[key][1]}
-            options={[1, 2, 3, 4, 5].map((value) => ({ value, label: format.number(value) }))}
-            value={answers[key] ?? null}
-            onChange={(value) => setAnswers({ ...answers, [key]: value })}
+            legend={t.familiarity}
+            options={t.familiarityOptions.map((label, i) => ({ value: i + 1, label }))}
+            value={answers.familiarity ?? null}
+            onChange={(familiarity) => setAnswers({ ...answers, familiarity })}
           />
-        ))}
-        <Choice
-          legend={t.familiarity}
-          options={t.familiarityOptions.map((label, i) => ({ value: i + 1, label }))}
-          value={answers.familiarity ?? null}
-          onChange={(familiarity) => setAnswers({ ...answers, familiarity })}
-        />
-        {checked && !isComplete(answers) && <FormError>{t.unanswered}</FormError>}
-        {Boolean(error) && <FormError>{errorText(error)}</FormError>}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={busy}>
-            {t.send}
-          </Button>
-          {place.my_rating && (
-            <Button variant="danger" disabled={busy} onClick={() => remove.submit()}>
-              {t.remove}
+          {checked && !isComplete(answers) && <FormError>{t.unanswered}</FormError>}
+          {Boolean(error) && <FormError>{errorText(error)}</FormError>}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={busy}>
+              {t.send}
             </Button>
-          )}
-        </div>
-      </form>
-    </Dialog>
+            {place.my_rating && (
+              <Button variant="danger" disabled={busy} onClick={() => setRemoving(true)}>
+                {t.remove}
+              </Button>
+            )}
+          </div>
+        </form>
+      </Dialog>
+      {/* Beside the window and not in it, or Escape would close both. */}
+      {removing && (
+        <ConfirmDialog
+          title={t.removeTitle(nameOf(ref))}
+          action={t.remove}
+          onClose={() => setRemoving(false)}
+          onConfirm={async () => {
+            onSaved(await api.delete<NeighborhoodDetail>(path));
+            toast(t.removed);
+            onClose();
+          }}
+        >
+          {t.removeLead}
+        </ConfirmDialog>
+      )}
+    </>
   );
 }

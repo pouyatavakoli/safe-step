@@ -1,6 +1,7 @@
 "use client";
 
 import { BackButton } from "@/components/BackButton";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Button, ButtonLink } from "@/components/Button";
 import { Choice } from "@/components/Choice";
@@ -17,6 +18,7 @@ import { useApi } from "@/lib/useApi";
 import { useSubmit } from "@/lib/useSubmit";
 import { CatPicture } from "./CatArt";
 import { catMessages } from "./messages";
+import { giveLink } from "./rules";
 import { usePay } from "./usePay";
 
 const amounts = [50_000, 100_000, 200_000, 500_000];
@@ -45,9 +47,11 @@ function GiveForm({ shop }: { shop: CatShop }) {
   const gate = useGate();
   const pay = usePay();
   const errorText = useErrorText();
-  const [preset, setPreset] = useState<number | null>(amounts[1]!);
-  const [other, setOther] = useState("");
-  const [anonymous, setAnonymous] = useState(false);
+  const query = useSearchParams();
+  const asked = wholeNumber(query.get("amount") ?? "");
+  const [preset, setPreset] = useState<number | null>(() => amounts.find((value) => value === asked) ?? amounts[1]!);
+  const [other, setOther] = useState(() => (asked !== null && !amounts.includes(asked) && asked >= shop.min_gift && asked <= shop.max_gift ? format.id(asked) : ""));
+  const [anonymous, setAnonymous] = useState(query.get("unnamed") === "1");
   const [checked, setChecked] = useState(false);
   const amount = other.trim() ? wholeNumber(other) : preset;
   const good = amount !== null && amount >= shop.min_gift && amount <= shop.max_gift;
@@ -60,7 +64,10 @@ function GiveForm({ shop }: { shop: CatShop }) {
       onSubmit={(event) => {
         event.preventDefault();
         setChecked(true);
-        if (good) gate(() => void submit());
+        if (!good) return;
+        // Keeps the choices in the address, so they survive a login and a payment that is cancelled.
+        window.history.replaceState(null, "", giveLink(amount, anonymous));
+        gate(() => void submit());
       }}
     >
       <Choice
