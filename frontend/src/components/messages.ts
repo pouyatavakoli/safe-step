@@ -6,6 +6,7 @@ type Shared = {
   profile: string; settings: string; admin: string; menu: string; close: string; cancel: string; showPassword: string; askLogin: string; askLoginLead: string; notNow: string; loginNeeded: string; loginNeededLead: string; loggedOut: string; save: string; saved: string;
   loading: string; back: string; stepTo: (step: string, name: string) => string; retry: string; clearSearch: string; previous: string; next: string; more: string; pageOf: (page: string, pages: string) => string; description: string;
   unsent: string; keepWriting: string; throwAway: string; share: string; copied: string; copyYourself: (link: string) => string; home: (city: string) => string; needsConnection: string; errors: Record<ApiErrorCode, string>;
+  loginEnded: string; loginNewTab: string;
   waitMinutes: (minutes: string) => string;
   banned: string;
   bannedUntil: (date: string) => string;
@@ -77,6 +78,8 @@ export const shared = defineMessages<Shared>(
       network: "We cannot reach SafeStep. Check your connection and try again.",
       internal: "Something went wrong on our side. Try again soon.",
     },
+    loginEnded: "Your login has ended. Log in again, then come back and send this.",
+    loginNewTab: "Log in in a new tab",
     waitMinutes: (minutes) => `Too many attempts. Try again in ${minutes} min.`,
     banned: "Your account is banned. You can read, but not write, vote or rate.",
     bannedUntil: (date) => `Your account is banned until ${date}. You can read, but not write, vote or rate.`,
@@ -147,6 +150,8 @@ export const shared = defineMessages<Shared>(
         network: "به سیف‌استپ دسترسی نداریم. اتصال خود را بررسی و دوباره تلاش کنید.",
         internal: "مشکلی از سمت ما پیش آمد. کمی بعد دوباره تلاش کنید.",
       },
+      loginEnded: "مدت ورود شما تمام شده است. دوباره وارد شوید، بعد برگردید و این را بفرستید.",
+      loginNewTab: "ورود در برگهٔ تازه",
       waitMinutes: (minutes) => `تعداد تلاش‌ها زیاد بود. ${minutes} دقیقهٔ دیگر دوباره تلاش کنید.`,
       banned: "حساب شما مسدود است. می‌توانید بخوانید، اما نمی‌توانید بنویسید، رأی یا امتیاز بدهید.",
       bannedUntil: (date) => `حساب شما تا ${date} مسدود است. می‌توانید بخوانید، اما نمی‌توانید بنویسید، رأی یا امتیاز بدهید.`,
