@@ -21,16 +21,36 @@ func TestReports_OneOpenPerUserContent(t *testing.T) {
 	mustCreate(t, db, neighborhood)
 	content := &models.Content{Kind: models.ContentKindPost, AuthorID: reporter.ID, NeighborhoodID: neighborhood.ID, Body: "Reported test content"}
 	mustCreate(t, db, content)
-	first := &models.Report{ReporterID: reporter.ID, ContentID: content.ID, Reason: "spam", Details: "First report", Status: "open", CreatedAt: time.Now()}
+	first := &models.Report{ReporterID: reporter.ID, ContentID: &content.ID, Reason: "spam", Details: "First report", Status: "open", CreatedAt: time.Now()}
 	mustCreate(t, db, first)
-	duplicate := &models.Report{ReporterID: reporter.ID, ContentID: content.ID, Reason: "spam", Details: "Duplicate report", Status: "open", CreatedAt: time.Now()}
+	duplicate := &models.Report{ReporterID: reporter.ID, ContentID: &content.ID, Reason: "spam", Details: "Duplicate report", Status: "open", CreatedAt: time.Now()}
 	if err := db.Create(duplicate).Error; !errors.Is(err, gorm.ErrDuplicatedKey) {
 		t.Fatalf("expected duplicate open report to fail, got %v", err)
 	}
 	if err := db.Model(first).Update("status", "dismissed").Error; err != nil {
 		t.Fatalf("dismiss first report: %v", err)
 	}
-	mustCreate(t, db, &models.Report{ReporterID: reporter.ID, ContentID: content.ID, Reason: "spam", Details: "New report", Status: "open", CreatedAt: time.Now()})
+	mustCreate(t, db, &models.Report{ReporterID: reporter.ID, ContentID: &content.ID, Reason: "spam", Details: "New report", Status: "open", CreatedAt: time.Now()})
+}
+
+func TestReports_ExactlyOneTarget(t *testing.T) {
+	db := testutil.NewDB(t)
+	reporter, target := newTestUser("reporter@example.test"), newTestUser("target@example.test")
+	mustCreate(t, db, reporter)
+	mustCreate(t, db, target)
+	report := func() *models.Report {
+		return &models.Report{ReporterID: reporter.ID, TargetUserID: &target.ID, Reason: "spam", Status: "open", CreatedAt: time.Now()}
+	}
+	first := report()
+	mustCreate(t, db, first)
+	if err := db.Create(report()).Error; !errors.Is(err, gorm.ErrDuplicatedKey) {
+		t.Fatalf("expected a second open report about a person to fail, got %v", err)
+	}
+	nothing := report()
+	nothing.TargetUserID = nil
+	if err := db.Create(nothing).Error; !errors.Is(err, gorm.ErrCheckConstraintViolated) {
+		t.Fatalf("expected a report about nothing to fail, got %v", err)
+	}
 }
 
 func TestSchema_TableCount(t *testing.T) {

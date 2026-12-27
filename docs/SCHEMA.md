@@ -21,7 +21,7 @@ All `id` columns are auto-increment primary keys. `*_id` columns are foreign key
 | admin_grants | id; admin_id (users.id); permission_id; city_id null; granted_by_id; granted_at; revoked_at null; constraints.sql: unique active (admin_id, permission_id, coalesce(city_id,0)) |
 | admin_applications | id; user_id; message(1000); karma_at_apply int; status check `pending`,`approved`,`rejected` default `pending`; decided_by_id null; decided_at null; created_at; constraints.sql: one pending per user |
 | bans | id; user_id; issued_by_id; reason(300); starts_at; ends_at null (permanent); lifted_at null |
-| reports | id; reporter_id; content_id cascade; reason(100); details(500); status check `open`,`upheld`,`dismissed` default `open`; resolved_by_id null; resolved_at null; created_at; constraints.sql: one open per (reporter_id, content_id) |
+| reports | id; reporter_id; content_id null cascade; target_user_id null (users.id); reason(100); details(500); status check `open`,`upheld`,`dismissed` default `open`; resolved_by_id null; resolved_at null; created_at; constraints.sql: exactly one of content_id and target_user_id is set; one open per (reporter_id, content_id) and per (reporter_id, target_user_id) |
 | moderation_actions | id; actor_id; action(30); content_id null; target_user_id null; reason(300); created_at |
 | scoring_settings | PK key(50); value float; description(200); updated_at |
 

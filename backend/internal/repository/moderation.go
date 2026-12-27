@@ -16,15 +16,17 @@ func GetReportContent(tx *gorm.DB, contentID uint) (models.Content, error) {
 	return content, err
 }
 
-func HasOpenReport(tx *gorm.DB, reporterID, contentID uint) (bool, error) {
+// HasReport reports whether this reporter already reported the same thing as
+// report, whatever was decided about it.
+func HasReport(tx *gorm.DB, report *models.Report) (bool, error) {
 	var count int64
 
 	err := tx.Model(&models.Report{}).
 		Where(
-			"reporter_id = ? AND content_id = ? AND status = ?",
-			reporterID,
-			contentID,
-			"open",
+			"reporter_id = ? AND content_id IS NOT DISTINCT FROM ? AND target_user_id IS NOT DISTINCT FROM ?",
+			report.ReporterID,
+			report.ContentID,
+			report.TargetUserID,
 		).
 		Count(&count).Error
 

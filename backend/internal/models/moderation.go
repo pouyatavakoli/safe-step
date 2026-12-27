@@ -17,11 +17,13 @@ type Ban struct {
 	IssuedBy *User `gorm:"foreignKey:IssuedByID;constraint:OnDelete:RESTRICT" json:"-"`
 }
 
-// Report is a user-reported content issue.
+// Report is what a user says is wrong with a content item or with a person.
+// constraints.sql makes sure that exactly one of ContentID and TargetUserID is set.
 type Report struct {
-	ID           uint   `gorm:"primaryKey"`
-	ReporterID   uint   `gorm:"not null"`
-	ContentID    uint   `gorm:"not null;constraint:OnDelete:CASCADE"`
+	ID           uint `gorm:"primaryKey"`
+	ReporterID   uint `gorm:"not null"`
+	ContentID    *uint
+	TargetUserID *uint  `gorm:"index"`
 	Reason       string `gorm:"size:100;not null"`
 	Details      string `gorm:"size:500;not null"`
 	Status       string `gorm:"type:text;not null;default:open;check:status IN ('open','upheld','dismissed')"`
@@ -30,9 +32,10 @@ type Report struct {
 	CreatedAt    time.Time `gorm:"not null"`
 
 	// Associations
-	Reporter   User    `gorm:"foreignKey:ReporterID;constraint:OnDelete:RESTRICT" json:"-"`
-	Content    Content `gorm:"foreignKey:ContentID;constraint:OnDelete:CASCADE" json:"-"`
-	ResolvedBy *User   `gorm:"foreignKey:ResolvedByID;constraint:OnDelete:RESTRICT" json:"-"`
+	Reporter   User     `gorm:"foreignKey:ReporterID;constraint:OnDelete:RESTRICT" json:"-"`
+	Content    *Content `gorm:"foreignKey:ContentID;constraint:OnDelete:CASCADE" json:"-"`
+	TargetUser *User    `gorm:"foreignKey:TargetUserID;constraint:OnDelete:RESTRICT" json:"-"`
+	ResolvedBy *User    `gorm:"foreignKey:ResolvedByID;constraint:OnDelete:RESTRICT" json:"-"`
 }
 
 // ModerationAction records a moderator's action.

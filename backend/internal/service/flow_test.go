@@ -146,7 +146,7 @@ func TestFlow_EndToEnd(t *testing.T) {
 	requireNoError(t, s.Report(carol.ID, review.ID, "Harassment", ""))
 	reports, err := s.OpenReports(owner.ID, place.CityID)
 	requireNoError(t, err)
-	if len(reports) != 1 || reports[0].ContentID != review.ID || reports[0].ReporterID != carol.ID {
+	if len(reports) != 1 || *reports[0].ContentID != review.ID || reports[0].ReporterID != carol.ID {
 		t.Fatalf("open reports = %+v; want the one from Carol", reports)
 	}
 	requireFlowScore(t, s, place.ID, rated)
