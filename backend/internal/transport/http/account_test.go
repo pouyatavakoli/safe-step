@@ -62,6 +62,7 @@ func TestAccount_Guest(t *testing.T) {
 		{http.MethodPut, "/api/me/cities/1"},
 		{http.MethodDelete, "/api/me/cities/1"},
 		{http.MethodGet, "/api/me/ratings"},
+		{http.MethodPost, "/api/me/application"},
 	} {
 		assertError(t, send(handler, tc[0], tc[1], `{}`, nil), http.StatusUnauthorized, "unauthorized")
 	}
@@ -361,4 +362,80 @@ func TestMyRatings_ReturnsAll(t *testing.T) {
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("status = %d, ratings = %s\nwant %s", rec.Code, rec.Body.String(), want)
 	}
+}
+
+const applicationPath = "/api/me/application"
+
+// applyTest returns the API with sara, who has just enough karma to apply.
+func applyTest(t *testing.T) (http.Handler, *service.Service, models.User, *http.Cookie) {
+	t.Helper()
+	handler, svc, user, cookie := accountTest(t)
+	if err := svc.DB.Model(&user).Updates(map[string]any{"post_karma": 60, "comment_karma": 40}).Error; err != nil {
+		t.Fatalf("set karma: %v", err)
+	}
+	return handler, svc, user, cookie
+}
+
+func assertNoApplication(t *testing.T, svc *service.Service, userID uint) {
+	t.Helper()
+	if count := countRows(t, svc, &models.AdminApplication{}, "user_id = ?", userID); count != 0 {
+		t.Fatalf("applications = %d, want 0", count)
+	}
+}
+
+func TestApply_Valid(t *testing.T) {
+	handler, svc, user, cookie := applyTest(t)
+	for name, message := range map[string]string{
+		"empty": " ", "too long": strings.Repeat("س", 1001), "NUL": `\u0000`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			assertError(t, send(handler, http.MethodPost, applicationPath, `{"message":"`+message+`"}`, cookie), http.StatusBadRequest, "invalid")
+		})
+	}
+	assertNoApplication(t, svc, user.ID)
+
+	message := strings.Repeat("س", 1000)
+	assertCreated(t, handler, applicationPath, `{"message":"`+message+`"}`, cookie)
+
+	var application models.AdminApplication
+	if err := svc.DB.First(&application, "user_id = ?", user.ID).Error; err != nil {
+		t.Fatalf("find application: %v", err)
+	}
+	if application.Message != message || application.KarmaAtApply != 100 || application.Status != "pending" {
+		t.Fatalf("application = %+v", application)
+	}
+	if me := getMe(t, handler, cookie); me["application"] != "pending" {
+		t.Fatalf("me.application = %v, want pending", me["application"])
+	}
+}
+
+func TestApply_LowKarma(t *testing.T) {
+	handler, svc, user, cookie := applyTest(t)
+	if err := svc.DB.Model(&user).Update("comment_karma", 39).Error; err != nil {
+		t.Fatalf("set karma: %v", err)
+	}
+	assertError(t, send(handler, http.MethodPost, applicationPath, `{"message":"Please"}`, cookie), http.StatusForbidden, "not_allowed")
+	assertNoApplication(t, svc, user.ID)
+}
+
+func TestApply_AlreadyAdmin(t *testing.T) {
+	handler, svc, user, cookie := applyTest(t)
+	if err := svc.DB.Model(&user).Update("is_admin", true).Error; err != nil {
+		t.Fatalf("make admin: %v", err)
+	}
+	assertError(t, send(handler, http.MethodPost, applicationPath, `{"message":"Please"}`, cookie), http.StatusForbidden, "not_allowed")
+	assertNoApplication(t, svc, user.ID)
+}
+
+func TestApply_AlreadyPending(t *testing.T) {
+	handler, _, _, cookie := applyTest(t)
+	assertCreated(t, handler, applicationPath, `{"message":"Please"}`, cookie)
+	assertError(t, send(handler, http.MethodPost, applicationPath, `{"message":"Please"}`, cookie), http.StatusConflict, "conflict")
+}
+
+func TestApply_Banned(t *testing.T) {
+	handler, svc, user, cookie := applyTest(t)
+	testutil.Ban(t, svc.DB, user, nil)
+	assertError(t, send(handler, http.MethodPost, applicationPath, `{"message":"Please"}`, cookie), http.StatusForbidden, "not_allowed")
+	assertNoApplication(t, svc, user.ID)
 }
