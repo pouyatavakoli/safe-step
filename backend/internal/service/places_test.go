@@ -237,6 +237,24 @@ func TestDeleteNeighborhood_UsageAndCascade(t *testing.T) {
 	}
 }
 
+func TestNeighborhoodCounts_IncludesLockedAndOmitsEmpty(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	open := testutil.City(t, tx, "open")
+	locked := testutil.City(t, tx, "locked")
+	empty := testutil.City(t, tx, "open")
+
+	testutil.Neighborhood(t, tx, open)
+	testutil.Neighborhood(t, tx, open)
+	testutil.Neighborhood(t, tx, locked)
+
+	counts, err := s.NeighborhoodCounts()
+	requireNoError(t, err)
+	if len(counts) != 2 || counts[open.ID] != 2 || counts[locked.ID] != 1 || counts[empty.ID] != 0 {
+		t.Fatalf("NeighborhoodCounts = %#v, want open=2 locked=1 empty absent", counts)
+	}
+}
+
 func TestMapAreas_SearchAndScores(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)

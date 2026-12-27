@@ -43,7 +43,9 @@ type mapAreaResponse struct {
 }
 
 func newScoreResponse(score *models.NeighborhoodScore) *scoreResponse {
-	if score == nil {
+	// Scoring leaves all value pointers nil below min_ratings; the API sends
+	// null for the whole score in that case.
+	if score == nil || score.Overall == nil {
 		return nil
 	}
 	return &scoreResponse{
@@ -70,26 +72,16 @@ func (p *placesAPI) listCities(w http.ResponseWriter, _ *http.Request) {
 	}
 
 	// MapAreas only covers neighbourhoods of open cities, which are the open ones
-	// in this schema. Totals come from all neighbourhood rows, including those of
-	// locked cities, so locked cities still report how many areas they have.
+	// in this schema. NeighborhoodCounts also includes locked-city neighbourhoods
+	// in the totals.
 	openByCity := make(map[uint]int, len(cities))
 	for _, area := range areas {
 		openByCity[area.Neighborhood.CityID]++
 	}
-	var totals []struct {
-		CityID uint
-		Count  int
-	}
-	if err := p.service.DB.Model(&models.Neighborhood{}).
-		Select("city_id, count(*) AS count").
-		Group("city_id").
-		Scan(&totals).Error; err != nil {
+	totalByCity, err := p.service.NeighborhoodCounts()
+	if err != nil {
 		p.writeError(w, err)
 		return
-	}
-	totalByCity := make(map[uint]int, len(totals))
-	for _, row := range totals {
-		totalByCity[row.CityID] = row.Count
 	}
 
 	response := make([]cityResponse, 0, len(cities))

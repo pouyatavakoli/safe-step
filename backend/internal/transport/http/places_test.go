@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
@@ -150,18 +151,14 @@ func TestMapAreas_OpenCity(t *testing.T) {
 		t.Fatalf("area ids = %v, %v; want %d, %d", rows[0]["id"], rows[1]["id"], quiet.ID, river.ID)
 	}
 
-	scoreKeys := []string{"overall", "day", "night", "theft_safety", "solo_comfort", "confidence", "rating_count"}
-	quietScore := rows[0]["score"].(map[string]any)
-	assertKeys(t, quietScore, scoreKeys...)
-	for _, key := range []string{"overall", "day", "night", "theft_safety", "solo_comfort"} {
-		if quietScore[key] != nil {
-			t.Fatalf("below min_ratings score %s = %v, want null", key, quietScore[key])
-		}
+	if rows[0]["score"] != nil {
+		t.Fatalf("below min_ratings score = %v, want null; response = %s", rows[0]["score"], rec.Body.String())
 	}
-	if quietScore["rating_count"] != float64(2) || math.Abs(quietScore["confidence"].(float64)-2.0/12.0) > 1e-9 {
-		t.Fatalf("quiet score = %v", quietScore)
+	if !strings.Contains(rec.Body.String(), `"score":null`) {
+		t.Fatalf("response lacks \"score\":null: %s", rec.Body.String())
 	}
 
+	scoreKeys := []string{"overall", "day", "night", "theft_safety", "solo_comfort", "confidence", "rating_count"}
 	riverScore := rows[1]["score"].(map[string]any)
 	assertKeys(t, riverScore, scoreKeys...)
 	want := map[string]float64{"overall": 4, "day": 5, "night": 3, "theft_safety": 4, "solo_comfort": 4, "confidence": 3.0 / 13.0, "rating_count": 3}

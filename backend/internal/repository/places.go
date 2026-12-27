@@ -52,6 +52,26 @@ func ScoresForNeighborhoods(tx *gorm.DB, ids []uint) ([]models.NeighborhoodScore
 	return scores, nil
 }
 
+// NeighborhoodCountsByCity returns the number of neighborhoods in each city,
+// including neighborhoods of locked cities. Cities with none are absent.
+func NeighborhoodCountsByCity(tx *gorm.DB) (map[uint]int, error) {
+	var rows []struct {
+		CityID uint
+		Count  int
+	}
+	if err := tx.Model(&models.Neighborhood{}).
+		Select("city_id, count(*) AS count").
+		Group("city_id").
+		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	counts := make(map[uint]int, len(rows))
+	for _, row := range rows {
+		counts[row.CityID] = row.Count
+	}
+	return counts, nil
+}
+
 func escapeLike(term string) string {
 	term = strings.ReplaceAll(term, `\`, `\\`)
 	term = strings.ReplaceAll(term, `%`, `\%`)
