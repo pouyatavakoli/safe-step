@@ -8,18 +8,6 @@ import (
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 )
 
-func assertSafetyKeys(t *testing.T, row map[string]any, keys ...string) {
-	t.Helper()
-	if len(row) != len(keys) {
-		t.Fatalf("keys = %v, want %v", row, keys)
-	}
-	for _, key := range keys {
-		if _, ok := row[key]; !ok {
-			t.Fatalf("missing key %q in %v", key, row)
-		}
-	}
-}
-
 func TestDimensions_ReturnsAll(t *testing.T) {
 	handler, svc := authTest(t)
 	if _, err := svc.Seed("owner@example.test", "correct-password"); err != nil {
@@ -76,7 +64,7 @@ func TestDimensions_ReturnsAll(t *testing.T) {
 		t.Fatalf("got %d dimensions, want %d: %v", len(rows), len(want), rows)
 	}
 	for i, w := range want {
-		assertSafetyKeys(t, rows[i], "id", "key", "label", "is_required", "is_active", "sort_order", "options")
+		assertKeys(t, rows[i], "id", "key", "label", "is_required", "is_active", "sort_order", "options")
 		if rows[i]["key"] != w.key || rows[i]["label"] != w.label ||
 			rows[i]["is_required"] != w.required || rows[i]["is_active"] != w.active ||
 			rows[i]["sort_order"] != float64(w.order) {
@@ -95,7 +83,7 @@ func TestDimensions_ReturnsAll(t *testing.T) {
 			if !ok {
 				t.Fatalf("dimension %s option %d = %v, want object", w.key, j, raw)
 			}
-			assertSafetyKeys(t, option, "id", "dimension_id", "key", "label", "is_active", "sort_order")
+			assertKeys(t, option, "id", "dimension_id", "key", "label", "is_active", "sort_order")
 			if option["dimension_id"] != rows[i]["id"] || option["key"] != w.options[j] ||
 				option["sort_order"] != float64(j+1) {
 				t.Fatalf("dimension %s option %d = %v, want key %s order %d", w.key, j, option, w.options[j], j+1)
