@@ -144,3 +144,133 @@ func (p *placesAPI) mapAreas(w http.ResponseWriter, r *http.Request) {
 	}
 	p.writeJSON(w, http.StatusOK, response)
 }
+
+// ratingBody matches the frontend Rating type, in requests and in responses.
+// A missing field stays 0, which the service refuses.
+type ratingBody struct {
+	Overall     int `json:"overall"`
+	DaySafety   int `json:"day_safety"`
+	NightSafety int `json:"night_safety"`
+	TheftRisk   int `json:"theft_risk"`
+	SoloComfort int `json:"solo_comfort"`
+	Familiarity int `json:"familiarity"`
+}
+
+// safetyLineResponse matches the frontend SafetyLine type.
+type safetyLineResponse struct {
+	OptionIDs  []uint `json:"option_ids"`
+	Supporters int    `json:"supporters"`
+	Opposers   int    `json:"opposers"`
+	Confirmed  bool   `json:"confirmed"`
+}
+
+// neighborhoodResponse matches the frontend NeighborhoodDetail type.
+type neighborhoodResponse struct {
+	mapAreaResponse
+	CitySlug string               `json:"city_slug"`
+	Safety   []safetyLineResponse `json:"safety"`
+	MyRating *ratingBody          `json:"my_rating"`
+}
+
+// openNeighborhood returns the neighbourhood in the path. Otherwise it answers
+// the request and returns false.
+func (p *placesAPI) openNeighborhood(w http.ResponseWriter, r *http.Request) (models.Neighborhood, bool) {
+	neighborhood, err := p.service.OpenNeighborhood(r.PathValue("city"), r.PathValue("slug"))
+	if err != nil {
+		p.writeError(w, err)
+		return models.Neighborhood{}, false
+	}
+	return neighborhood, true
+}
+
+func (p *placesAPI) neighborhood(w http.ResponseWriter, r *http.Request) {
+	if neighborhood, ok := p.openNeighborhood(w, r); ok {
+		p.writeNeighborhood(w, r, neighborhood.ID)
+	}
+}
+
+// writeNeighborhood sends the detail as the current visitor sees it.
+func (p *placesAPI) writeNeighborhood(w http.ResponseWriter, r *http.Request, id uint) {
+	detail, err := p.service.NeighborhoodDetail(id)
+	if err != nil {
+		p.writeError(w, err)
+		return
+	}
+	// A guest has ID 0.
+	user, _ := currentUser(r.Context())
+	rating, err := p.service.RatingOf(user.ID, id)
+	if err != nil {
+		p.writeError(w, err)
+		return
+	}
+
+	response := neighborhoodResponse{
+		mapAreaResponse: mapAreaResponse{
+			ID:     detail.Neighborhood.ID,
+			Slug:   detail.Neighborhood.Slug,
+			Status: "open",
+			Score:  newScoreResponse(detail.Score),
+		},
+		CitySlug: r.PathValue("city"),
+		Safety:   make([]safetyLineResponse, 0, len(detail.Safety)),
+	}
+	for _, line := range detail.Safety {
+		response.Safety = append(response.Safety, safetyLineResponse{
+			OptionIDs:  line.OptionIDs,
+			Supporters: line.Supporters,
+			Opposers:   line.Opposers,
+			Confirmed:  line.Confirmed,
+		})
+	}
+	if rating != nil {
+		response.MyRating = &ratingBody{
+			Overall:     rating.Overall,
+			DaySafety:   rating.DaySafety,
+			NightSafety: rating.NightSafety,
+			TheftRisk:   rating.TheftRisk,
+			SoloComfort: rating.SoloComfort,
+			Familiarity: rating.Familiarity,
+		}
+	}
+	p.writeJSON(w, http.StatusOK, response)
+}
+
+func (p *placesAPI) saveRating(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	neighborhood, ok := p.openNeighborhood(w, r)
+	if !ok {
+		return
+	}
+	var body ratingBody
+	if err := readJSON(w, r, &body); err != nil {
+		p.writeError(w, err)
+		return
+	}
+	if err := p.service.SaveRating(models.Rating{
+		UserID:         user.ID,
+		NeighborhoodID: neighborhood.ID,
+		Overall:        body.Overall,
+		DaySafety:      body.DaySafety,
+		NightSafety:    body.NightSafety,
+		TheftRisk:      body.TheftRisk,
+		SoloComfort:    body.SoloComfort,
+		Familiarity:    body.Familiarity,
+	}); err != nil {
+		p.writeError(w, err)
+		return
+	}
+	p.writeNeighborhood(w, r, neighborhood.ID)
+}
+
+func (p *placesAPI) deleteRating(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	neighborhood, ok := p.openNeighborhood(w, r)
+	if !ok {
+		return
+	}
+	if err := p.service.DeleteRating(user.ID, neighborhood.ID); err != nil {
+		p.writeError(w, err)
+		return
+	}
+	p.writeNeighborhood(w, r, neighborhood.ID)
+}

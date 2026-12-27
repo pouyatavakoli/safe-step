@@ -24,6 +24,7 @@ type DimensionWithOptions struct {
 
 // SummaryLine is one distinct safety-option combination and its support.
 type SummaryLine struct {
+	OptionIDs            []uint
 	Values               map[string]string
 	Supporters, Opposers int
 	Weight               float64
@@ -316,6 +317,7 @@ func (s *Service) SafetySummary(neighborhoodID uint) ([]SummaryLine, error) {
 
 type safetyGroup struct {
 	key        string
+	optionIDs  []uint
 	values     map[string]string
 	authors    map[uint]struct{}
 	upvoters   map[uint]struct{}
@@ -370,6 +372,7 @@ func (s *Service) safetySummary(tx *gorm.DB, neighborhoodID uint) ([]SummaryLine
 			}
 			group = &safetyGroup{
 				key:        key,
+				optionIDs:  optionIDs,
 				values:     values,
 				authors:    map[uint]struct{}{},
 				upvoters:   map[uint]struct{}{},
@@ -476,6 +479,7 @@ func (s *Service) safetySummary(tx *gorm.DB, neighborhoodID uint) ([]SummaryLine
 		keyedLines = append(keyedLines, keyedLine{
 			key: group.key,
 			line: SummaryLine{
+				OptionIDs:  group.optionIDs,
 				Values:     group.values,
 				Supporters: len(supporters),
 				Opposers:   len(opposers),

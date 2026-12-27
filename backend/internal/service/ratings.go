@@ -1,6 +1,8 @@
 package service
 
 import (
+	"errors"
+
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/repository"
 	"github.com/pouyatavakoli/safe-step/backend/internal/scoring"
@@ -197,6 +199,22 @@ func (s *Service) DeleteRating(userID, neighborhoodID uint) error {
 
 		return s.recalculate(tx, neighborhoodID)
 	})
+}
+
+// RatingOf returns the rating one user gave a neighborhood, or nil without one.
+// userID == 0 means a guest.
+func (s *Service) RatingOf(userID, neighborhoodID uint) (*models.Rating, error) {
+	if userID == 0 {
+		return nil, nil
+	}
+	rating, err := repository.GetRating(s.DB, userID, neighborhoodID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	return &rating, nil
 }
 
 func (s *Service) RatingsByUser(userID uint) ([]models.Rating, error) {

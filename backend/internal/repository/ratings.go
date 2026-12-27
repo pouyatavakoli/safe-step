@@ -47,6 +47,14 @@ func DeleteRating(tx *gorm.DB, userID, neighborhoodID uint) (int64, error) {
 	return result.RowsAffected, result.Error
 }
 
+// GetRating returns the rating of one user, or gorm.ErrRecordNotFound.
+func GetRating(tx *gorm.DB, userID, neighborhoodID uint) (models.Rating, error) {
+	var rating models.Rating
+	err := tx.Where("user_id = ? AND neighborhood_id = ?", userID, neighborhoodID).
+		First(&rating).Error
+	return rating, err
+}
+
 func ListRatingsByUser(db *gorm.DB, userID uint) ([]models.Rating, error) {
 	var ratings []models.Rating
 

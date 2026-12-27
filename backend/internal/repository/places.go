@@ -37,6 +37,17 @@ func ListOpenCityNeighborhoods(tx *gorm.DB, search string) ([]models.Neighborhoo
 	return neighborhoods, nil
 }
 
+// GetOpenNeighborhood returns the neighborhood with this slug in the open city
+// with this slug, or gorm.ErrRecordNotFound.
+func GetOpenNeighborhood(tx *gorm.DB, citySlug, slug string) (models.Neighborhood, error) {
+	var neighborhood models.Neighborhood
+	err := tx.
+		Joins("JOIN cities ON cities.id = neighborhoods.city_id").
+		Where("cities.slug = ? AND cities.status = ? AND neighborhoods.slug = ?", citySlug, "open", slug).
+		First(&neighborhood).Error
+	return neighborhood, err
+}
+
 // ScoresForNeighborhoods returns the stored scores for the given ids.
 func ScoresForNeighborhoods(tx *gorm.DB, ids []uint) ([]models.NeighborhoodScore, error) {
 	var scores []models.NeighborhoodScore
