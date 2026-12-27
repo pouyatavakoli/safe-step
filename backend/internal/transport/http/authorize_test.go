@@ -120,9 +120,7 @@ func TestAdminMe_AdminAndOwner(t *testing.T) {
 			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 				t.Fatalf("decode: %v", err)
 			}
-			if body["role"] == nil || body["permissions"] == nil || body["user"] == nil {
-				t.Fatalf("body missing fields: %v", body)
-			}
+			assertKeys(t, body, meKeys...)
 		})
 	}
 }

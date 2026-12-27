@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 )
 
@@ -24,6 +25,18 @@ type publicUserResponse struct {
 	CommentKarma      int       `json:"comment_karma"`
 	ContributionCount int       `json:"contribution_count"`
 	CreatedAt         time.Time `json:"created_at"`
+}
+
+func newPublicUserResponse(user models.User, contributions int) publicUserResponse {
+	return publicUserResponse{
+		ID:                user.ID,
+		DisplayName:       user.DisplayName,
+		Bio:               user.Bio,
+		PostKarma:         user.PostKarma,
+		CommentKarma:      user.CommentKarma,
+		ContributionCount: contributions,
+		CreatedAt:         user.CreatedAt,
+	}
 }
 
 // userPathID reads the ID in the path. It takes 63 bits, because a PostgreSQL
@@ -67,15 +80,7 @@ func (u *usersAPI) profile(w http.ResponseWriter, r *http.Request) {
 		u.writeError(w, err)
 		return
 	}
-	u.writeJSON(w, http.StatusOK, publicUserResponse{
-		ID:                user.ID,
-		DisplayName:       user.DisplayName,
-		Bio:               user.Bio,
-		PostKarma:         user.PostKarma,
-		CommentKarma:      user.CommentKarma,
-		ContributionCount: count,
-		CreatedAt:         user.CreatedAt,
-	})
+	u.writeJSON(w, http.StatusOK, newPublicUserResponse(user, count))
 }
 
 func (u *usersAPI) contents(w http.ResponseWriter, r *http.Request) {

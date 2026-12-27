@@ -6,6 +6,7 @@ import (
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/repository"
+	"github.com/pouyatavakoli/safe-step/backend/internal/scoring"
 	"gorm.io/gorm"
 )
 
@@ -18,9 +19,14 @@ const (
 	RoleGuest Role = "guest"
 )
 
+// PermissionGrant is one active permission. Without a city it works everywhere.
 type PermissionGrant struct {
-	Key    string `json:"key"`
-	CityID *uint  `json:"city_id"`
+	// ID is the grant. The owner has every permission without grants, so theirs
+	// are numbered below zero.
+	ID       int64   `json:"id"`
+	Key      string  `json:"key"`
+	CityID   *uint   `json:"city_id"`
+	CitySlug *string `json:"city_slug"`
 }
 
 type Access struct {
@@ -85,8 +91,8 @@ func (s *Service) Access(userID uint) (Access, error) {
 	// A removed admin has role user and no permissions.
 	if role == RoleOwner {
 		perms := make([]PermissionGrant, 0, len(allPermissionKeys()))
-		for _, key := range allPermissionKeys() {
-			perms = append(perms, PermissionGrant{Key: key, CityID: nil})
+		for i, key := range allPermissionKeys() {
+			perms = append(perms, PermissionGrant{ID: int64(-1 - i), Key: key})
 		}
 		return Access{Role: role, Permissions: perms}, nil
 	}
@@ -95,14 +101,11 @@ func (s *Service) Access(userID uint) (Access, error) {
 		return Access{Role: role, Permissions: []PermissionGrant{}}, nil
 	}
 
-	type grantRow struct {
-		Key    string
-		CityID *uint
-	}
-	var rows []grantRow
+	var rows []PermissionGrant
 	err = s.DB.Table("admin_grants").
-		Select("permissions.key AS key, admin_grants.city_id AS city_id").
+		Select("admin_grants.id, permissions.key, admin_grants.city_id, cities.slug AS city_slug").
 		Joins("JOIN permissions ON permissions.id = admin_grants.permission_id").
+		Joins("LEFT JOIN cities ON cities.id = admin_grants.city_id").
 		Where("admin_grants.admin_id = ? AND admin_grants.revoked_at IS NULL", userID).
 		Order("permissions.key ASC, admin_grants.city_id ASC NULLS FIRST, admin_grants.id ASC").
 		Scan(&rows).Error
@@ -115,7 +118,7 @@ func (s *Service) Access(userID uint) (Access, error) {
 		if !isKnownPermission(row.Key) {
 			continue
 		}
-		perms = append(perms, PermissionGrant{Key: row.Key, CityID: row.CityID})
+		perms = append(perms, row)
 	}
 	// Stable order for deterministic responses/tests.
 	sort.Slice(perms, func(i, j int) bool {
@@ -155,4 +158,53 @@ func (s *Service) Can(actorID uint, perm string, cityID *uint) error {
 	return s.DB.Transaction(func(tx *gorm.DB) error {
 		return s.can(tx, actorID, perm, cityID)
 	})
+}
+
+// Account is what a user sees about their own account, besides their profile
+// and their access.
+type Account struct {
+	ContributionCount int
+	TrustScore        float64
+	// Ban is the active ban, or nil.
+	Ban    *models.Ban
+	Cities []models.UserCity
+	// Application is the status of the latest admin application, or nil.
+	Application  *string
+	KarmaToApply int
+}
+
+// Account returns the account details of a user.
+func (s *Service) Account(user models.User) (Account, error) {
+	account := Account{}
+	var err error
+
+	if account.ContributionCount, err = s.ContributionCount(user.ID); err != nil {
+		return Account{}, err
+	}
+
+	trustMax, err := s.setting(s.DB, "trust_max")
+	if err != nil {
+		return Account{}, err
+	}
+	account.TrustScore, err = trustOf(s.DB, user, s.Now(), scoring.Settings{TrustMax: trustMax})
+	if err != nil {
+		return Account{}, err
+	}
+
+	if account.Ban, err = repository.GetActiveBan(s.DB, user.ID, s.Now()); err != nil {
+		return Account{}, mapDBError(err)
+	}
+	if account.Cities, err = repository.ListUserCities(s.DB, user.ID); err != nil {
+		return Account{}, mapDBError(err)
+	}
+	if account.Application, err = repository.LatestApplicationStatus(s.DB, user.ID); err != nil {
+		return Account{}, mapDBError(err)
+	}
+
+	karma, err := s.setting(s.DB, "min_karma_to_apply")
+	if err != nil {
+		return Account{}, err
+	}
+	account.KarmaToApply = int(karma)
+	return account, nil
 }

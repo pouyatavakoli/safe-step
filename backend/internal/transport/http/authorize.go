@@ -3,8 +3,6 @@ package httpapi
 import (
 	"context"
 	"net/http"
-
-	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 )
 
 // accessKey is the context key for the access resolved by RequireAdmin.
@@ -51,26 +49,4 @@ func (a *authAPI) RequirePermission(key string, next http.Handler) http.Handler 
 		}
 		next.ServeHTTP(w, r)
 	}))
-}
-
-func (a *authAPI) adminMe(w http.ResponseWriter, r *http.Request) {
-	user, ok := currentUser(r.Context())
-	if !ok {
-		a.writeErrorStatus(w, http.StatusUnauthorized, "unauthorized", "login required")
-		return
-	}
-	access, ok := r.Context().Value(accessKey{}).(service.Access)
-	if !ok {
-		var err error
-		access, err = a.service.Access(user.ID)
-		if err != nil {
-			a.writeError(w, err)
-			return
-		}
-	}
-	a.writeJSON(w, http.StatusOK, map[string]any{
-		"user":        newUserResponse(user),
-		"role":        access.Role,
-		"permissions": access.Permissions,
-	})
 }

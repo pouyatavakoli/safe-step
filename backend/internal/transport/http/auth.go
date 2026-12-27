@@ -79,27 +79,79 @@ func (a *authAPI) loadUser(next http.Handler) http.Handler {
 	})
 }
 
-type meResponse struct {
-	userResponse
-	Role        service.Role              `json:"role"`
-	Permissions []service.PermissionGrant `json:"permissions"`
+type banResponse struct {
+	ID       uint       `json:"id"`
+	Reason   string     `json:"reason"`
+	StartsAt time.Time  `json:"starts_at"`
+	EndsAt   *time.Time `json:"ends_at"`
 }
 
-func (a *authAPI) me(w http.ResponseWriter, r *http.Request) {
-	user, ok := currentUser(r.Context())
-	if !ok {
-		a.writeErrorStatus(w, http.StatusUnauthorized, "unauthorized", "login required")
-		return
+// newBanResponse returns nil without a ban.
+func newBanResponse(ban *models.Ban) *banResponse {
+	if ban == nil {
+		return nil
 	}
-	access, err := a.service.Access(user.ID)
+	return &banResponse{ID: ban.ID, Reason: ban.Reason, StartsAt: ban.StartsAt, EndsAt: ban.EndsAt}
+}
+
+type userCityResponse struct {
+	CityID       uint   `json:"city_id"`
+	Relationship string `json:"relationship"`
+}
+
+// meResponse matches the frontend Me type.
+type meResponse struct {
+	publicUserResponse
+	Email        string                    `json:"email"`
+	IsVerified   bool                      `json:"is_verified"`
+	Role         service.Role              `json:"role"`
+	Permissions  []service.PermissionGrant `json:"permissions"`
+	TrustScore   float64                   `json:"trust_score"`
+	Ban          *banResponse              `json:"ban"`
+	Cities       []userCityResponse        `json:"cities"`
+	Application  *string                   `json:"application"`
+	KarmaToApply int                       `json:"karma_to_apply"`
+	// UnreadCount stays 0 until T111 adds notifications.
+	UnreadCount int `json:"unread_count"`
+}
+
+// me sends the logged-in user. RequireLogin or RequireAdmin must run first.
+func (a *authAPI) me(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	a.writeMe(w, r, user)
+}
+
+func (a *authAPI) writeMe(w http.ResponseWriter, r *http.Request, user models.User) {
+	// RequireAdmin has already loaded the access.
+	access, ok := r.Context().Value(accessKey{}).(service.Access)
+	if !ok {
+		var err error
+		if access, err = a.service.Access(user.ID); err != nil {
+			a.writeError(w, err)
+			return
+		}
+	}
+	account, err := a.service.Account(user)
 	if err != nil {
 		a.writeError(w, err)
 		return
 	}
+
+	cities := make([]userCityResponse, 0, len(account.Cities))
+	for _, city := range account.Cities {
+		cities = append(cities, userCityResponse{CityID: city.CityID, Relationship: city.Relationship})
+	}
 	a.writeJSON(w, http.StatusOK, meResponse{
-		userResponse: newUserResponse(user),
-		Role:         access.Role,
-		Permissions:  access.Permissions,
+		publicUserResponse: newPublicUserResponse(user, account.ContributionCount),
+		Email:              user.Email,
+		IsVerified:         user.IsVerified,
+		Role:               access.Role,
+		Permissions:        access.Permissions,
+		TrustScore:         account.TrustScore,
+		Ban:                newBanResponse(account.Ban),
+		Cities:             cities,
+		Application:        account.Application,
+		KarmaToApply:       account.KarmaToApply,
 	})
 }
 
