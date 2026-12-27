@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 )
 
@@ -25,38 +24,6 @@ type publicUserResponse struct {
 	CommentKarma      int       `json:"comment_karma"`
 	ContributionCount int       `json:"contribution_count"`
 	CreatedAt         time.Time `json:"created_at"`
-}
-
-type contentAuthor struct {
-	ID          uint   `json:"id"`
-	DisplayName string `json:"display_name"`
-}
-
-// contentResponse matches the frontend Content type.
-type contentResponse struct {
-	ID               uint           `json:"id"`
-	Kind             string         `json:"kind"`
-	Author           *contentAuthor `json:"author"`
-	CitySlug         string         `json:"city_slug"`
-	NeighborhoodSlug string         `json:"neighborhood_slug"`
-	ParentID         *uint          `json:"parent_id"`
-	RootID           *uint          `json:"root_id"`
-	Depth            int            `json:"depth"`
-	Title            string         `json:"title"`
-	Body             string         `json:"body"`
-	URL              string         `json:"url"`
-	OptionIDs        []uint         `json:"option_ids"`
-	Status           string         `json:"status"`
-	Score            int            `json:"score"`
-	MyVote           int            `json:"my_vote"`
-	ReplyCount       int            `json:"reply_count"`
-	EditedAt         *time.Time     `json:"edited_at"`
-	CreatedAt        time.Time      `json:"created_at"`
-}
-
-type contentsResponse struct {
-	Items []contentResponse `json:"items"`
-	Total int               `json:"total"`
 }
 
 func userPathID(r *http.Request) (uint, bool) {
@@ -121,46 +88,13 @@ func (u *usersAPI) contents(w http.ResponseWriter, r *http.Request) {
 	}
 	limit, offset := parsePage(r.URL.Query())
 
-	viewerID := uint(0)
-	if viewer, ok := currentUser(r.Context()); ok {
-		viewerID = viewer.ID
-	}
-	items, total, err := u.service.ContentByUser(id, viewerID, kind, limit, offset)
+	// A guest has ID 0.
+	viewer, _ := currentUser(r.Context())
+	items, total, err := u.service.ContentByUser(id, viewer.ID, kind, limit, offset)
 	if err != nil {
 		u.writeError(w, err)
 		return
 	}
 
-	response := contentsResponse{
-		Items: make([]contentResponse, 0, len(items)),
-		Total: total,
-	}
-	for _, item := range items {
-		c := item.Content
-		var author *contentAuthor
-		if c.Status == models.ContentStatusVisible {
-			author = &contentAuthor{ID: c.AuthorID, DisplayName: item.AuthorName}
-		}
-		response.Items = append(response.Items, contentResponse{
-			ID:               c.ID,
-			Kind:             c.Kind,
-			Author:           author,
-			CitySlug:         item.CitySlug,
-			NeighborhoodSlug: item.NeighborhoodSlug,
-			ParentID:         c.ParentID,
-			RootID:           c.RootID,
-			Depth:            c.Depth,
-			Title:            c.Title,
-			Body:             c.Body,
-			URL:              c.URL,
-			OptionIDs:        item.OptionIDs,
-			Status:           c.Status,
-			Score:            c.Score,
-			MyVote:           item.MyVote,
-			ReplyCount:       item.ReplyCount,
-			EditedAt:         c.EditedAt,
-			CreatedAt:        c.CreatedAt,
-		})
-	}
-	u.writeJSON(w, http.StatusOK, response)
+	u.writeJSON(w, http.StatusOK, newContentsResponse(items, total))
 }

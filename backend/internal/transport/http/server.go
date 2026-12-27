@@ -41,6 +41,7 @@ func NewHandler(
 	}
 	places := &placesAPI{api: a, service: svc}
 	users := &usersAPI{api: a, service: svc}
+	content := &contentAPI{api: a, service: svc}
 	safety := &safetyAPI{api: a, service: svc}
 
 	mux := http.NewServeMux()
@@ -50,6 +51,14 @@ func NewHandler(
 	mux.HandleFunc("GET /api/cities/{city}/neighborhoods/{slug}", places.neighborhood)
 	mux.Handle("PUT /api/cities/{city}/neighborhoods/{slug}/rating", auth.RequireLogin(http.HandlerFunc(places.saveRating)))
 	mux.Handle("DELETE /api/cities/{city}/neighborhoods/{slug}/rating", auth.RequireLogin(http.HandlerFunc(places.deleteRating)))
+	mux.HandleFunc("GET /api/cities/{city}/neighborhoods/{slug}/contents", content.list)
+	mux.Handle("POST /api/cities/{city}/neighborhoods/{slug}/contents", auth.RequireLogin(http.HandlerFunc(content.create)))
+	mux.HandleFunc("GET /api/contents/{id}", content.get)
+	mux.HandleFunc("GET /api/contents/{id}/thread", content.thread)
+	mux.HandleFunc("GET /api/contents/{id}/neighbors", content.neighbors)
+	mux.Handle("POST /api/contents/{id}/replies", auth.RequireLogin(http.HandlerFunc(content.reply)))
+	mux.Handle("PATCH /api/contents/{id}", auth.RequireLogin(http.HandlerFunc(content.edit)))
+	mux.Handle("DELETE /api/contents/{id}", auth.RequireLogin(http.HandlerFunc(content.remove)))
 	mux.HandleFunc("GET /api/users/{id}", users.profile)
 	mux.HandleFunc("GET /api/users/{id}/contents", users.contents)
 	mux.HandleFunc("GET /api/safety/dimensions", safety.dimensions)

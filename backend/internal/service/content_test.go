@@ -29,23 +29,25 @@ func TestCreateContent_ValidationAndDefaults(t *testing.T) {
 	if input.ID == 987 || input.AuthorID != author.ID || input.Status != models.ContentStatusVisible || input.Title != "A post" || input.Body != " body " || input.URL != "https://example.test/x" || input.ParentID != nil || input.RootID != nil || input.Depth != 0 || input.Upvotes != 0 || input.Downvotes != 0 || input.Score != 0 || input.CreatedAt.IsZero() || input.UpdatedAt.IsZero() {
 		t.Fatalf("unexpected created content: %+v", input)
 	}
-	for _, kind := range []string{models.ContentKindComment, models.ContentKindNote, models.ContentKindPhoto, "unknown"} {
-		c := models.Content{Kind: kind, NeighborhoodID: n.ID, Body: "valid body"}
+	for _, kind := range []string{models.ContentKindComment, models.ContentKindNote, "unknown"} {
+		c := models.Content{Kind: kind, NeighborhoodID: n.ID, Title: "valid title", Body: "valid body"}
 		requireErrorIs(t, s.CreateContent(author.ID, &c), ErrInvalid)
 	}
 	for _, c := range []models.Content{
-		{Kind: models.ContentKindPost, NeighborhoodID: n.ID, Body: " ", Title: "required"},
-		{Kind: models.ContentKindPost, NeighborhoodID: n.ID, Title: "x"},
-		{Kind: models.ContentKindReview, NeighborhoodID: n.ID, Body: "ok", URL: "ftp://example.test/a"},
-		{Kind: models.ContentKindTip, NeighborhoodID: n.ID, Body: "ok", URL: "https://bad host/a"},
+		{Kind: models.ContentKindPost, NeighborhoodID: n.ID, Body: "required", Title: " "},
+		{Kind: models.ContentKindReview, NeighborhoodID: n.ID, Body: "ok"},
+		{Kind: models.ContentKindTip, NeighborhoodID: n.ID, Body: "ok"},
+		{Kind: models.ContentKindPost, NeighborhoodID: n.ID, Title: "x", Body: "NUL \x00"},
+		{Kind: models.ContentKindReview, NeighborhoodID: n.ID, Title: "x", Body: "ok", URL: "ftp://example.test/a"},
+		{Kind: models.ContentKindTip, NeighborhoodID: n.ID, Title: "x", Body: "ok", URL: "https://bad host/a"},
 		{Kind: models.ContentKindReview, NeighborhoodID: n.ID, Body: "ok", Title: strings.Repeat("x", 201)},
-		{Kind: models.ContentKindReview, NeighborhoodID: n.ID, Body: strings.Repeat("x", 10001)},
-		{Kind: models.ContentKindReview, NeighborhoodID: n.ID, Body: "ok", URL: "https://example.test/" + strings.Repeat("x", 486)},
+		{Kind: models.ContentKindReview, NeighborhoodID: n.ID, Title: "x", Body: strings.Repeat("x", 10001)},
+		{Kind: models.ContentKindReview, NeighborhoodID: n.ID, Title: "x", Body: "ok", URL: "https://example.test/" + strings.Repeat("x", 486)},
 	} {
 		requireErrorIs(t, s.CreateContent(author.ID, &c), ErrInvalid)
 	}
-	for _, kind := range []string{models.ContentKindReview, models.ContentKindTip} {
-		c := models.Content{Kind: kind, NeighborhoodID: n.ID, Body: "ok", Title: "", URL: ""}
+	for _, kind := range []string{models.ContentKindPost, models.ContentKindReview, models.ContentKindTip} {
+		c := models.Content{Kind: kind, NeighborhoodID: n.ID, Title: "ok"}
 		requireNoError(t, s.CreateContent(author.ID, &c))
 	}
 	boundary := models.Content{Kind: models.ContentKindReview, NeighborhoodID: n.ID, Title: strings.Repeat("t", 200), Body: strings.Repeat("b", 10000), URL: "https://x.test/" + strings.Repeat("u", 485)}
@@ -64,55 +66,23 @@ func TestCreateContent_ValidationAndDefaults(t *testing.T) {
 	requireErrorIs(t, s.CreateContent(banned.ID, &blocked), ErrNotAllowed)
 }
 
-func TestAddPhoto_PermissionAndMergedAdminSchema(t *testing.T) {
+func TestCreateContent_Photo(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
-	owner := testutil.Owner(t, tx)
-	cityA := testutil.City(t, tx, "open")
-	cityB := testutil.City(t, tx, "open")
-	// Deliberately make a neighborhood ID differ from its real city ID while
-	// also matching another existing city ID. This catches passing neighborhoodID
-	// to s.can instead of the neighborhood's CityID.
-	decoyID := uint(1_900_000_000)
-	decoyCity := models.City{ID: decoyID, Name: "Decoy City", Slug: "decoy-city", Status: "open"}
-	requireNoError(t, tx.Create(&decoyCity).Error)
-	a := models.Neighborhood{ID: decoyID, CityID: cityA.ID, Name: "Scoped A", Slug: "scoped-a"}
-	requireNoError(t, tx.Create(&a).Error)
-	b := testutil.Neighborhood(t, tx, cityB)
-	if a.ID == cityA.ID || a.CityID != cityA.ID || a.ID != decoyCity.ID {
-		t.Fatalf("scope fixture IDs do not expose neighborhood/city mismatch: a=%+v cityA=%d decoy=%d", a, cityA.ID, decoyCity.ID)
+	_, n := contentPlace(t, tx, "open")
+	// Anybody who may write may add a photo.
+	author := testutil.User(t, tx)
+	photo := models.Content{Kind: models.ContentKindPhoto, NeighborhoodID: n.ID, URL: " https://example.test/p "}
+	requireNoError(t, s.CreateContent(author.ID, &photo))
+	if photo.AuthorID != author.ID || photo.URL != "https://example.test/p" || photo.Title != "" || photo.Status != models.ContentStatusVisible {
+		t.Fatalf("bad photo: %+v", photo)
 	}
-	ordinary := testutil.User(t, tx)
-	if _, err := s.AddPhoto(ordinary.ID, a.ID, "https://example.test/p"); !errors.Is(err, ErrNotAllowed) {
-		t.Fatalf("ordinary AddPhoto error=%v", err)
+	requireNoError(t, s.Edit(author.ID, photo.ID, "The gate", "", photo.URL))
+	requireErrorIs(t, s.Edit(testutil.User(t, tx).ID, photo.ID, "x", "", photo.URL), ErrNotAllowed)
+	for _, url := range []string{"", "javascript:alert(1)", "https://"} {
+		bad := models.Content{Kind: models.ContentKindPhoto, NeighborhoodID: n.ID, URL: url}
+		requireErrorIs(t, s.CreateContent(author.ID, &bad), ErrInvalid)
 	}
-	wrongScope := testutil.Admin(t, tx, testutil.AdminGrantSpec{PermissionKey: PermNeighborhoodsManage, GrantedByID: owner.ID, CityID: &decoyCity.ID})
-	_, err := s.AddPhoto(wrongScope.ID, a.ID, "https://example.test/p")
-	requireErrorIs(t, err, ErrNotAllowed)
-	admin := testutil.Admin(t, tx, testutil.AdminGrantSpec{PermissionKey: PermNeighborhoodsManage, GrantedByID: owner.ID, CityID: &cityA.ID})
-	ph, err := s.AddPhoto(admin.ID, a.ID, " https://example.test/p ")
-	requireNoError(t, err)
-	if ph.Kind != models.ContentKindPhoto || ph.AuthorID != admin.ID || ph.Status != models.ContentStatusVisible || ph.URL != "https://example.test/p" || ph.Title != "" || ph.Body != "" || ph.Depth != 0 {
-		t.Fatalf("bad photo: %+v", ph)
-	}
-	_, err = s.AddPhoto(admin.ID, b.ID, "https://example.test/p")
-	requireErrorIs(t, err, ErrNotAllowed)
-	global := testutil.Admin(t, tx, testutil.AdminGrantSpec{PermissionKey: PermNeighborhoodsManage, GrantedByID: owner.ID})
-	_, err = s.AddPhoto(global.ID, b.ID, "https://example.test/p")
-	requireNoError(t, err)
-	_, err = s.AddPhoto(owner.ID, b.ID, "https://example.test/p")
-	requireNoError(t, err)
-	_, err = s.AddPhoto(owner.ID, b.ID, "javascript:alert(1)")
-	requireErrorIs(t, err, ErrInvalid)
-	end := testNow.Add(time.Hour)
-	banned := testutil.Admin(t, tx, testutil.AdminGrantSpec{PermissionKey: PermNeighborhoodsManage, GrantedByID: owner.ID})
-	testutil.Ban(t, tx, banned, &end)
-	_, err = s.AddPhoto(banned.ID, a.ID, "https://example.test/p")
-	requireErrorIs(t, err, ErrNotAllowed)
-	locked := testutil.City(t, tx, "locked")
-	ln := testutil.Neighborhood(t, tx, locked)
-	_, err = s.AddPhoto(owner.ID, ln.ID, "https://example.test/p")
-	requireErrorIs(t, err, ErrNotAllowed)
 }
 
 func TestLockedCity_BlocksWritesAndReads(t *testing.T) {
@@ -123,13 +93,13 @@ func TestLockedCity_BlocksWritesAndReads(t *testing.T) {
 	requireNoError(t, tx.Create(&c).Error)
 	newPost := models.Content{Kind: models.ContentKindPost, NeighborhoodID: n.ID, Title: "new", Body: "body"}
 	requireErrorIs(t, s.CreateContent(owner.ID, &newPost), ErrNotAllowed)
-	_, err := s.AddPhoto(owner.ID, n.ID, "https://example.test/photo")
-	requireErrorIs(t, err, ErrNotAllowed)
-	_, err = s.Reply(owner.ID, c.ID, "reply")
+	newPhoto := models.Content{Kind: models.ContentKindPhoto, NeighborhoodID: n.ID, URL: "https://example.test/photo"}
+	requireErrorIs(t, s.CreateContent(owner.ID, &newPhoto), ErrNotAllowed)
+	_, err := s.Reply(owner.ID, c.ID, "reply")
 	requireErrorIs(t, err, ErrNotAllowed)
 	requireErrorIs(t, s.Edit(owner.ID, c.ID, "edit", "body", ""), ErrNotAllowed)
 	requireErrorIs(t, s.Delete(owner.ID, c.ID), ErrNotAllowed)
-	_, err = s.ListContent(n.ID, "", "", 0, 0)
+	_, _, err = s.ListContent(n.ID, 0, ContentQuery{})
 	requireErrorIs(t, err, ErrNotAllowed)
 }
 
@@ -213,35 +183,10 @@ func TestEditDelete_OwnershipAndPreservation(t *testing.T) {
 	if deleted.Status != models.ContentStatusDeleted || deleted.Title != "" || deleted.Body != "" || deleted.URL != "" || deleted.Score != 3 || deleted.Upvotes != 4 || deleted.EditedAt == nil {
 		t.Fatalf("bad delete: %+v", deleted)
 	}
-	thread, err := s.Thread(c.ID)
+	thread, err := s.Thread(c.ID, 0)
 	requireNoError(t, err)
-	if len(thread) != 2 || thread[0].Title != "[deleted]" || thread[0].Body != "[deleted]" || thread[1].ID != reply.ID {
+	if len(thread) != 1 || thread[0].Content.ID != reply.ID {
 		t.Fatalf("replies not retained after delete: %#v", thread)
-	}
-}
-
-func TestEditPhoto_RequiresCityScopedManagePermission(t *testing.T) {
-	tx := testDB(t)
-	s := testService(tx)
-	owner := testutil.Owner(t, tx)
-	city := testutil.City(t, tx, "open")
-	n := testutil.Neighborhood(t, tx, city)
-	admin := testutil.Admin(t, tx, testutil.AdminGrantSpec{PermissionKey: PermNeighborhoodsManage, GrantedByID: owner.ID, CityID: &city.ID})
-	photo, err := s.AddPhoto(admin.ID, n.ID, "https://example.test/initial")
-	requireNoError(t, err)
-	requireNoError(t, s.Edit(admin.ID, photo.ID, "", "", "https://example.test/edited"))
-	var grant models.AdminGrant
-	requireNoError(t, tx.Where("admin_id = ? AND city_id = ?", admin.ID, city.ID).First(&grant).Error)
-	revoked := testNow
-	requireNoError(t, tx.Model(&models.AdminGrant{}).Where("id = ?", grant.ID).Update("revoked_at", revoked).Error)
-	requireErrorIs(t, s.Edit(admin.ID, photo.ID, "", "", "https://example.test/denied"), ErrNotAllowed)
-	wrongCity := testutil.City(t, tx, "open")
-	requireNoError(t, tx.Model(&models.AdminGrant{}).Where("id = ?", grant.ID).Updates(map[string]any{"city_id": wrongCity.ID, "revoked_at": nil}).Error)
-	requireErrorIs(t, s.Edit(admin.ID, photo.ID, "", "", "https://example.test/wrong-scope"), ErrNotAllowed)
-	var persisted models.Content
-	requireNoError(t, tx.First(&persisted, photo.ID).Error)
-	if persisted.URL != "https://example.test/edited" {
-		t.Fatalf("denied edit changed photo: %+v", persisted)
 	}
 }
 
@@ -288,47 +233,44 @@ func TestListContent_SortingFilteringAndPagination(t *testing.T) {
 		}
 		requireNoError(t, tx.Create(&rows[i]).Error)
 	}
-	newest, err := s.ListContent(n.ID, "", "new", 0, 0)
+	newest, _, err := s.ListContent(n.ID, 0, ContentQuery{Sort: "new"})
 	requireNoError(t, err)
-	if len(newest) != 4 || newest[0].ID != rows[4].ID || newest[1].ID != rows[1].ID || newest[2].ID != rows[0].ID || newest[3].ID != rows[2].ID {
+	if len(newest) != 4 || newest[0].Content.ID != rows[4].ID || newest[1].Content.ID != rows[1].ID || newest[2].Content.ID != rows[0].ID || newest[3].Content.ID != rows[2].ID {
 		t.Fatalf("new order/visible filter: %#v", newest)
 	}
-	top, err := s.ListContent(n.ID, "", "top", 2, 1)
+	top, _, err := s.ListContent(n.ID, 0, ContentQuery{Sort: "top", Limit: 2, Offset: 1})
 	requireNoError(t, err)
-	if len(top) != 2 || top[0].ID != rows[4].ID || top[1].ID != rows[1].ID {
+	if len(top) != 2 || top[0].Content.ID != rows[4].ID || top[1].Content.ID != rows[1].ID {
 		t.Fatalf("top pagination: %#v", top)
 	}
-	topAll, err := s.ListContent(n.ID, "", "top", 0, 0)
+	topAll, _, err := s.ListContent(n.ID, 0, ContentQuery{Sort: "top"})
 	requireNoError(t, err)
-	if len(topAll) != 4 || topAll[0].ID != rows[2].ID || topAll[1].ID != rows[4].ID || topAll[2].ID != rows[1].ID || topAll[3].ID != rows[0].ID {
+	if len(topAll) != 4 || topAll[0].Content.ID != rows[2].ID || topAll[1].Content.ID != rows[4].ID || topAll[2].Content.ID != rows[1].ID || topAll[3].Content.ID != rows[0].ID {
 		t.Fatalf("top order/tie-break: %#v", topAll)
 	}
-	filtered, err := s.ListContent(n.ID, models.ContentKindPost, "new", 0, 0)
+	filtered, _, err := s.ListContent(n.ID, 0, ContentQuery{Kind: models.ContentKindPost, Sort: "new"})
 	requireNoError(t, err)
-	if len(filtered) != 1 || filtered[0].ID != rows[0].ID {
+	if len(filtered) != 1 || filtered[0].Content.ID != rows[0].ID {
 		t.Fatalf("kind filter returned %#v", filtered)
 	}
-	hot, err := s.ListContent(n.ID, "", "hot", 0, 0)
+	hot, _, err := s.ListContent(n.ID, 0, ContentQuery{Sort: "hot"})
 	requireNoError(t, err)
-	if len(hot) != 4 || hot[0].ID != rows[2].ID || hot[1].ID != rows[4].ID || hot[2].ID != rows[1].ID || hot[3].ID != rows[0].ID {
+	if len(hot) != 4 || hot[0].Content.ID != rows[2].ID || hot[1].Content.ID != rows[4].ID || hot[2].Content.ID != rows[1].ID || hot[3].Content.ID != rows[0].ID {
 		t.Fatalf("hot sort returned %#v", hot)
 	}
-	comments, err := s.ListContent(n.ID, models.ContentKindComment, "new", 0, 0)
-	requireNoError(t, err)
-	if comments == nil || len(comments) != 0 {
-		t.Fatalf("empty comments=%#v", comments)
-	}
-	_, err = s.ListContent(999999999, "", "new", 0, 0)
+	_, _, err = s.ListContent(n.ID, 0, ContentQuery{Kind: models.ContentKindComment})
+	requireErrorIs(t, err, ErrInvalid)
+	_, _, err = s.ListContent(999999999, 0, ContentQuery{})
 	requireErrorIs(t, err, ErrNotFound)
-	_, err = s.ListContent(n.ID, "bad", "new", 0, 0)
+	_, _, err = s.ListContent(n.ID, 0, ContentQuery{Kind: "bad", Sort: "new"})
 	requireErrorIs(t, err, ErrInvalid)
-	_, err = s.ListContent(n.ID, "", "bad", 0, 0)
+	_, _, err = s.ListContent(n.ID, 0, ContentQuery{Sort: "bad"})
 	requireErrorIs(t, err, ErrInvalid)
-	_, err = s.ListContent(n.ID, "", "new", 1, -1)
+	_, _, err = s.ListContent(n.ID, 0, ContentQuery{Sort: "new", Limit: 1, Offset: -1})
 	requireErrorIs(t, err, ErrInvalid)
 	locked := testutil.City(t, tx, "locked")
 	lockedN := testutil.Neighborhood(t, tx, locked)
-	_, err = s.ListContent(lockedN.ID, "all", "", 0, 0)
+	_, _, err = s.ListContent(lockedN.ID, 0, ContentQuery{})
 	requireErrorIs(t, err, ErrNotAllowed)
 }
 
@@ -345,9 +287,9 @@ func TestListContent_HotSortZeroAndNegativeScores(t *testing.T) {
 		rows[i].AuthorID, rows[i].NeighborhoodID, rows[i].CreatedAt = author.ID, n.ID, testNow
 		requireNoError(t, tx.Create(&rows[i]).Error)
 	}
-	got, err := s.ListContent(n.ID, "", "hot", 0, 0)
+	got, _, err := s.ListContent(n.ID, 0, ContentQuery{Sort: "hot"})
 	requireNoError(t, err)
-	if len(got) != 3 || got[0].ID != rows[0].ID || got[1].ID != rows[1].ID || got[2].ID != rows[2].ID {
+	if len(got) != 3 || got[0].Content.ID != rows[0].ID || got[1].Content.ID != rows[1].ID || got[2].Content.ID != rows[2].ID {
 		t.Fatalf("hot zero/negative order = %#v", got)
 	}
 }
@@ -412,18 +354,38 @@ func TestThread_DepthFirstOrderingAndRedaction(t *testing.T) {
 	removed := models.Content{Kind: models.ContentKindComment, AuthorID: author.ID, NeighborhoodID: n.ID, Body: "secret", Title: "secret", URL: "https://secret.test", Status: models.ContentStatusRemoved, ParentID: ptrUint(root.ID), RootID: ptrUint(root.ID), Depth: 1, CreatedAt: testNow}
 	requireNoError(t, tx.Create(&child).Error)
 	requireNoError(t, tx.Create(&removed).Error)
-	thread, err := s.Thread(b.ID)
+	// This one is hidden too, but somebody answered it.
+	answered := removed
+	answered.ID, answered.Score = 0, -1
+	requireNoError(t, tx.Create(&answered).Error)
+	answer := models.Content{Kind: models.ContentKindComment, AuthorID: author.ID, NeighborhoodID: n.ID, Body: "answer", ParentID: ptrUint(answered.ID), RootID: ptrUint(root.ID), Depth: 2, CreatedAt: testNow}
+	requireNoError(t, tx.Create(&answer).Error)
+
+	thread, err := s.Thread(root.ID, 0)
 	requireNoError(t, err)
-	if len(thread) != 7 || thread[0].ID != root.ID || thread[1].ID != aOld.ID || thread[2].ID != bTie.ID || thread[3].ID != b.ID || thread[4].ID != a.ID || thread[5].ID != child.ID || thread[6].ID != removed.ID || thread[6].Title != "[removed]" || thread[6].Body != "[removed]" || thread[6].URL != "" {
-		t.Fatalf("unexpected thread order/redaction: %#v", thread)
+	want := []uint{aOld.ID, bTie.ID, b.ID, a.ID, child.ID, answered.ID, answer.ID}
+	if len(thread) != len(want) {
+		t.Fatalf("thread has %d rows, want %d: %+v", len(thread), len(want), thread)
 	}
-	_, err = s.Thread(999999999)
+	for i, id := range want {
+		if thread[i].Content.ID != id {
+			t.Fatalf("thread[%d] = %d, want %d", i, thread[i].Content.ID, id)
+		}
+	}
+	hidden := thread[5]
+	if hidden.Content.Title != "" || hidden.Content.Body != "" || hidden.Content.URL != "" || hidden.Content.AuthorID != 0 || hidden.AuthorName != "" {
+		t.Fatalf("hidden reply is not redacted: %+v", hidden)
+	}
+	// Only a post has a thread.
+	_, err = s.Thread(b.ID, 0)
+	requireErrorIs(t, err, ErrNotFound)
+	_, err = s.Thread(999999999, 0)
 	requireErrorIs(t, err, ErrNotFound)
 	locked := testutil.City(t, tx, "locked")
 	lockedN := testutil.Neighborhood(t, tx, locked)
 	lockedRoot := models.Content{Kind: models.ContentKindPost, AuthorID: author.ID, NeighborhoodID: lockedN.ID, Title: "locked", Body: "body"}
 	requireNoError(t, tx.Create(&lockedRoot).Error)
-	_, err = s.Thread(lockedRoot.ID)
+	_, err = s.Thread(lockedRoot.ID, 0)
 	requireErrorIs(t, err, ErrNotAllowed)
 }
 

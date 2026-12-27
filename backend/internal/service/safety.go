@@ -1,6 +1,7 @@
 package service
 
 import (
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -213,14 +214,15 @@ func (s *Service) CreateNote(
 		if err := s.ensureOpenCity(tx, neighborhoodID); err != nil {
 			return err
 		}
-		if utf8.RuneCountInString(body) > maxBodyLen || len(optionIDs) == 0 {
+		if !validText(body) || utf8.RuneCountInString(body) > maxBodyLen || len(optionIDs) == 0 {
 			return ErrInvalid
 		}
 
 		selectedDimensions := make(map[uint]struct{}, len(optionIDs))
 		seenOptions := make(map[uint]struct{}, len(optionIDs))
 		for _, optionID := range optionIDs {
-			if optionID == 0 {
+			// An ID that does not fit in a PostgreSQL bigint belongs to no option.
+			if optionID == 0 || optionID > math.MaxInt64 {
 				return ErrInvalid
 			}
 			if _, duplicate := seenOptions[optionID]; duplicate {
@@ -528,13 +530,13 @@ func (s *Service) NeighborhoodDetail(id uint) (*Detail, error) {
 			return mapDBError(err)
 		}
 		reviews, err := repository.ListVisibleContent(
-			tx, id, models.ContentKindReview, "new", 5, 0,
+			tx, id, models.ContentKindReview, "new", 5,
 		)
 		if err != nil {
 			return mapDBError(err)
 		}
 		tips, err := repository.ListVisibleContent(
-			tx, id, models.ContentKindTip, "top", 5, 0,
+			tx, id, models.ContentKindTip, "top", 5,
 		)
 		if err != nil {
 			return mapDBError(err)

@@ -18,7 +18,7 @@ const (
 	maxURLLen   = 500
 )
 
-// CreateContent creates a new post, review or tip inside one transaction.
+// CreateContent creates a new post, review, tip or photo inside one transaction.
 // Any caller-supplied ID, author, status or vote metadata is ignored.
 func (s *Service) CreateContent(authorID uint, c *models.Content) error {
 	return s.DB.Transaction(func(tx *gorm.DB) error {
@@ -28,10 +28,9 @@ func (s *Service) CreateContent(authorID uint, c *models.Content) error {
 		if err := s.ensureOpenCity(tx, c.NeighborhoodID); err != nil {
 			return err
 		}
-		// CreateContent accepts only post, review, tip; photo uses AddPhoto,
-		// comment uses Reply, note is reserved for T13.
+		// A comment uses Reply and a note uses CreateNote.
 		switch c.Kind {
-		case models.ContentKindPost, models.ContentKindReview, models.ContentKindTip:
+		case models.ContentKindPost, models.ContentKindReview, models.ContentKindTip, models.ContentKindPhoto:
 		default:
 			return ErrInvalid
 		}
@@ -59,49 +58,6 @@ func (s *Service) CreateContent(authorID uint, c *models.Content) error {
 	})
 }
 
-// AddPhoto creates a photo content item in a city-scoped neighborhood.
-func (s *Service) AddPhoto(actorID, neighborhoodID uint, url string) (*models.Content, error) {
-	var content *models.Content
-	err := s.DB.Transaction(func(tx *gorm.DB) error {
-		var neighborhood models.Neighborhood
-		if err := tx.First(&neighborhood, neighborhoodID).Error; err != nil {
-			return mapDBError(err)
-		}
-		var city models.City
-		if err := tx.First(&city, neighborhood.CityID).Error; err != nil {
-			return mapDBError(err)
-		}
-		if city.Status != statusOpen {
-			return ErrNotAllowed
-		}
-		cityID := neighborhood.CityID
-		if err := s.can(tx, actorID, PermNeighborhoodsManage, &cityID); err != nil {
-			return err
-		}
-		photoURL, err := parseHTTPURL(url)
-		if err != nil || photoURL == "" {
-			return ErrInvalid
-		}
-		content = &models.Content{
-			Kind:           models.ContentKindPhoto,
-			AuthorID:       actorID,
-			NeighborhoodID: neighborhoodID,
-			Title:          "",
-			Body:           "",
-			URL:            photoURL,
-			Status:         models.ContentStatusVisible,
-			Upvotes:        0,
-			Downvotes:      0,
-			Score:          0,
-		}
-		if err := tx.Create(content).Error; err != nil {
-			return mapDBError(err)
-		}
-		return nil
-	})
-	return content, err
-}
-
 // Reply creates a comment reply to a parent content item.
 func (s *Service) Reply(authorID, parentID uint, body string) (*models.Content, error) {
 	var content *models.Content
@@ -119,7 +75,7 @@ func (s *Service) Reply(authorID, parentID uint, body string) (*models.Content, 
 		if parent.Status != models.ContentStatusVisible {
 			return ErrNotAllowed
 		}
-		if strings.TrimSpace(body) == "" {
+		if !validText(body) || strings.TrimSpace(body) == "" {
 			return ErrInvalid
 		}
 		if utf8.RuneCountInString(body) > maxBodyLen {
@@ -182,16 +138,6 @@ func (s *Service) Edit(actorID, contentID uint, title, body, url string) error {
 		if content.Status != models.ContentStatusVisible {
 			return ErrNotAllowed
 		}
-		if content.Kind == models.ContentKindPhoto {
-			var neighborhood models.Neighborhood
-			if err := tx.First(&neighborhood, content.NeighborhoodID).Error; err != nil {
-				return mapDBError(err)
-			}
-			cityID := neighborhood.CityID
-			if err := s.can(tx, actorID, PermNeighborhoodsManage, &cityID); err != nil {
-				return err
-			}
-		}
 		newTitle, newBody, newURL, err := validateContentFields(content.Kind, title, body, url)
 		if err != nil {
 			return err
@@ -247,48 +193,14 @@ func (s *Service) Delete(actorID, contentID uint) error {
 	})
 }
 
-// ListContent returns visible content for a neighborhood, sorted and paginated.
-// Locked-city neighborhoods are not readable.
-func (s *Service) ListContent(neighborhoodID uint, kind, sortBy string, limit, offset int) ([]models.Content, error) {
-	var neighborhood models.Neighborhood
-	if err := s.DB.First(&neighborhood, neighborhoodID).Error; err != nil {
-		return nil, mapDBError(err)
-	}
-	if err := s.ensureOpenCity(s.DB, neighborhood.ID); err != nil {
-		return nil, err
-	}
-	if sortBy == "" {
-		sortBy = "new"
-	}
-	if sortBy != "new" && sortBy != "top" && sortBy != "hot" {
-		return nil, ErrInvalid
-	}
-	if offset < 0 {
-		return nil, ErrInvalid
-	}
-	if kind != "" && kind != "all" {
-		switch kind {
-		case models.ContentKindPost, models.ContentKindReview, models.ContentKindTip,
-			models.ContentKindPhoto, models.ContentKindNote, models.ContentKindComment:
-		default:
-			return nil, ErrInvalid
-		}
-	}
-	contents, err := repository.ListVisibleContent(s.DB, neighborhoodID, kind, sortBy, limit, offset)
-	if err != nil {
-		return nil, mapDBError(err)
-	}
-	return contents, nil
-}
-
 const (
-	defaultUserContentLimit = 20
-	maxUserContentLimit     = 100
+	defaultContentLimit = 20
+	maxContentLimit     = 100
 )
 
-// UserContent is one item of a user's public content list, with the place
-// slugs and viewer vote needed to render it.
-type UserContent struct {
+// ContentItem is one content item with what a reader needs around it: the place
+// slugs, the author name, the chosen options and the vote of the viewer.
+type ContentItem struct {
 	Content          models.Content
 	CitySlug         string
 	NeighborhoodSlug string
@@ -298,10 +210,143 @@ type UserContent struct {
 	MyVote           int
 }
 
+// ContentQuery says which posts of a neighborhood to list.
+type ContentQuery struct {
+	// Kind is one kind of post. Empty means every kind except comments.
+	Kind string
+	// Sort is hot, new or top. Empty means hot.
+	Sort string
+	// Search matches part of the title, the body or the author name.
+	Search        string
+	Limit, Offset int
+}
+
+// pageLimit applies the default and the maximum page size.
+func pageLimit(limit int) int {
+	if limit <= 0 {
+		return defaultContentLimit
+	}
+	return min(limit, maxContentLimit)
+}
+
+// redacted keeps the place of a hidden item in a list or thread, without what
+// was written or who wrote it.
+func redacted(row repository.ContentRow) ContentItem {
+	c := row.Content
+	c.AuthorID, c.Title, c.Body, c.URL = 0, "", "", ""
+	return ContentItem{
+		Content:          c,
+		CitySlug:         row.CitySlug,
+		NeighborhoodSlug: row.NeighborhoodSlug,
+		OptionIDs:        []uint{},
+		ReplyCount:       row.ReplyCount,
+	}
+}
+
+// contentItems adds the options and the votes of the viewer to rows, and
+// redacts hidden ones.
+// viewerID == 0 means a guest.
+func (s *Service) contentItems(rows []repository.ContentRow, viewerID uint) ([]ContentItem, error) {
+	ids := make([]uint, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	options, err := repository.ListContentOptionIDs(s.DB, ids)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	votes, err := repository.ContentVotesByUser(s.DB, viewerID, ids)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+
+	items := make([]ContentItem, 0, len(rows))
+	for _, row := range rows {
+		if row.Status != models.ContentStatusVisible {
+			items = append(items, redacted(row))
+			continue
+		}
+		optionIDs := options[row.ID]
+		if optionIDs == nil {
+			optionIDs = []uint{}
+		}
+		items = append(items, ContentItem{
+			Content:          row.Content,
+			CitySlug:         row.CitySlug,
+			NeighborhoodSlug: row.NeighborhoodSlug,
+			AuthorName:       row.AuthorName,
+			OptionIDs:        optionIDs,
+			ReplyCount:       row.ReplyCount,
+			MyVote:           votes[row.ID],
+		})
+	}
+	return items, nil
+}
+
+// ListContent returns one page of the posts in a neighborhood and the total
+// number of them. Hidden posts are included while they have visible replies.
+// Locked-city neighborhoods are not readable.
+func (s *Service) ListContent(neighborhoodID, viewerID uint, q ContentQuery) ([]ContentItem, int, error) {
+	if err := s.ensureOpenCity(s.DB, neighborhoodID); err != nil {
+		return nil, 0, err
+	}
+	switch q.Kind {
+	case "", models.ContentKindPost, models.ContentKindReview, models.ContentKindTip,
+		models.ContentKindPhoto, models.ContentKindNote:
+	default:
+		return nil, 0, ErrInvalid
+	}
+	switch q.Sort {
+	case "":
+		q.Sort = "hot"
+	case "hot", "new", "top":
+	default:
+		return nil, 0, ErrInvalid
+	}
+	if q.Offset < 0 || !validText(q.Search) {
+		return nil, 0, ErrInvalid
+	}
+	rows, total, err := repository.ListNeighborhoodContent(
+		s.DB, neighborhoodID, q.Kind, strings.TrimSpace(q.Search), q.Sort, pageLimit(q.Limit), q.Offset)
+	if err != nil {
+		return nil, 0, mapDBError(err)
+	}
+	items, err := s.contentItems(rows, viewerID)
+	return items, int(total), err
+}
+
+// Content returns one visible post or comment. Hidden content and content in a
+// locked city give ErrNotFound.
+func (s *Service) Content(contentID, viewerID uint) (ContentItem, error) {
+	row, err := repository.GetOpenContent(s.DB, contentID)
+	if err != nil {
+		return ContentItem{}, mapDBError(err)
+	}
+	items, err := s.contentItems([]repository.ContentRow{row}, viewerID)
+	if err != nil {
+		return ContentItem{}, err
+	}
+	return items[0], nil
+}
+
+// Neighbors returns the posts before and after a visible post in its
+// neighborhood, in the order from new to old. Either can be nil.
+func (s *Service) Neighbors(contentID uint) (previous, next *models.Content, err error) {
+	row, err := repository.GetOpenContent(s.DB, contentID)
+	if err != nil {
+		return nil, nil, mapDBError(err)
+	}
+	if row.Kind == models.ContentKindComment {
+		return nil, nil, ErrNotFound
+	}
+	previous, next, err = repository.ListContentNeighbors(s.DB, row.Content)
+	return previous, next, mapDBError(err)
+}
+
 // ContentByUser returns one page of a user's visible content in open cities,
 // newest first. kind is "posts" (non-comment content) or "replies" (comments
 // whose root post is still visible). viewerID == 0 means a guest.
-func (s *Service) ContentByUser(userID, viewerID uint, kind string, limit, offset int) ([]UserContent, int, error) {
+func (s *Service) ContentByUser(userID, viewerID uint, kind string, limit, offset int) ([]ContentItem, int, error) {
 	var user models.User
 	if err := s.DB.First(&user, userID).Error; err != nil {
 		return nil, 0, mapDBError(err)
@@ -312,50 +357,16 @@ func (s *Service) ContentByUser(userID, viewerID uint, kind string, limit, offse
 	if kind != "posts" && kind != "replies" {
 		return nil, 0, ErrInvalid
 	}
-	if limit <= 0 {
-		limit = defaultUserContentLimit
-	}
-	if limit > maxUserContentLimit {
-		limit = maxUserContentLimit
-	}
 	if offset < 0 {
 		return nil, 0, ErrInvalid
 	}
 
-	rows, total, err := repository.ListContentByUser(s.DB, userID, kind, limit, offset)
+	rows, total, err := repository.ListContentByUser(s.DB, userID, kind, pageLimit(limit), offset)
 	if err != nil {
 		return nil, 0, mapDBError(err)
 	}
-	ids := make([]uint, 0, len(rows))
-	for _, row := range rows {
-		ids = append(ids, row.ID)
-	}
-	options, err := repository.ListContentOptionIDs(s.DB, ids)
-	if err != nil {
-		return nil, 0, mapDBError(err)
-	}
-	votes, err := repository.ContentVotesByUser(s.DB, viewerID, ids)
-	if err != nil {
-		return nil, 0, mapDBError(err)
-	}
-
-	items := make([]UserContent, 0, len(rows))
-	for _, row := range rows {
-		optionIDs := options[row.ID]
-		if optionIDs == nil {
-			optionIDs = []uint{}
-		}
-		items = append(items, UserContent{
-			Content:          row.Content,
-			CitySlug:         row.CitySlug,
-			NeighborhoodSlug: row.NeighborhoodSlug,
-			AuthorName:       row.AuthorName,
-			OptionIDs:        optionIDs,
-			ReplyCount:       row.ReplyCount,
-			MyVote:           votes[row.ID],
-		})
-	}
-	return items, int(total), nil
+	items, err := s.contentItems(rows, viewerID)
+	return items, int(total), err
 }
 
 // ContributionCount counts visible content authored by one user in open cities.
@@ -367,84 +378,63 @@ func (s *Service) ContributionCount(userID uint) (int, error) {
 	return int(count), nil
 }
 
-// Thread returns the root row followed by every descendant comment in
-// depth-first pre-order. All statuses are included; non-visible rows are redacted.
-func (s *Service) Thread(contentID uint) ([]models.Content, error) {
-	var target models.Content
-	if err := s.DB.First(&target, contentID).Error; err != nil {
-		return nil, mapDBError(err)
-	}
-	var rootID uint
-	if target.Kind == models.ContentKindComment {
-		if target.RootID == nil {
-			return nil, ErrInvalid
-		}
-		rootID = *target.RootID
-	} else {
-		rootID = target.ID
-	}
+// Thread returns the replies under a root post in depth-first order: the highest
+// score first, then the oldest. The root may be hidden, because its replies stay
+// readable. A hidden reply is included only while a visible one is under it.
+// Hidden rows are redacted.
+func (s *Service) Thread(rootID, viewerID uint) ([]ContentItem, error) {
 	var root models.Content
 	if err := s.DB.First(&root, rootID).Error; err != nil {
 		return nil, mapDBError(err)
 	}
+	if root.Kind == models.ContentKindComment {
+		return nil, ErrNotFound
+	}
 	if err := s.ensureOpenCity(s.DB, root.NeighborhoodID); err != nil {
 		return nil, err
 	}
-	descendants, err := repository.ThreadDescendants(s.DB, rootID)
+	rows, err := repository.ListThreadContent(s.DB, rootID)
 	if err != nil {
 		return nil, mapDBError(err)
 	}
-	childrenByParent := make(map[uint][]models.Content)
-	for _, c := range descendants {
-		if c.ParentID != nil {
-			childrenByParent[*c.ParentID] = append(childrenByParent[*c.ParentID], c)
+	children := make(map[uint][]repository.ContentRow)
+	for _, row := range rows {
+		if row.ParentID != nil {
+			children[*row.ParentID] = append(children[*row.ParentID], row)
 		}
 	}
-	for parentID, children := range childrenByParent {
-		sort.Slice(children, func(i, j int) bool {
-			if children[i].Score != children[j].Score {
-				return children[i].Score > children[j].Score
+	for _, replies := range children {
+		sort.Slice(replies, func(i, j int) bool {
+			a, b := replies[i], replies[j]
+			if a.Score != b.Score {
+				return a.Score > b.Score
 			}
-			if children[i].CreatedAt.Equal(children[j].CreatedAt) {
-				return children[i].ID > children[j].ID
+			if !a.CreatedAt.Equal(b.CreatedAt) {
+				return a.CreatedAt.Before(b.CreatedAt)
 			}
-			return children[i].CreatedAt.Before(children[j].CreatedAt)
+			return a.ID > b.ID
 		})
-		childrenByParent[parentID] = children
 	}
-	result := []models.Content{redactContent(root)}
-	var dfs func(parentID uint)
-	dfs = func(parentID uint) {
-		for _, child := range childrenByParent[parentID] {
-			result = append(result, redactContent(child))
-			dfs(child.ID)
-		}
-	}
-	dfs(root.ID)
-	return result, nil
-}
 
-func redactContent(c models.Content) models.Content {
-	switch c.Status {
-	case models.ContentStatusDeleted:
-		c.Title = "[deleted]"
-		c.Body = "[deleted]"
-		c.URL = ""
-	case models.ContentStatusRemoved:
-		c.Title = "[removed]"
-		c.Body = "[removed]"
-		c.URL = ""
+	var under func(parentID uint) []repository.ContentRow
+	under = func(parentID uint) []repository.ContentRow {
+		var found []repository.ContentRow
+		for _, reply := range children[parentID] {
+			below := under(reply.ID)
+			if reply.Status == models.ContentStatusVisible || len(below) > 0 {
+				found = append(append(found, reply), below...)
+			}
+		}
+		return found
 	}
-	return c
+	return s.contentItems(under(rootID), viewerID)
 }
 
 // contentRequirements reports the per-kind field rules.
 func contentRequirements(kind string) (requireTitle, requireBody, requireURL, titleMustBeEmpty, urlMustBeEmpty bool, ok bool) {
 	switch kind {
-	case models.ContentKindPost:
-		return true, true, false, false, false, true
-	case models.ContentKindReview, models.ContentKindTip:
-		return false, true, false, false, false, true
+	case models.ContentKindPost, models.ContentKindReview, models.ContentKindTip:
+		return true, false, false, false, false, true
 	case models.ContentKindPhoto:
 		return false, false, true, false, false, true
 	case models.ContentKindNote:
@@ -460,6 +450,9 @@ func contentRequirements(kind string) (requireTitle, requireBody, requireURL, ti
 func validateContentFields(kind, title, body, url string) (string, string, string, error) {
 	requireTitle, requireBody, requireURL, titleMustBeEmpty, urlMustBeEmpty, ok := contentRequirements(kind)
 	if !ok {
+		return "", "", "", ErrInvalid
+	}
+	if !validText(title) || !validText(body) || !validText(url) {
 		return "", "", "", ErrInvalid
 	}
 	title = strings.TrimSpace(title)
