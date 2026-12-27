@@ -65,19 +65,6 @@ func (p *placesAPI) listCities(w http.ResponseWriter, _ *http.Request) {
 		p.writeError(w, err)
 		return
 	}
-	areas, err := p.service.MapAreas("")
-	if err != nil {
-		p.writeError(w, err)
-		return
-	}
-
-	// MapAreas only covers neighbourhoods of open cities, which are the open ones
-	// in this schema. NeighborhoodCounts also includes locked-city neighbourhoods
-	// in the totals.
-	openByCity := make(map[uint]int, len(cities))
-	for _, area := range areas {
-		openByCity[area.Neighborhood.CityID]++
-	}
 	totalByCity, err := p.service.NeighborhoodCounts()
 	if err != nil {
 		p.writeError(w, err)
@@ -86,12 +73,17 @@ func (p *placesAPI) listCities(w http.ResponseWriter, _ *http.Request) {
 
 	response := make([]cityResponse, 0, len(cities))
 	for _, city := range cities {
+		// Neighbourhoods have no status of their own: they are open when their city is.
+		openCount := 0
+		if city.Status == "open" {
+			openCount = totalByCity[city.ID]
+		}
 		response = append(response, cityResponse{
 			ID:         city.ID,
 			Name:       city.Name,
 			Slug:       city.Slug,
 			Status:     city.Status,
-			OpenCount:  openByCity[city.ID],
+			OpenCount:  openCount,
 			TotalCount: totalByCity[city.ID],
 		})
 	}
