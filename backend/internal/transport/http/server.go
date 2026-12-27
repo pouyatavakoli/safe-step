@@ -40,11 +40,14 @@ func NewHandler(
 		appURL:       appURL,
 	}
 	places := &placesAPI{api: a, service: svc}
+	users := &usersAPI{api: a, service: svc}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", a.health)
 	mux.HandleFunc("GET /api/cities", places.listCities)
 	mux.HandleFunc("GET /api/cities/{slug}/map", places.mapAreas)
+	mux.HandleFunc("GET /api/users/{id}", users.profile)
+	mux.HandleFunc("GET /api/users/{id}/contents", users.contents)
 	mux.HandleFunc("POST /api/auth/register", auth.register)
 	mux.HandleFunc("POST /api/auth/login", auth.login)
 	mux.HandleFunc("POST /api/auth/logout", auth.logout)
