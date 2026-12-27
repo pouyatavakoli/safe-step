@@ -46,20 +46,6 @@ func ListVisibleContent(tx *gorm.DB, neighborhoodID uint, kind, sortBy string, l
 	return contents, nil
 }
 
-// ListOpenCityContentByUser returns the visible content one user wrote in open
-// cities, newest first.
-func ListOpenCityContentByUser(tx *gorm.DB, userID uint) ([]models.Content, error) {
-	contents := []models.Content{}
-	err := tx.Model(&models.Content{}).
-		Joins("JOIN neighborhoods ON neighborhoods.id = contents.neighborhood_id").
-		Joins("JOIN cities ON cities.id = neighborhoods.city_id").
-		Where("contents.author_id = ? AND contents.status = ? AND cities.status = ?",
-			userID, models.ContentStatusVisible, "open").
-		Order("contents.created_at DESC, contents.id DESC").
-		Find(&contents).Error
-	return contents, err
-}
-
 // ContentByUserRow is one visible content item of a user in an open city,
 // together with the place slugs, author name and visible reply count.
 type ContentByUserRow struct {
