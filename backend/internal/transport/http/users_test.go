@@ -125,6 +125,9 @@ func TestUserProfile_NotFound(t *testing.T) {
 		http.StatusNotFound, "not_found")
 	assertError(t, send(handler, http.MethodGet, "/api/users/not-a-number", "", nil),
 		http.StatusBadRequest, "invalid")
+	// One more than a PostgreSQL bigint can hold.
+	assertError(t, send(handler, http.MethodGet, "/api/users/9223372036854775808", "", nil),
+		http.StatusBadRequest, "invalid")
 }
 
 func TestUserContents_Posts(t *testing.T) {

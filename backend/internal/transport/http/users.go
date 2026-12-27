@@ -59,8 +59,10 @@ type contentsResponse struct {
 	Total int               `json:"total"`
 }
 
+// userPathID reads the ID in the path. It takes 63 bits, because a PostgreSQL
+// bigint holds no more and a larger value would end as a 500.
 func userPathID(r *http.Request) (uint, bool) {
-	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
+	id, err := strconv.ParseUint(r.PathValue("id"), 10, 63)
 	if err != nil {
 		return 0, false
 	}
