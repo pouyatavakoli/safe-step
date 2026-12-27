@@ -41,6 +41,22 @@ func ListActiveSafetyOptions(tx *gorm.DB) ([]models.SafetyOption, error) {
 	return options, err
 }
 
+// ListSafetyDimensions returns every dimension ordered by sort order then id.
+func ListSafetyDimensions(tx *gorm.DB) ([]models.SafetyDimension, error) {
+	dimensions := []models.SafetyDimension{}
+	err := tx.Order("sort_order ASC, id ASC").
+		Find(&dimensions).Error
+	return dimensions, err
+}
+
+// ListSafetyOptions returns every option ordered by sort order then id.
+func ListSafetyOptions(tx *gorm.DB) ([]models.SafetyOption, error) {
+	options := []models.SafetyOption{}
+	err := tx.Order("sort_order ASC, id ASC").
+		Find(&options).Error
+	return options, err
+}
+
 func GetSafetyDimension(tx *gorm.DB, id uint) (models.SafetyDimension, error) {
 	var dimension models.SafetyDimension
 	err := tx.First(&dimension, id).Error
