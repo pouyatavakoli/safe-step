@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
 
 // User is an account registered on SafeStep.
 type User struct {
@@ -21,6 +25,10 @@ type User struct {
 	TrustScore    float64   `gorm:"type:double precision;not null;default:1"`
 	CreatedAt     time.Time `gorm:"not null"`
 	UpdatedAt     time.Time `gorm:"not null"`
+	// DeletedAt is set when the person deleted their account. GORM then leaves
+	// the row out of every query on this model. The row stays without personal
+	// data, because posts, votes and the moderation log still point at it.
+	DeletedAt gorm.DeletedAt `gorm:"index"`
 
 	// Associations
 	AppointedBy *User `gorm:"foreignKey:AppointedByID;constraint:OnDelete:RESTRICT" json:"-"`

@@ -4,7 +4,7 @@ All `id` columns are auto-increment primary keys. `*_id` columns are foreign key
 
 | Table | Columns and rules |
 |---|---|
-| users | id; email(254) unique; password_hash; display_name(60); bio(500); avatar_url(500); is_verified bool; is_admin bool default false; is_owner bool null; appointed_by_id null (users.id); appointed_at null; removed_at null; post_karma int; comment_karma int; trust_score float default 1; created_at; updated_at; constraints.sql: at most one row with is_owner true |
+| users | id; email(254) unique; password_hash; display_name(60); bio(500); avatar_url(500); is_verified bool; is_admin bool default false; is_owner bool null; appointed_by_id null (users.id); appointed_at null; removed_at null; post_karma int; comment_karma int; trust_score float default 1; created_at; updated_at; deleted_at null; constraints.sql: at most one row with is_owner true |
 | cities | id; name(100) unique; slug(100) unique; status check `open`,`locked` default `locked`; center_lat float null; center_lng float null; created_at |
 | user_cities | PK(user_id cascade, city_id cascade); relationship check `resident`,`frequent_visitor`,`tourist` |
 | user_tokens | id; user_id cascade; token_hash(64) unique; purpose check `password_reset`,`email_verify`; expires_at; used_at null; created_at |
@@ -24,6 +24,8 @@ All `id` columns are auto-increment primary keys. `*_id` columns are foreign key
 | reports | id; reporter_id; content_id null cascade; target_user_id null (users.id); reason(100); details(500); status check `open`,`upheld`,`dismissed` default `open`; resolved_by_id null; resolved_at null; created_at; constraints.sql: exactly one of content_id and target_user_id is set; one open per (reporter_id, content_id) and per (reporter_id, target_user_id) |
 | moderation_actions | id; actor_id; action(30); content_id null; target_user_id null; reason(300); created_at |
 | scoring_settings | PK key(50); value float; description(200); updated_at |
+
+A deleted account keeps its row in `users`, with deleted_at set and without email, password, name, bio or avatar. Posts, votes, reports and the moderation log still point at it. Its sessions, tokens, city links, ratings, applications and grants are deleted.
 
 There is no `admins` table: admin data is stored on `users`. An active admin has is_admin true and removed_at null.
 

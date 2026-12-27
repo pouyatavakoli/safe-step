@@ -32,3 +32,8 @@ func DeleteSessionsByUser(tx *gorm.DB, userID uint) error {
 func DeleteSessionsExpiredBy(tx *gorm.DB, now time.Time) error {
 	return tx.Where("expires_at <= ?", now).Delete(&models.Session{}).Error
 }
+
+// DeleteOtherSessions deletes the sessions of a user except the one with this hash.
+func DeleteOtherSessions(tx *gorm.DB, userID uint, keepHash string) error {
+	return tx.Where("user_id = ? AND token_hash != ?", userID, keepHash).Delete(&models.Session{}).Error
+}

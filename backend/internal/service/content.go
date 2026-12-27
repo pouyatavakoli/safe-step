@@ -200,6 +200,7 @@ const (
 
 // ContentItem is one content item with what a reader needs around it: the place
 // slugs, the author name, the chosen options and the vote of the viewer.
+// The author ID is 0 when the item is hidden or that account is deleted.
 type ContentItem struct {
 	Content          models.Content
 	CitySlug         string
@@ -265,6 +266,9 @@ func (s *Service) contentItems(rows []repository.ContentRow, viewerID uint) ([]C
 		if row.Status != models.ContentStatusVisible {
 			items = append(items, redacted(row))
 			continue
+		}
+		if row.AuthorDeleted {
+			row.AuthorID, row.AuthorName = 0, ""
 		}
 		optionIDs := options[row.ID]
 		if optionIDs == nil {

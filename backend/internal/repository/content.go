@@ -120,6 +120,7 @@ type ContentRow struct {
 	CitySlug         string
 	NeighborhoodSlug string
 	AuthorName       string
+	AuthorDeleted    bool
 	ReplyCount       int
 }
 
@@ -137,7 +138,7 @@ func joinContentPlace(tx *gorm.DB) *gorm.DB {
 // post counts its whole thread.
 func selectContentRow(query *gorm.DB) *gorm.DB {
 	return query.Select(`contents.*, cities.slug AS city_slug, neighborhoods.slug AS neighborhood_slug,
-		users.display_name AS author_name,
+		users.display_name AS author_name, users.deleted_at IS NOT NULL AS author_deleted,
 		(CASE WHEN contents.kind = 'comment' THEN
 			(SELECT count(*) FROM contents AS r WHERE r.parent_id = contents.id AND r.status = ?)
 		ELSE

@@ -50,7 +50,7 @@ type contentsResponse struct {
 func newContentResponse(item service.ContentItem) contentResponse {
 	c := item.Content
 	var author *contentAuthor
-	if c.Status == models.ContentStatusVisible {
+	if c.AuthorID != 0 {
 		author = &contentAuthor{ID: c.AuthorID, DisplayName: item.AuthorName}
 	}
 	return contentResponse{
