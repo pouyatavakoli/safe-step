@@ -2091,8 +2091,10 @@ func TestOpenReports_ExcludesClosed(t *testing.T) {
 	requireNoError(t, err)
 	requireStats(t, stats, 1, 0, 0, 0, map[int]int64{})
 
-	// A resolved report is no longer open, so the same reporter may report again.
-	requireNoError(t, s.Report(reporterA.ID, content.ID, "Follow-up", "New open report"))
+	// The same reporter cannot report it again, but somebody else can.
+	requireErrorIs(t, s.Report(reporterA.ID, content.ID, "Follow-up", "Same reporter"), ErrConflict)
+	reporterC := testutil.User(t, tx)
+	requireNoError(t, s.Report(reporterC.ID, content.ID, "Follow-up", "New open report"))
 	open, err = s.OpenReports(owner.ID, city.ID)
 	requireNoError(t, err)
 	if len(open) != 1 || open[0].Status != "open" {
