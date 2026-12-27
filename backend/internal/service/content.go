@@ -281,18 +281,90 @@ func (s *Service) ListContent(neighborhoodID uint, kind, sortBy string, limit, o
 	return contents, nil
 }
 
-// ContentByUser returns the visible content of one user, newest first.
-// Content in locked cities is left out.
-func (s *Service) ContentByUser(userID uint) ([]models.Content, error) {
+const (
+	defaultUserContentLimit = 20
+	maxUserContentLimit     = 100
+)
+
+// UserContent is one item of a user's public content list, with the place
+// slugs and viewer vote needed to render it.
+type UserContent struct {
+	Content          models.Content
+	CitySlug         string
+	NeighborhoodSlug string
+	AuthorName       string
+	OptionIDs        []uint
+	ReplyCount       int
+	MyVote           int
+}
+
+// ContentByUser returns one page of a user's visible content in open cities,
+// newest first. kind is "posts" (non-comment content) or "replies" (comments
+// whose root post is still visible). viewerID == 0 means a guest.
+func (s *Service) ContentByUser(userID, viewerID uint, kind string, limit, offset int) ([]UserContent, int, error) {
 	var user models.User
 	if err := s.DB.First(&user, userID).Error; err != nil {
-		return nil, mapDBError(err)
+		return nil, 0, mapDBError(err)
 	}
-	contents, err := repository.ListOpenCityContentByUser(s.DB, userID)
+	if kind == "" {
+		kind = "posts"
+	}
+	if kind != "posts" && kind != "replies" {
+		return nil, 0, ErrInvalid
+	}
+	if limit <= 0 {
+		limit = defaultUserContentLimit
+	}
+	if limit > maxUserContentLimit {
+		limit = maxUserContentLimit
+	}
+	if offset < 0 {
+		return nil, 0, ErrInvalid
+	}
+
+	rows, total, err := repository.ListContentByUser(s.DB, userID, kind, limit, offset)
 	if err != nil {
-		return nil, mapDBError(err)
+		return nil, 0, mapDBError(err)
 	}
-	return contents, nil
+	ids := make([]uint, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	options, err := repository.ListContentOptionIDs(s.DB, ids)
+	if err != nil {
+		return nil, 0, mapDBError(err)
+	}
+	votes, err := repository.ContentVotesByUser(s.DB, viewerID, ids)
+	if err != nil {
+		return nil, 0, mapDBError(err)
+	}
+
+	items := make([]UserContent, 0, len(rows))
+	for _, row := range rows {
+		optionIDs := options[row.ID]
+		if optionIDs == nil {
+			optionIDs = []uint{}
+		}
+		items = append(items, UserContent{
+			Content:          row.Content,
+			CitySlug:         row.CitySlug,
+			NeighborhoodSlug: row.NeighborhoodSlug,
+			AuthorName:       row.AuthorName,
+			OptionIDs:        optionIDs,
+			ReplyCount:       row.ReplyCount,
+			MyVote:           votes[row.ID],
+		})
+	}
+	return items, int(total), nil
+}
+
+// ContributionCount counts visible content authored by one user in open cities.
+func (s *Service) ContributionCount(userID uint) (int, error) {
+	count, err := repository.CountOpenCityContentByUser(s.DB, userID)
+	if err != nil {
+		return 0, mapDBError(err)
+	}
+	return int(count), nil
 }
 
 // Thread returns the root row followed by every descendant comment in
