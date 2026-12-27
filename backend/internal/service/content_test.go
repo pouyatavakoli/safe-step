@@ -362,12 +362,12 @@ func TestContentByUser_VisibleNewestAndUnknown(t *testing.T) {
 	for _, c := range []*models.Content{&older, &newer, &hidden} {
 		requireNoError(t, tx.Create(c).Error)
 	}
-	got, err := s.ContentByUser(author.ID)
+	got, total, err := s.ContentByUser(author.ID, 0, "posts", 0, 0)
 	requireNoError(t, err)
-	if len(got) != 2 || got[0].ID != newer.ID || got[1].ID != older.ID {
-		t.Fatalf("ContentByUser=%#v", got)
+	if total != 2 || len(got) != 2 || got[0].Content.ID != newer.ID || got[1].Content.ID != older.ID {
+		t.Fatalf("ContentByUser=%#v total=%d", got, total)
 	}
-	_, err = s.ContentByUser(999999999)
+	_, _, err = s.ContentByUser(999999999, 0, "posts", 0, 0)
 	requireErrorIs(t, err, ErrNotFound)
 }
 
@@ -381,15 +381,15 @@ func TestContentByUser_LeavesOutLockedCities(t *testing.T) {
 	other := models.Content{Kind: models.ContentKindPost, AuthorID: author.ID, NeighborhoodID: n.ID, Title: "other", Body: "b"}
 	requireNoError(t, tx.Create(&kept).Error)
 	requireNoError(t, tx.Create(&other).Error)
-	got, err := s.ContentByUser(author.ID)
+	got, _, err := s.ContentByUser(author.ID, 0, "posts", 0, 0)
 	requireNoError(t, err)
 	if len(got) != 2 {
 		t.Fatalf("open cities: got %d rows, want 2", len(got))
 	}
 	requireNoError(t, tx.Model(&city).Update("status", "locked").Error)
-	got, err = s.ContentByUser(author.ID)
+	got, _, err = s.ContentByUser(author.ID, 0, "posts", 0, 0)
 	requireNoError(t, err)
-	if len(got) != 1 || got[0].ID != kept.ID || got[0].Title != "kept" {
+	if len(got) != 1 || got[0].Content.ID != kept.ID || got[0].Content.Title != "kept" {
 		t.Fatalf("locked city content must be left out: %+v", got)
 	}
 }

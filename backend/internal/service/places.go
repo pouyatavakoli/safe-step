@@ -258,6 +258,16 @@ func (s *Service) MapAreas(search string) ([]MapArea, error) {
 	return areas, nil
 }
 
+// NeighborhoodCounts returns the number of neighborhoods per city, including
+// neighborhoods of locked cities. Cities without neighborhoods are absent.
+func (s *Service) NeighborhoodCounts() (map[uint]int, error) {
+	counts, err := repository.NeighborhoodCountsByCity(s.DB)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	return counts, nil
+}
+
 // normalizeBoundary returns nil (SQL NULL) for empty or JSON null input, and
 // validates GeoJSON Polygon/MultiPolygon boundaries otherwise.
 func normalizeBoundary(raw json.RawMessage) (json.RawMessage, error) {
