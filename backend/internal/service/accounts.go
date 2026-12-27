@@ -271,8 +271,12 @@ func (s *Service) SetCityRelationship(
 			return err
 		}
 
-		if _, err := repository.GetCityByID(tx, cityID); err != nil {
+		city, err := repository.GetCityByID(tx, cityID)
+		if err != nil {
 			return mapDBError(err)
+		}
+		if city.Status != "open" {
+			return ErrNotFound
 		}
 
 		userCity = models.UserCity{
@@ -293,6 +297,20 @@ func (s *Service) SetCityRelationship(
 	}
 
 	return userCity, nil
+}
+
+// RemoveCityRelationship removes the link between a user and a city. A missing
+// link is not an error.
+func (s *Service) RemoveCityRelationship(userID, cityID uint) error {
+	if userID == 0 || cityID == 0 {
+		return ErrInvalid
+	}
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		if err := s.ensureCanWrite(tx, userID); err != nil {
+			return err
+		}
+		return mapDBError(repository.DeleteUserCity(tx, userID, cityID))
+	})
 }
 
 func (s *Service) CreateToken(userID uint, purpose string) (string, error) {

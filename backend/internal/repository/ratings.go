@@ -55,12 +55,26 @@ func GetRating(tx *gorm.DB, userID, neighborhoodID uint) (models.Rating, error) 
 	return rating, err
 }
 
-func ListRatingsByUser(db *gorm.DB, userID uint) ([]models.Rating, error) {
-	var ratings []models.Rating
+// UserRating is a rating together with the place it is about.
+type UserRating struct {
+	models.Rating
+	CitySlug         string
+	NeighborhoodSlug string
+	// Open is false while the city is locked.
+	Open bool
+}
 
-	err := db.Where("user_id = ?", userID).
-		Order("neighborhood_id ASC").
-		Find(&ratings).Error
+// ListRatingsByUser returns every rating of a user, in locked cities too.
+func ListRatingsByUser(db *gorm.DB, userID uint) ([]UserRating, error) {
+	ratings := []UserRating{}
+
+	err := db.Table("ratings").
+		Select("ratings.*, cities.slug AS city_slug, neighborhoods.slug AS neighborhood_slug, cities.status = 'open' AS open").
+		Joins("JOIN neighborhoods ON neighborhoods.id = ratings.neighborhood_id").
+		Joins("JOIN cities ON cities.id = neighborhoods.city_id").
+		Where("ratings.user_id = ?", userID).
+		Order("ratings.neighborhood_id ASC").
+		Scan(&ratings).Error
 
 	return ratings, err
 }

@@ -59,6 +59,9 @@ func TestAccount_Guest(t *testing.T) {
 		{http.MethodPut, "/api/me/password"},
 		{http.MethodPost, "/api/me/sessions/end-others"},
 		{http.MethodPost, "/api/me/delete"},
+		{http.MethodPut, "/api/me/cities/1"},
+		{http.MethodDelete, "/api/me/cities/1"},
+		{http.MethodGet, "/api/me/ratings"},
 	} {
 		assertError(t, send(handler, tc[0], tc[1], `{}`, nil), http.StatusUnauthorized, "unauthorized")
 	}
@@ -273,4 +276,89 @@ func TestDeleteAccount_WrongPassword(t *testing.T) {
 	handler, _, _, cookie := accountTest(t)
 	assertError(t, send(handler, http.MethodPost, "/api/me/delete", `{"password":"wrong-password"}`, cookie), http.StatusForbidden, "not_allowed")
 	assertLoggedIn(t, handler, cookie, true)
+}
+
+func cityPath(id uint) string { return fmt.Sprintf("/api/me/cities/%d", id) }
+
+func assertCities(t *testing.T, handler http.Handler, cookie *http.Cookie, want ...any) {
+	t.Helper()
+	if got := getMe(t, handler, cookie)["cities"]; fmt.Sprint(got) != fmt.Sprint(any(want)) {
+		t.Fatalf("cities = %v, want %v", got, want)
+	}
+}
+
+func TestLinkCity_Valid(t *testing.T) {
+	handler, svc, _, cookie := accountTest(t)
+	city := testutil.City(t, svc.DB, "open")
+	for _, relationship := range []string{"resident", "frequent_visitor", "tourist"} {
+		assertDone(t, handler, http.MethodPut, cityPath(city.ID), `{"relationship":"`+relationship+`"}`, cookie)
+		assertCities(t, handler, cookie, map[string]any{"city_id": float64(city.ID), "relationship": relationship})
+	}
+}
+
+func TestLinkCity_InvalidRelationship(t *testing.T) {
+	handler, svc, _, cookie := accountTest(t)
+	city := testutil.City(t, svc.DB, "open")
+	for _, body := range []string{`{"relationship":"neighbour"}`, `{}`, ``} {
+		assertError(t, send(handler, http.MethodPut, cityPath(city.ID), body, cookie), http.StatusBadRequest, "invalid")
+	}
+	assertError(t, send(handler, http.MethodPut, "/api/me/cities/ashford", `{"relationship":"resident"}`, cookie), http.StatusBadRequest, "invalid")
+	assertCities(t, handler, cookie)
+}
+
+func TestLinkCity_LockedCity(t *testing.T) {
+	handler, svc, _, cookie := accountTest(t)
+	locked := testutil.City(t, svc.DB, "locked")
+	for _, id := range []uint{locked.ID, 999999} {
+		assertError(t, send(handler, http.MethodPut, cityPath(id), `{"relationship":"resident"}`, cookie), http.StatusNotFound, "not_found")
+	}
+}
+
+func TestUnlinkCity(t *testing.T) {
+	handler, svc, user, cookie := accountTest(t)
+	city, kept := testutil.City(t, svc.DB, "open"), testutil.City(t, svc.DB, "open")
+	for _, id := range []uint{city.ID, kept.ID} {
+		assertDone(t, handler, http.MethodPut, cityPath(id), `{"relationship":"resident"}`, cookie)
+	}
+	// A city that was locked since can still be removed.
+	if err := svc.DB.Model(&city).Update("status", "locked").Error; err != nil {
+		t.Fatalf("lock city: %v", err)
+	}
+	// The second time there is no link any more.
+	for range 2 {
+		assertDone(t, handler, http.MethodDelete, cityPath(city.ID), "", cookie)
+	}
+	assertCities(t, handler, cookie, map[string]any{"city_id": float64(kept.ID), "relationship": "resident"})
+
+	testutil.Ban(t, svc.DB, user, nil)
+	assertError(t, send(handler, http.MethodDelete, cityPath(kept.ID), "", cookie), http.StatusForbidden, "not_allowed")
+}
+
+func TestMyRatings_ReturnsAll(t *testing.T) {
+	handler, svc, user, cookie := accountTest(t)
+	if rec := send(handler, http.MethodGet, "/api/me/ratings", "", cookie); strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Fatalf("ratings = %q, want an empty list", rec.Body.String())
+	}
+	other := testutil.User(t, svc.DB)
+	open := userTestPlace(t, svc, "open", "ashford", "market")
+	locked := userTestPlace(t, svc, "open", "briar", "old-gate")
+	for _, rating := range []models.Rating{
+		{UserID: user.ID, NeighborhoodID: open.ID, Overall: 4, DaySafety: 5, NightSafety: 3, TheftRisk: 2, SoloComfort: 1, Familiarity: 3},
+		{UserID: user.ID, NeighborhoodID: locked.ID, Overall: 1, DaySafety: 1, NightSafety: 1, TheftRisk: 1, SoloComfort: 1, Familiarity: 1},
+		{UserID: other.ID, NeighborhoodID: open.ID, Overall: 2, DaySafety: 2, NightSafety: 2, TheftRisk: 2, SoloComfort: 2, Familiarity: 2},
+	} {
+		if err := svc.SaveRating(rating); err != nil {
+			t.Fatalf("SaveRating: %v", err)
+		}
+	}
+	if err := svc.DB.Model(&models.City{}).Where("id = ?", locked.CityID).Update("status", "locked").Error; err != nil {
+		t.Fatalf("lock city: %v", err)
+	}
+
+	rec := send(handler, http.MethodGet, "/api/me/ratings", "", cookie)
+	want := `[{"city_slug":"ashford","neighborhood_slug":"market","rating":{"overall":4,"day_safety":5,"night_safety":3,"theft_risk":2,"solo_comfort":1,"familiarity":3},"open":true},` +
+		`{"city_slug":"briar","neighborhood_slug":"old-gate","rating":{"overall":1,"day_safety":1,"night_safety":1,"theft_risk":1,"solo_comfort":1,"familiarity":1},"open":false}]`
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
+		t.Fatalf("status = %d, ratings = %s\nwant %s", rec.Code, rec.Body.String(), want)
+	}
 }

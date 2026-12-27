@@ -148,6 +148,17 @@ type ratingBody struct {
 	Familiarity int `json:"familiarity"`
 }
 
+func newRatingBody(rating models.Rating) *ratingBody {
+	return &ratingBody{
+		Overall:     rating.Overall,
+		DaySafety:   rating.DaySafety,
+		NightSafety: rating.NightSafety,
+		TheftRisk:   rating.TheftRisk,
+		SoloComfort: rating.SoloComfort,
+		Familiarity: rating.Familiarity,
+	}
+}
+
 // safetyLineResponse matches the frontend SafetyLine type.
 type safetyLineResponse struct {
 	OptionIDs  []uint `json:"option_ids"`
@@ -215,14 +226,7 @@ func (p *placesAPI) writeNeighborhood(w http.ResponseWriter, r *http.Request, id
 		})
 	}
 	if rating != nil {
-		response.MyRating = &ratingBody{
-			Overall:     rating.Overall,
-			DaySafety:   rating.DaySafety,
-			NightSafety: rating.NightSafety,
-			TheftRisk:   rating.TheftRisk,
-			SoloComfort: rating.SoloComfort,
-			Familiarity: rating.Familiarity,
-		}
+		response.MyRating = newRatingBody(*rating)
 	}
 	p.writeJSON(w, http.StatusOK, response)
 }
