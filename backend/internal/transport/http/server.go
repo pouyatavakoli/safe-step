@@ -39,9 +39,11 @@ func NewHandler(
 		mailer:       mailer,
 		appURL:       appURL,
 	}
+	safety := &safetyAPI{api: a, service: svc}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", a.health)
+	mux.HandleFunc("GET /api/safety/dimensions", safety.dimensions)
 	mux.HandleFunc("POST /api/auth/register", auth.register)
 	mux.HandleFunc("POST /api/auth/login", auth.login)
 	mux.HandleFunc("POST /api/auth/logout", auth.logout)

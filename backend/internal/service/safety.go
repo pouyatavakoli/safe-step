@@ -68,6 +68,37 @@ func (s *Service) Dimensions() ([]DimensionWithOptions, error) {
 	return result, nil
 }
 
+// AllDimensions returns every dimension with all its options, inactive ones
+// included, ordered by sort order then id.
+func (s *Service) AllDimensions() ([]DimensionWithOptions, error) {
+	dimensions, err := repository.ListSafetyDimensions(s.DB)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	options, err := repository.ListSafetyOptions(s.DB)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+
+	optionsByDimension := make(map[uint][]models.SafetyOption, len(dimensions))
+	for _, option := range options {
+		optionsByDimension[option.DimensionID] = append(optionsByDimension[option.DimensionID], option)
+	}
+
+	result := make([]DimensionWithOptions, 0, len(dimensions))
+	for _, dimension := range dimensions {
+		dimensionOptions := optionsByDimension[dimension.ID]
+		if dimensionOptions == nil {
+			dimensionOptions = []models.SafetyOption{}
+		}
+		result = append(result, DimensionWithOptions{
+			SafetyDimension: dimension,
+			Options:         dimensionOptions,
+		})
+	}
+	return result, nil
+}
+
 // SaveDimension creates a dimension when ID is zero and updates it otherwise.
 // It requires the global safety.manage permission.
 func (s *Service) SaveDimension(actorID uint, d *models.SafetyDimension) error {
