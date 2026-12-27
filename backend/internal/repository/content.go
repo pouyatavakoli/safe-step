@@ -239,3 +239,37 @@ func ContentVotesByUser(tx *gorm.DB, userID uint, contentIDs []uint) (map[uint]i
 	}
 	return result, nil
 }
+
+// ListContentRows returns the content items with these IDs, hidden ones and
+// those in locked cities too, in no order.
+func ListContentRows(tx *gorm.DB, ids []uint) ([]ContentRow, error) {
+	rows := []ContentRow{}
+	if len(ids) == 0 {
+		return rows, nil
+	}
+	err := selectContentRow(joinContentPlace(tx)).Where("contents.id IN ?", ids).Scan(&rows).Error
+	return rows, err
+}
+
+// CountOpenCityContentByUsers is CountOpenCityContentByUser for several users.
+// Users without content are absent.
+func CountOpenCityContentByUsers(tx *gorm.DB, userIDs []uint) (map[uint]int, error) {
+	counts := map[uint]int{}
+	if len(userIDs) == 0 {
+		return counts, nil
+	}
+	var rows []struct {
+		AuthorID uint
+		Count    int
+	}
+	err := joinContentPlace(tx).
+		Select("contents.author_id, count(*) AS count").
+		Where("contents.author_id IN ? AND contents.status = ? AND cities.status = ?",
+			userIDs, models.ContentStatusVisible, "open").
+		Group("contents.author_id").
+		Scan(&rows).Error
+	for _, row := range rows {
+		counts[row.AuthorID] = row.Count
+	}
+	return counts, err
+}

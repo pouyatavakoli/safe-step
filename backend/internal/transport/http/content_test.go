@@ -84,16 +84,26 @@ func listed(t *testing.T, handler http.Handler, query string, total int) []map[s
 	return contentRows(t, body["items"])
 }
 
-func decodeList(t *testing.T, rec *httptest.ResponseRecorder) []map[string]any {
+// decodeRows reads a 200 response that is a list of objects.
+func decodeRows(t *testing.T, rec *httptest.ResponseRecorder) []map[string]any {
 	t.Helper()
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %q", rec.Code, rec.Body.String())
 	}
-	var list any
-	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+	var rows []map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &rows); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	return contentRows(t, list)
+	return rows
+}
+
+func decodeList(t *testing.T, rec *httptest.ResponseRecorder) []map[string]any {
+	t.Helper()
+	rows := decodeRows(t, rec)
+	for _, row := range rows {
+		assertContentKeys(t, row)
+	}
+	return rows
 }
 
 func TestListContent_ByKind(t *testing.T) {

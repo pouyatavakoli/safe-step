@@ -423,11 +423,11 @@ func TestResolve_Upheld(t *testing.T) {
 		t.Fatal("resolved_at is nil")
 	}
 
-	var unchanged models.Content
-	requireNoError(t, tx.First(&unchanged, content.ID).Error)
+	var removed models.Content
+	requireNoError(t, tx.First(&removed, content.ID).Error)
 
-	if unchanged.Status != models.ContentStatusVisible {
-		t.Fatalf("content status = %q; want visible", unchanged.Status)
+	if removed.Status != models.ContentStatusRemoved {
+		t.Fatalf("content status = %q; want removed", removed.Status)
 	}
 
 	var actions []models.ModerationAction
@@ -439,7 +439,14 @@ func TestResolve_Upheld(t *testing.T) {
 		t.Fatalf("moderation actions = %+v; want one report_upheld", actions)
 	}
 
-	requireErrorIs(t, s.Resolve(owner.ID, report.ID, false), ErrConflict)
+	requireErrorIs(t, s.Resolve(owner.ID, report.ID, true), ErrConflict)
+
+	// Taking the decision back shows the content again.
+	requireNoError(t, s.Resolve(owner.ID, report.ID, false))
+	requireNoError(t, tx.First(&removed, content.ID).Error)
+	if removed.Status != models.ContentStatusVisible {
+		t.Fatalf("content status = %q; want visible", removed.Status)
+	}
 }
 
 func TestResolve_CityScopeAndDismiss(t *testing.T) {
@@ -519,7 +526,7 @@ func TestResolve_CityScopeAndDismiss(t *testing.T) {
 		t.Fatalf("moderation actions = %+v; want one report_dismissed", actions)
 	}
 
-	requireErrorIs(t, s.Resolve(admin.ID, reportA.ID, true), ErrConflict)
+	requireErrorIs(t, s.Resolve(admin.ID, reportA.ID, false), ErrConflict)
 }
 
 func TestResolve_RollbackOnLogFailure(t *testing.T) {
@@ -2770,5 +2777,101 @@ func TestReportUser_Resolve(t *testing.T) {
 	requireNoError(t, tx.Where("actor_id = ?", everywhere.ID).First(&action).Error)
 	if action.Action != "report_dismissed" || action.ContentID != nil || action.TargetUserID == nil || *action.TargetUserID != target.ID {
 		t.Fatalf("action = %+v", action)
+	}
+}
+
+func TestResolve_AnswersOtherReports(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	owner := testutil.Owner(t, tx)
+	author, neighborhood := contentPlace(t, tx, "open")
+	first, second := testutil.User(t, tx), testutil.User(t, tx)
+	post := models.Content{Kind: models.ContentKindPost, NeighborhoodID: neighborhood.ID, Title: "post"}
+	other := post
+	requireNoError(t, s.CreateContent(author.ID, &post))
+	requireNoError(t, s.CreateContent(author.ID, &other))
+	requireNoError(t, s.Report(first.ID, post.ID, "Spam", ""))
+	requireNoError(t, s.Report(second.ID, post.ID, "Rude", ""))
+	requireNoError(t, s.Report(first.ID, other.ID, "Spam", ""))
+	requireNoError(t, s.ReportUser(first.ID, author.ID, "Spam", ""))
+
+	var reports []models.Report
+	requireNoError(t, tx.Order("id").Find(&reports).Error)
+	statuses := func() string {
+		var list []string
+		requireNoError(t, tx.Model(&models.Report{}).Order("id").Pluck("status", &list).Error)
+		return strings.Join(list, " ")
+	}
+	requireNoError(t, s.Resolve(owner.ID, reports[0].ID, true))
+	if got := statuses(); got != "upheld upheld open open" {
+		t.Fatalf("statuses = %s", got)
+	}
+	// A new decision changes only its own report.
+	requireNoError(t, s.Resolve(owner.ID, reports[1].ID, false))
+	if got := statuses(); got != "upheld dismissed open open" {
+		t.Fatalf("statuses = %s", got)
+	}
+}
+
+func TestResolve_DeletedContentStaysDeleted(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	owner := testutil.Owner(t, tx)
+	author, neighborhood := contentPlace(t, tx, "open")
+	post := models.Content{Kind: models.ContentKindPost, NeighborhoodID: neighborhood.ID, Title: "post"}
+	requireNoError(t, s.CreateContent(author.ID, &post))
+	requireNoError(t, s.Report(testutil.User(t, tx).ID, post.ID, "Spam", ""))
+	requireNoError(t, s.Delete(author.ID, post.ID))
+	var report models.Report
+	requireNoError(t, tx.First(&report).Error)
+	for _, upheld := range []bool{true, false} {
+		requireNoError(t, s.Resolve(owner.ID, report.ID, upheld))
+		requireNoError(t, tx.First(&post, post.ID).Error)
+		if post.Status != models.ContentStatusDeleted {
+			t.Fatalf("content status = %q; want deleted", post.Status)
+		}
+	}
+}
+
+// Two admins uphold two reports about the same post at the same time. Both
+// decisions touch both reports, so they must not wait for each other.
+func TestResolve_ConcurrentSameTarget(t *testing.T) {
+	db := testutil.NewDB(t)
+	s := testService(db)
+	owner := testutil.Owner(t, db)
+	author, neighborhood := contentPlace(t, db, "open")
+	post := models.Content{Kind: models.ContentKindPost, NeighborhoodID: neighborhood.ID, Title: "post"}
+	requireNoError(t, s.CreateContent(author.ID, &post))
+	for range 2 {
+		requireNoError(t, s.Report(testutil.User(t, db).ID, post.ID, "Spam", ""))
+	}
+	var reports []models.Report
+	requireNoError(t, db.Order("id").Find(&reports).Error)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	concurrent := testService(db.WithContext(ctx))
+	start, results := make(chan struct{}), make(chan error, 2)
+	for _, report := range reports {
+		go func() {
+			<-start
+			results <- concurrent.Resolve(owner.ID, report.ID, true)
+		}()
+	}
+	close(start)
+	var succeeded, conflicts int
+	for range reports {
+		switch err := <-results; {
+		case err == nil:
+			succeeded++
+		case errors.Is(err, ErrConflict):
+			conflicts++
+		default:
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	// The second one finds its report already answered.
+	if succeeded != 1 || conflicts != 1 {
+		t.Fatalf("succeeded = %d, conflicts = %d; want 1 each", succeeded, conflicts)
 	}
 }
