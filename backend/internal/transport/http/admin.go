@@ -481,3 +481,148 @@ func (a *adminAPI) updateContent(w http.ResponseWriter, r *http.Request) {
 	}
 	a.writeJSON(w, http.StatusOK, newContentResponse(item))
 }
+
+// applicationResponse matches the frontend Application type.
+type applicationResponse struct {
+	ID           uint               `json:"id"`
+	User         publicUserResponse `json:"user"`
+	Message      string             `json:"message"`
+	KarmaAtApply int                `json:"karma_at_apply"`
+	CreatedAt    time.Time          `json:"created_at"`
+}
+
+func (a *adminAPI) applications(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	items, err := a.service.PendingApplications(user.ID)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	list := make([]applicationResponse, 0, len(items))
+	for _, item := range items {
+		row := item.Application
+		list = append(list, applicationResponse{
+			ID:           row.ID,
+			User:         newPublicUserResponse(item.User.User, item.User.ContributionCount),
+			Message:      row.Message,
+			KarmaAtApply: row.KarmaAtApply,
+			CreatedAt:    row.CreatedAt,
+		})
+	}
+	a.writeJSON(w, http.StatusOK, list)
+}
+
+type decideRequest struct {
+	// A pointer, because a missing value must not reject the application.
+	Approve *bool `json:"approve"`
+}
+
+func (a *adminAPI) decideApplication(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	var req decideRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	if req.Approve == nil {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.Decide(user.ID, id, *req.Approve); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// permissionResponse matches the frontend Permission type.
+type permissionResponse struct {
+	ID       int64   `json:"id"`
+	Key      string  `json:"key"`
+	CityID   *uint   `json:"city_id"`
+	CitySlug *string `json:"city_slug"`
+}
+
+// teamMemberResponse matches an AdminUser with the permissions they hold.
+type teamMemberResponse struct {
+	adminUserResponse
+	Permissions []permissionResponse `json:"permissions"`
+}
+
+func (a *adminAPI) team(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	team, err := a.service.Team(user.ID)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	list := make([]teamMemberResponse, 0, len(team))
+	for _, member := range team {
+		item := teamMemberResponse{
+			adminUserResponse: newAdminUserResponse(member.AdminUser),
+			Permissions:       make([]permissionResponse, 0, len(member.Permissions)),
+		}
+		for _, p := range member.Permissions {
+			item.Permissions = append(item.Permissions, permissionResponse{ID: p.ID, Key: p.Key, CityID: p.CityID, CitySlug: p.CitySlug})
+		}
+		list = append(list, item)
+	}
+	a.writeJSON(w, http.StatusOK, list)
+}
+
+func (a *adminAPI) removeAdmin(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.RemoveAdmin(user.ID, id); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type grantRequest struct {
+	Key    string `json:"key"`
+	CityID *uint  `json:"city_id"`
+}
+
+func (a *adminAPI) grantPermission(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	var req grantRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.Grant(user.ID, id, req.Key, req.CityID); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	a.writeJSON(w, http.StatusCreated, struct{}{})
+}
+
+func (a *adminAPI) revokeGrant(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.Revoke(user.ID, id); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
