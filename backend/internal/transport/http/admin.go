@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"math"
 	"net/http"
+	"strconv"
 	"time"
 
+	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 )
 
@@ -621,6 +623,106 @@ func (a *adminAPI) revokeGrant(w http.ResponseWriter, r *http.Request) {
 	}
 	user, _ := currentUser(r.Context())
 	if err := a.service.Revoke(user.ID, id); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type createCityRequest struct {
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+}
+
+type cityStatusRequest struct {
+	Status string `json:"status"`
+}
+
+type neighborhoodStatusRequest struct {
+	IDs    []uint `json:"ids"`
+	Status string `json:"status"`
+}
+
+// newAdminScoreResponse returns nil only when no ratings exist. Below
+// min_ratings the dimension pointers stay nil while confidence and rating_count
+// are still reported to admins.
+func newAdminScoreResponse(score *models.NeighborhoodScore) *scoreResponse {
+	if score == nil || score.RatingCount == 0 {
+		return nil
+	}
+	return &scoreResponse{
+		Overall:     score.Overall,
+		Day:         score.Day,
+		Night:       score.Night,
+		TheftSafety: score.TheftSafety,
+		SoloComfort: score.SoloComfort,
+		Confidence:  score.Confidence,
+		RatingCount: score.RatingCount,
+	}
+}
+
+func (a *adminAPI) adminNeighborhoods(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	areas, err := a.service.AdminNeighborhoods(user.ID, r.PathValue("city"))
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	response := make([]mapAreaResponse, 0, len(areas))
+	for _, area := range areas {
+		response = append(response, mapAreaResponse{
+			ID:     area.Neighborhood.ID,
+			Slug:   area.Neighborhood.Slug,
+			Status: area.Neighborhood.Status,
+			Score:  newAdminScoreResponse(area.Score),
+		})
+	}
+	a.writeJSON(w, http.StatusOK, response)
+}
+
+func (a *adminAPI) setNeighborhoodsStatus(w http.ResponseWriter, r *http.Request) {
+	var req neighborhoodStatusRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.SetNeighborhoodsStatus(user.ID, r.PathValue("city"), req.IDs, req.Status); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *adminAPI) createCity(w http.ResponseWriter, r *http.Request) {
+	var req createCityRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	city := models.City{Name: req.Name, Slug: req.Slug, Status: "locked"}
+	user, _ := currentUser(r.Context())
+	if err := a.service.SaveCity(user.ID, &city); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	a.writeJSON(w, http.StatusCreated, struct{}{})
+}
+
+func (a *adminAPI) setCityStatus(w http.ResponseWriter, r *http.Request) {
+	var req cityStatusRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	// A non-numeric, zero or overflowing ID names no city. Pass 0 so the service
+	// checks cities.manage before reporting not found.
+	id, err := strconv.ParseUint(r.PathValue("id"), 10, 63)
+	if err != nil {
+		id = 0
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.SetCityStatus(user.ID, uint(id), req.Status); err != nil {
 		a.writeError(w, err)
 		return
 	}

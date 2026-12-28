@@ -37,13 +37,13 @@ func ListOpenCityNeighborhoods(tx *gorm.DB, search string) ([]models.Neighborhoo
 	return neighborhoods, nil
 }
 
-// GetOpenNeighborhood returns the neighborhood with this slug in the open city
-// with this slug, or gorm.ErrRecordNotFound.
+// GetOpenNeighborhood returns the open neighborhood with this slug in the open
+// city with this slug, or gorm.ErrRecordNotFound.
 func GetOpenNeighborhood(tx *gorm.DB, citySlug, slug string) (models.Neighborhood, error) {
 	var neighborhood models.Neighborhood
 	err := tx.
 		Joins("JOIN cities ON cities.id = neighborhoods.city_id").
-		Where("cities.slug = ? AND cities.status = ? AND neighborhoods.slug = ?", citySlug, "open", slug).
+		Where("cities.slug = ? AND cities.status = ? AND neighborhoods.slug = ? AND neighborhoods.status = ?", citySlug, "open", slug, "open").
 		First(&neighborhood).Error
 	return neighborhood, err
 }
@@ -73,6 +73,28 @@ func NeighborhoodCountsByCity(tx *gorm.DB) (map[uint]int, error) {
 	if err := tx.Model(&models.Neighborhood{}).
 		Select("city_id, count(*) AS count").
 		Group("city_id").
+		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	counts := make(map[uint]int, len(rows))
+	for _, row := range rows {
+		counts[row.CityID] = row.Count
+	}
+	return counts, nil
+}
+
+// OpenNeighborhoodCountsByCity returns the number of open neighborhoods in each
+// open city. Cities with none are absent.
+func OpenNeighborhoodCountsByCity(tx *gorm.DB) (map[uint]int, error) {
+	var rows []struct {
+		CityID uint
+		Count  int
+	}
+	if err := tx.Model(&models.Neighborhood{}).
+		Select("neighborhoods.city_id, count(*) AS count").
+		Joins("JOIN cities ON cities.id = neighborhoods.city_id").
+		Where("cities.status = ? AND neighborhoods.status = ?", "open", "open").
+		Group("neighborhoods.city_id").
 		Scan(&rows).Error; err != nil {
 		return nil, err
 	}

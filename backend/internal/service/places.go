@@ -2,8 +2,10 @@ package service
 
 import (
 	"encoding/json"
+	"errors"
 	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -33,62 +35,69 @@ var slugRe = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 // ErrNotFound when it is missing. Requires the cities.manage permission.
 func (s *Service) SaveCity(actorID uint, city *models.City) error {
 	return s.DB.Transaction(func(tx *gorm.DB) error {
-		if err := s.can(tx, actorID, PermCitiesManage, nil); err != nil {
-			return err
-		}
+		return s.saveCity(tx, actorID, city)
+	})
+}
 
-		name := strings.TrimSpace(city.Name)
-		slug := strings.TrimSpace(city.Slug)
-		if name == "" || utf8.RuneCountInString(name) > maxNameLen {
-			return ErrInvalid
-		}
-		if slug == "" || utf8.RuneCountInString(slug) > maxSlugLen || !slugRe.MatchString(slug) {
-			return ErrInvalid
-		}
-		if err := validateCenter(city.CenterLat, city.CenterLng); err != nil {
-			return err
-		}
+// saveCity is the transaction-scoped body of SaveCity, so callers that combine
+// a city save with other writes (such as a status change and its log entry) can
+// share one transaction. It still enforces cities.manage itself.
+func (s *Service) saveCity(tx *gorm.DB, actorID uint, city *models.City) error {
+	if err := s.can(tx, actorID, PermCitiesManage, nil); err != nil {
+		return err
+	}
 
-		if city.ID == 0 {
-			status := city.Status
-			if status == "" {
-				status = statusLocked
-			}
-			if status != statusOpen && status != statusLocked {
-				return ErrInvalid
-			}
-			city.Name, city.Slug, city.Status = name, slug, status
-			if err := tx.Create(city).Error; err != nil {
-				return mapDBError(err)
-			}
-			// Reload so CreatedAt reflects the value persisted by the database
-			// (timestamptz stores microseconds, Go's clock has nanoseconds).
-			if err := tx.First(city, city.ID).Error; err != nil {
-				return mapDBError(err)
-			}
-			return nil
-		}
+	name := strings.TrimSpace(city.Name)
+	slug := strings.TrimSpace(city.Slug)
+	if name == "" || !validText(name) || utf8.RuneCountInString(name) > maxNameLen {
+		return ErrInvalid
+	}
+	if slug == "" || utf8.RuneCountInString(slug) > maxSlugLen || !slugRe.MatchString(slug) {
+		return ErrInvalid
+	}
+	if err := validateCenter(city.CenterLat, city.CenterLng); err != nil {
+		return err
+	}
 
+	if city.ID == 0 {
 		status := city.Status
+		if status == "" {
+			status = statusLocked
+		}
 		if status != statusOpen && status != statusLocked {
 			return ErrInvalid
 		}
-
-		var existing models.City
-		if err := tx.First(&existing, city.ID).Error; err != nil {
+		city.Name, city.Slug, city.Status = name, slug, status
+		if err := tx.Create(city).Error; err != nil {
 			return mapDBError(err)
 		}
-		existing.Name = name
-		existing.Slug = slug
-		existing.Status = status
-		existing.CenterLat = city.CenterLat
-		existing.CenterLng = city.CenterLng
-		if err := tx.Save(&existing).Error; err != nil {
+		// Reload so CreatedAt reflects the value persisted by the database
+		// (timestamptz stores microseconds, Go's clock has nanoseconds).
+		if err := tx.First(city, city.ID).Error; err != nil {
 			return mapDBError(err)
 		}
-		*city = existing
 		return nil
-	})
+	}
+
+	status := city.Status
+	if status != statusOpen && status != statusLocked {
+		return ErrInvalid
+	}
+
+	var existing models.City
+	if err := tx.First(&existing, city.ID).Error; err != nil {
+		return mapDBError(err)
+	}
+	existing.Name = name
+	existing.Slug = slug
+	existing.Status = status
+	existing.CenterLat = city.CenterLat
+	existing.CenterLng = city.CenterLng
+	if err := tx.Save(&existing).Error; err != nil {
+		return mapDBError(err)
+	}
+	*city = existing
+	return nil
 }
 
 // ListCities returns every city, locked ones included, ordered by name then id.
@@ -227,7 +236,8 @@ func (s *Service) DeleteNeighborhood(actorID, neighborhoodID uint) error {
 }
 
 // OpenNeighborhood finds a neighborhood by its slug and the slug of its city.
-// It returns ErrNotFound when either is unknown or the city is locked.
+// It returns ErrNotFound when either is unknown, the city is locked, or the
+// neighborhood itself is locked.
 func (s *Service) OpenNeighborhood(citySlug, slug string) (models.Neighborhood, error) {
 	// PostgreSQL refuses such text, and no slug contains it.
 	if !validText(citySlug) || !validText(slug) {
@@ -280,6 +290,190 @@ func (s *Service) NeighborhoodCounts() (map[uint]int, error) {
 		return nil, mapDBError(err)
 	}
 	return counts, nil
+}
+
+// OpenNeighborhoodCounts returns the number of open neighborhoods per open city.
+// Cities without open neighborhoods are absent.
+func (s *Service) OpenNeighborhoodCounts() (map[uint]int, error) {
+	counts, err := repository.OpenNeighborhoodCountsByCity(s.DB)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	return counts, nil
+}
+
+// AdminNeighborhoods returns every neighborhood of the city with this slug,
+// ordered by name then id, with its stored score when present. Requires
+// neighborhoods.manage for that city; an unknown city slug has no grant, so it
+// fails with ErrNotAllowed.
+func (s *Service) AdminNeighborhoods(actorID uint, citySlug string) ([]MapArea, error) {
+	if !validText(citySlug) {
+		return nil, ErrNotAllowed
+	}
+	areas := []MapArea{}
+	err := s.DB.Transaction(func(tx *gorm.DB) error {
+		var city models.City
+		err := tx.Where("slug = ?", citySlug).First(&city).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotAllowed
+		}
+		if err != nil {
+			return mapDBError(err)
+		}
+		if err := s.can(tx, actorID, PermNeighborhoodsManage, &city.ID); err != nil {
+			return err
+		}
+
+		neighborhoods := []models.Neighborhood{}
+		if err := tx.Where("city_id = ?", city.ID).
+			Order("name ASC, id ASC").Find(&neighborhoods).Error; err != nil {
+			return mapDBError(err)
+		}
+		ids := make([]uint, 0, len(neighborhoods))
+		for _, n := range neighborhoods {
+			ids = append(ids, n.ID)
+		}
+		scores, err := repository.ScoresForNeighborhoods(tx, ids)
+		if err != nil {
+			return mapDBError(err)
+		}
+		scoreByID := make(map[uint]*models.NeighborhoodScore, len(scores))
+		for i := range scores {
+			scoreByID[scores[i].NeighborhoodID] = &scores[i]
+		}
+		areas = make([]MapArea, 0, len(neighborhoods))
+		for _, n := range neighborhoods {
+			areas = append(areas, MapArea{
+				Neighborhood: n,
+				Score:        scoreByID[n.ID],
+			})
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return areas, nil
+}
+
+// SetNeighborhoodsStatus opens or locks neighborhoods of the city with this slug
+// in one batch inside a single transaction, and writes one moderation log entry.
+// Every distinct ID in ids must belong to that city or nothing changes
+// (ErrInvalid). Works in locked cities too, because a city's neighborhoods can be
+// prepared before or after opening it. Requires neighborhoods.manage for that city.
+func (s *Service) SetNeighborhoodsStatus(actorID uint, citySlug string, ids []uint, status string) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		if !validText(citySlug) {
+			return ErrNotAllowed
+		}
+		var city models.City
+		err := tx.Where("slug = ?", citySlug).First(&city).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotAllowed
+		}
+		if err != nil {
+			return mapDBError(err)
+		}
+		if err := s.can(tx, actorID, PermNeighborhoodsManage, &city.ID); err != nil {
+			return err
+		}
+
+		if status != statusOpen && status != statusLocked {
+			return ErrInvalid
+		}
+		uniqueIDs := make([]uint, 0, len(ids))
+		seen := make(map[uint]bool, len(ids))
+		for _, id := range ids {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			uniqueIDs = append(uniqueIDs, id)
+		}
+		if len(uniqueIDs) == 0 {
+			return ErrInvalid
+		}
+
+		neighborhoods := []models.Neighborhood{}
+		if err := tx.Where("city_id = ? AND id IN ?", city.ID, uniqueIDs).
+			Order("id ASC").Find(&neighborhoods).Error; err != nil {
+			return mapDBError(err)
+		}
+		if len(neighborhoods) != len(uniqueIDs) {
+			return ErrInvalid
+		}
+
+		if err := tx.Model(&models.Neighborhood{}).
+			Where("city_id = ? AND id IN ?", city.ID, uniqueIDs).
+			Update("status", status).Error; err != nil {
+			return mapDBError(err)
+		}
+
+		action := "neighborhood_locked"
+		if status == statusOpen {
+			action = "neighborhood_opened"
+		}
+		entry := models.ModerationAction{
+			ActorID:   actorID,
+			Action:    action,
+			CityID:    &city.ID,
+			Reason:    strconv.Itoa(len(neighborhoods)),
+			CreatedAt: s.Now(),
+		}
+		if len(neighborhoods) == 1 {
+			entry.NeighborhoodID = &neighborhoods[0].ID
+			entry.Reason = neighborhoods[0].Name
+		}
+		return s.logAction(tx, entry)
+	})
+}
+
+// SetCityStatus opens or locks one city and logs the action in one transaction.
+// A city without neighborhoods cannot be opened (ErrConflict). Requires
+// cities.manage.
+func (s *Service) SetCityStatus(actorID uint, cityID uint, status string) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		if err := s.can(tx, actorID, PermCitiesManage, nil); err != nil {
+			return err
+		}
+		if cityID == 0 {
+			return ErrNotFound
+		}
+		var city models.City
+		if err := tx.First(&city, cityID).Error; err != nil {
+			return mapDBError(err)
+		}
+		if status != statusOpen && status != statusLocked {
+			return ErrInvalid
+		}
+		if status == statusOpen {
+			var count int64
+			if err := tx.Model(&models.Neighborhood{}).
+				Where("city_id = ?", city.ID).Count(&count).Error; err != nil {
+				return mapDBError(err)
+			}
+			if count == 0 {
+				return ErrConflict
+			}
+		}
+
+		updated := city
+		updated.Status = status
+		if err := s.saveCity(tx, actorID, &updated); err != nil {
+			return err
+		}
+		action := "city_locked"
+		if status == statusOpen {
+			action = "city_opened"
+		}
+		return s.logAction(tx, models.ModerationAction{
+			ActorID:   actorID,
+			Action:    action,
+			CityID:    &city.ID,
+			Reason:    city.Name,
+			CreatedAt: s.Now(),
+		})
+	})
 }
 
 // normalizeBoundary returns nil (SQL NULL) for empty or JSON null input, and

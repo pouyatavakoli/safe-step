@@ -110,8 +110,8 @@ func DecideReports(tx *gorm.DB, report models.Report, status string, actorID uin
 	}).Error
 }
 
-// ActivityRow is one entry of the moderation log. The slugs are nil when it is
-// not about a post.
+// ActivityRow is one entry of the moderation log. The slugs are nil when it has
+// no single place (such as a user, a batch of places or a whole city).
 type ActivityRow struct {
 	ID               uint
 	Actor            string
@@ -125,20 +125,33 @@ type ActivityRow struct {
 // ListActivity returns the newest entries with one of these actions. Entries
 // about a post must be in scope. A post without a title goes by the name of its
 // neighborhood. Upholding a report about a person has its own entry for the ban.
+// Place actions keep their target label in reason. Single-neighborhood place
+// actions carry that neighborhood as place and are limited to the admin's cities
+// like post entries; batch and whole-city actions have no single place and are
+// visible in every scope, as in the sample handler.
 func ListActivity(tx *gorm.DB, scope CityScope, actions []string, limit int) ([]ActivityRow, error) {
 	query := tx.Table("moderation_actions AS m").
 		Select(`m.id, actors.display_name AS actor, m.action,
-			COALESCE(NULLIF(contents.title, ''), neighborhoods.name, targets.display_name) AS target,
-			cities.slug AS city_slug, neighborhoods.slug AS neighborhood_slug, m.created_at`).
+			CASE WHEN m.action IN ('neighborhood_opened', 'neighborhood_locked', 'city_opened', 'city_locked')
+				THEN m.reason
+				ELSE COALESCE(NULLIF(contents.title, ''), neighborhoods.name, targets.display_name)
+			END AS target,
+			COALESCE(cities.slug, CASE WHEN m.neighborhood_id IS NOT NULL THEN place_cities.slug END) AS city_slug,
+			COALESCE(neighborhoods.slug, place_neighborhoods.slug) AS neighborhood_slug, m.created_at`).
 		Joins("JOIN users AS actors ON actors.id = m.actor_id").
 		Joins("LEFT JOIN users AS targets ON targets.id = m.target_user_id").
 		Joins("LEFT JOIN contents ON contents.id = m.content_id").
 		Joins("LEFT JOIN neighborhoods ON neighborhoods.id = contents.neighborhood_id").
 		Joins("LEFT JOIN cities ON cities.id = neighborhoods.city_id").
-		Where("m.action IN ? AND num_nonnulls(m.content_id, m.target_user_id) > 0", actions).
+		Joins("LEFT JOIN neighborhoods AS place_neighborhoods ON place_neighborhoods.id = m.neighborhood_id").
+		Joins("LEFT JOIN cities AS place_cities ON place_cities.id = m.city_id").
+		Where("m.action IN ? AND num_nonnulls(m.content_id, m.target_user_id, m.city_id) > 0", actions).
 		Where("NOT (m.action = 'report_upheld' AND m.content_id IS NULL)")
 	if !scope.All {
-		query = query.Where("(m.content_id IS NULL OR neighborhoods.city_id IN ?)", scope.IDs)
+		query = query.Where(
+			"(m.content_id IS NOT NULL AND neighborhoods.city_id IN ?) OR (m.content_id IS NULL AND (m.neighborhood_id IS NULL OR place_cities.id IN ?))",
+			scope.IDs, scope.IDs,
+		)
 	}
 	rows := []ActivityRow{}
 	err := query.Order("m.created_at DESC, m.id DESC").Limit(limit).Scan(&rows).Error
@@ -156,7 +169,7 @@ func CountPendingApplications(tx *gorm.DB) (int64, error) {
 func CountOpenNeighborhoods(tx *gorm.DB, scope CityScope) (int64, error) {
 	query := tx.Model(&models.Neighborhood{}).
 		Joins("JOIN cities ON cities.id = neighborhoods.city_id").
-		Where("cities.status = ?", "open")
+		Where("cities.status = ? AND neighborhoods.status = ?", "open", "open")
 	if !scope.All {
 		query = query.Where("cities.id IN ?", scope.IDs)
 	}
