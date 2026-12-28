@@ -180,3 +180,70 @@ func (a *adminAPI) resolveReport(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// applicationResponse matches the frontend Application type.
+type applicationResponse struct {
+	ID           uint               `json:"id"`
+	User         publicUserResponse `json:"user"`
+	Message      string             `json:"message"`
+	KarmaAtApply int                `json:"karma_at_apply"`
+	CreatedAt    time.Time          `json:"created_at"`
+}
+
+func (a *adminAPI) applications(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	rows, err := a.service.Applications(user.ID)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	list := make([]applicationResponse, 0, len(rows))
+	for _, row := range rows {
+		applicant, err := a.service.Profile(row.UserID)
+		if err != nil {
+			a.writeError(w, err)
+			return
+		}
+		contributions, err := a.service.ContributionCount(applicant.ID)
+		if err != nil {
+			a.writeError(w, err)
+			return
+		}
+		list = append(list, applicationResponse{
+			ID:           row.ID,
+			User:         newPublicUserResponse(applicant, contributions),
+			Message:      row.Message,
+			KarmaAtApply: row.KarmaAtApply,
+			CreatedAt:    row.CreatedAt,
+		})
+	}
+	a.writeJSON(w, http.StatusOK, list)
+}
+
+type decideRequest struct {
+	// A pointer, because a missing value must not reject the application.
+	Approve *bool `json:"approve"`
+}
+
+func (a *adminAPI) decideApplication(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	var req decideRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	if req.Approve == nil {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.Decide(user.ID, id, *req.Approve); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
