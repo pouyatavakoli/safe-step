@@ -360,12 +360,19 @@ func (s *Service) SetRemoved(actorID, contentID uint, removed bool, reason strin
 			return mapDBError(err)
 		}
 
+		// TODO(T111): turn the removal log into a notification for the author.
+		var targetUserID *uint
+		if removed {
+			targetUserID = &content.AuthorID
+		}
+
 		return s.logAction(tx, models.ModerationAction{
-			ActorID:   actorID,
-			Action:    action,
-			ContentID: &content.ID,
-			Reason:    reason,
-			CreatedAt: now,
+			ActorID:      actorID,
+			Action:       action,
+			ContentID:    &content.ID,
+			TargetUserID: targetUserID,
+			Reason:       reason,
+			CreatedAt:    now,
 		})
 	})
 }
@@ -583,6 +590,127 @@ func (s *Service) SearchUsers(actorID uint, query string, limit, offset int) ([]
 	}
 
 	return users, nil
+}
+
+// AdminUsers returns one page of users for an admin with users.view, and the
+// total number of matching users. Status is "", "banned" (currently banned) or
+// "admins" (the owner and active admins).
+func (s *Service) AdminUsers(actorID uint, query, status string, limit, offset int) ([]AdminUser, int, error) {
+	if (status != "" && status != "banned" && status != "admins") || offset < 0 {
+		return nil, 0, ErrInvalid
+	}
+
+	users, err := s.SearchUsers(actorID, query, 0, 0)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	// The admin list matches display names only, even though SearchUsers also
+	// matches emails.
+	needle := strings.ToLower(strings.TrimSpace(query))
+	if needle != "" {
+		named := make([]models.User, 0, len(users))
+		for _, user := range users {
+			if strings.Contains(strings.ToLower(user.DisplayName), needle) {
+				named = append(named, user)
+			}
+		}
+		users = named
+	}
+
+	if status != "" {
+		bans := map[uint]models.Ban{}
+		if status == "banned" {
+			ids := make([]uint, len(users))
+			for i, user := range users {
+				ids[i] = user.ID
+			}
+			bans, err = repository.ActiveBansByUser(s.DB, ids, s.Now())
+			if err != nil {
+				return nil, 0, mapDBError(err)
+			}
+		}
+		kept := make([]models.User, 0, len(users))
+		for _, user := range users {
+			if status == "banned" {
+				if _, ok := bans[user.ID]; ok {
+					kept = append(kept, user)
+				}
+			} else if roleOf(user) != RoleUser {
+				kept = append(kept, user)
+			}
+		}
+		users = kept
+	}
+
+	total := len(users)
+	page := []models.User{}
+	if offset < total {
+		page = users[offset:min(offset+pageLimit(limit), total)]
+	}
+	ids := make([]uint, len(page))
+	for i, user := range page {
+		ids[i] = user.ID
+	}
+	byID, err := s.adminUsers(ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	items := make([]AdminUser, 0, len(page))
+	for _, user := range page {
+		if item, ok := byID[user.ID]; ok {
+			items = append(items, item)
+		}
+	}
+	return items, total, nil
+}
+
+// AdminUser returns one user as admins see them. Missing or deleted accounts
+// give ErrNotFound. Permission for the action belongs to the caller.
+func (s *Service) AdminUser(userID uint) (AdminUser, error) {
+	if userID == 0 {
+		return AdminUser{}, ErrInvalid
+	}
+	byID, err := s.adminUsers([]uint{userID})
+	if err != nil {
+		return AdminUser{}, err
+	}
+	item, ok := byID[userID]
+	if !ok {
+		return AdminUser{}, ErrNotFound
+	}
+	return item, nil
+}
+
+// ActiveBanOf returns the active ban of a user for an admin with users.ban, for
+// lifting it. Only the owner may lift an admin's ban. Users without an active
+// ban give ErrNotFound.
+func (s *Service) ActiveBanOf(actorID, userID uint) (*models.Ban, error) {
+	if actorID == 0 || userID == 0 {
+		return nil, ErrInvalid
+	}
+	if err := s.can(s.DB, actorID, PermUsersBan, nil); err != nil {
+		return nil, err
+	}
+	target, err := repository.GetBanTarget(s.DB, userID)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	actor, err := repository.GetUserByID(s.DB, actorID)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	if target.IsAdmin && (actor.IsOwner == nil || !*actor.IsOwner) {
+		return nil, ErrNotAllowed
+	}
+	ban, err := repository.GetActiveBan(s.DB, userID, s.Now())
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	if ban == nil {
+		return nil, ErrNotFound
+	}
+	return ban, nil
 }
 
 func (s *Service) Stats(actorID uint, cityID *uint) (*Stats, error) {
