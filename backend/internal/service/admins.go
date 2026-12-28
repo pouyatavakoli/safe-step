@@ -99,6 +99,39 @@ func (s *Service) Applications(actorID uint) ([]models.AdminApplication, error) 
 	return applications, nil
 }
 
+// ApplicationItem is a pending application together with its applicant.
+type ApplicationItem struct {
+	Application models.AdminApplication
+	User        AdminUser
+}
+
+// PendingApplications returns the pending applications with their applicants,
+// loading all applicants in one batch. Applications whose applicant account is
+// deleted are left out. Only the owner can list them.
+func (s *Service) PendingApplications(actorID uint) ([]ApplicationItem, error) {
+	applications, err := s.Applications(actorID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uint, 0, len(applications))
+	for _, application := range applications {
+		ids = append(ids, application.UserID)
+	}
+	users, err := s.adminUsers(ids)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]ApplicationItem, 0, len(applications))
+	for _, application := range applications {
+		user, ok := users[application.UserID]
+		if !ok {
+			continue
+		}
+		items = append(items, ApplicationItem{Application: application, User: user})
+	}
+	return items, nil
+}
+
 func (s *Service) Decide(actorID, applicationID uint, approve bool) error {
 	if actorID == 0 || applicationID == 0 {
 		return ErrInvalid

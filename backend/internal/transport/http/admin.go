@@ -325,26 +325,17 @@ type applicationResponse struct {
 
 func (a *adminAPI) applications(w http.ResponseWriter, r *http.Request) {
 	user, _ := currentUser(r.Context())
-	rows, err := a.service.Applications(user.ID)
+	items, err := a.service.PendingApplications(user.ID)
 	if err != nil {
 		a.writeError(w, err)
 		return
 	}
-	list := make([]applicationResponse, 0, len(rows))
-	for _, row := range rows {
-		applicant, err := a.service.Profile(row.UserID)
-		if err != nil {
-			a.writeError(w, err)
-			return
-		}
-		contributions, err := a.service.ContributionCount(applicant.ID)
-		if err != nil {
-			a.writeError(w, err)
-			return
-		}
+	list := make([]applicationResponse, 0, len(items))
+	for _, item := range items {
+		row := item.Application
 		list = append(list, applicationResponse{
 			ID:           row.ID,
-			User:         newPublicUserResponse(applicant, contributions),
+			User:         newPublicUserResponse(item.User.User, item.User.ContributionCount),
 			Message:      row.Message,
 			KarmaAtApply: row.KarmaAtApply,
 			CreatedAt:    row.CreatedAt,

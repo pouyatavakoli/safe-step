@@ -134,6 +134,26 @@ func TestApplications_OwnerOnly(t *testing.T) {
 	assertError(t, send(p.handler, http.MethodGet, "/api/admin/applications", "", p.ownerCookie), http.StatusForbidden, "not_allowed")
 }
 
+func TestApplications_DeletedApplicantOmitted(t *testing.T) {
+	p := adminTest(t)
+	first := createTeamApplication(t, p.svc, p.writer.ID, "Keep me", 180, 2*time.Hour, "pending")
+	gone := testutil.User(t, p.svc.DB)
+	createTeamApplication(t, p.svc, gone.ID, "Deleted account", 140, time.Hour, "pending")
+	other := testutil.User(t, p.svc.DB)
+	third := createTeamApplication(t, p.svc, other.ID, "Also keep me", 160, 30*time.Minute, "pending")
+	if err := p.svc.DB.Delete(&gone).Error; err != nil {
+		t.Fatalf("soft-delete applicant: %v", err)
+	}
+
+	rows := decodeRows(t, send(p.handler, http.MethodGet, "/api/admin/applications", "", p.ownerCookie))
+	if len(rows) != 2 {
+		t.Fatalf("pending applications = %d (%v), want 2", len(rows), rows)
+	}
+	if rows[0]["id"] != float64(first.ID) || rows[1]["id"] != float64(third.ID) {
+		t.Fatalf("application IDs = %v, %v, want %d, %d", rows[0]["id"], rows[1]["id"], first.ID, third.ID)
+	}
+}
+
 func TestDecide_Approve(t *testing.T) {
 	p := adminTest(t)
 	application := createTeamApplication(t, p.svc, p.writer.ID, "Let me help", 160, time.Hour, "pending")
