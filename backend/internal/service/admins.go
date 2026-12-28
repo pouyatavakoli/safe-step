@@ -99,6 +99,39 @@ func (s *Service) Applications(actorID uint) ([]models.AdminApplication, error) 
 	return applications, nil
 }
 
+// ApplicationItem is a pending application together with its applicant.
+type ApplicationItem struct {
+	Application models.AdminApplication
+	User        AdminUser
+}
+
+// PendingApplications returns the pending applications with their applicants,
+// loading all applicants in one batch. Applications whose applicant account is
+// deleted are left out. Only the owner can list them.
+func (s *Service) PendingApplications(actorID uint) ([]ApplicationItem, error) {
+	applications, err := s.Applications(actorID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uint, 0, len(applications))
+	for _, application := range applications {
+		ids = append(ids, application.UserID)
+	}
+	users, err := s.adminUsers(ids)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]ApplicationItem, 0, len(applications))
+	for _, application := range applications {
+		user, ok := users[application.UserID]
+		if !ok {
+			continue
+		}
+		items = append(items, ApplicationItem{Application: application, User: user})
+	}
+	return items, nil
+}
+
 func (s *Service) Decide(actorID, applicationID uint, approve bool) error {
 	if actorID == 0 || applicationID == 0 {
 		return ErrInvalid
@@ -456,4 +489,51 @@ func (s *Service) GrantsOf(actorID, adminID uint) ([]models.AdminGrant, error) {
 	}
 
 	return grants, nil
+}
+
+// TeamMember is an active admin with the permissions they hold.
+type TeamMember struct {
+	AdminUser
+	Permissions []PermissionGrant
+}
+
+// Team returns the owner and every active admin. Requires admins.manage.
+func (s *Service) Team(actorID uint) ([]TeamMember, error) {
+	if err := s.can(s.DB, actorID, PermAdminsManage, nil); err != nil {
+		return nil, err
+	}
+	ids, err := repository.ListActiveAdminIDs(s.DB)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	users, err := s.adminUsers(ids)
+	if err != nil {
+		return nil, err
+	}
+	grants, err := repository.ListHeldGrants(s.DB, ids)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	held := map[uint][]PermissionGrant{}
+	for _, g := range grants {
+		held[g.AdminID] = append(held[g.AdminID], PermissionGrant{ID: int64(g.ID), Key: g.Key, CityID: g.CityID, CitySlug: g.CitySlug})
+	}
+	team := make([]TeamMember, 0, len(ids))
+	for _, id := range ids {
+		user, ok := users[id]
+		if !ok {
+			continue
+		}
+		member := TeamMember{AdminUser: user, Permissions: held[id]}
+		if user.Role == RoleOwner {
+			// The owner holds every permission without a grant.
+			access, err := s.Access(id)
+			if err != nil {
+				return nil, err
+			}
+			member.Permissions = access.Permissions
+		}
+		team = append(team, member)
+	}
+	return team, nil
 }

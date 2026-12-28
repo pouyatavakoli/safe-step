@@ -273,6 +273,13 @@ func ListAllNeighborhoodIDs(tx *gorm.DB) ([]uint, error) {
 	return ids, err
 }
 
+// ListScoringSettings returns every scoring setting ordered by key.
+func ListScoringSettings(tx *gorm.DB) ([]models.ScoringSetting, error) {
+	settings := []models.ScoringSetting{}
+	err := tx.Order("key ASC").Find(&settings).Error
+	return settings, err
+}
+
 func UpsertScoringSetting(
 	tx *gorm.DB,
 	key string,

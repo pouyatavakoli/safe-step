@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"encoding/json"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -260,6 +262,373 @@ func (a *adminAPI) resolveReport(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+type updateDimensionRequest struct {
+	// RawMessage distinguishes an omitted label from an explicit null.
+	Label      json.RawMessage `json:"label"`
+	IsActive   *bool           `json:"is_active"`
+	IsRequired *bool           `json:"is_required"`
+}
+
+func (a *adminAPI) updateDimension(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	var req updateDimensionRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	label, ok := optionalLabel(req.Label)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	if err := a.service.UpdateDimension(user.ID, id, label, req.IsActive, req.IsRequired); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type addOptionRequest struct {
+	Label string `json:"label"`
+}
+
+func (a *adminAPI) addOption(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	var req addOptionRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	if err := a.service.AddOption(user.ID, id, req.Label); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	a.writeJSON(w, http.StatusCreated, struct{}{})
+}
+
+type updateOptionRequest struct {
+	Label    json.RawMessage `json:"label"`
+	IsActive *bool           `json:"is_active"`
+}
+
+func (a *adminAPI) updateOption(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	var req updateOptionRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	label, ok := optionalLabel(req.Label)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	if err := a.service.UpdateOption(user.ID, id, label, req.IsActive); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// optionalLabel decodes a raw label field. An omitted field gives nil; an
+// explicit null gives an empty string, which the service rejects.
+func optionalLabel(raw json.RawMessage) (*string, bool) {
+	if raw == nil {
+		return nil, true
+	}
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return nil, false
+	}
+	return &value, true
+}
+
+// settingResponse matches the frontend Setting type.
+type settingResponse struct {
+	Key   string  `json:"key"`
+	Value float64 `json:"value"`
+}
+
+func (a *adminAPI) settings(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	rows, err := a.service.Settings(user.ID)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	list := make([]settingResponse, 0, len(rows))
+	for _, row := range rows {
+		list = append(list, settingResponse{Key: row.Key, Value: row.Value})
+	}
+	a.writeJSON(w, http.StatusOK, list)
+}
+
+// adminSettingRules mirrors frontend/src/lib/settings.ts. service.SaveSetting
+// applies the server's own bounds on top of these rules.
+type adminSettingRule struct {
+	min   float64
+	whole bool
+}
+
+var adminSettingRules = map[string]adminSettingRule{
+	"trust_max":          {min: 0.25},
+	"half_life_days":     {min: 1, whole: true},
+	"min_ratings":        {min: 1, whole: true},
+	"min_confirmations":  {min: 1, whole: true},
+	"ban_base_days":      {min: 1, whole: true},
+	"max_timed_bans":     {min: 1, whole: true},
+	"min_karma_to_apply": {min: 1, whole: true},
+}
+
+type updateSettingRequest struct {
+	Value *float64 `json:"value"`
+}
+
+func (a *adminAPI) updateSetting(w http.ResponseWriter, r *http.Request) {
+	key := r.PathValue("key")
+	user, _ := currentUser(r.Context())
+	if err := a.service.Can(user.ID, service.PermSettingsManage, nil); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	rule, known := adminSettingRules[key]
+	if !known {
+		a.writeError(w, service.ErrNotFound)
+		return
+	}
+	var req updateSettingRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	if req.Value == nil || math.IsNaN(*req.Value) || math.IsInf(*req.Value, 0) ||
+		*req.Value < rule.min || (rule.whole && *req.Value != math.Trunc(*req.Value)) {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	if err := a.service.SaveSetting(user.ID, key, *req.Value); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *adminAPI) contents(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	query := r.URL.Query()
+	limit, offset := parsePage(query)
+	items, total, err := a.service.AdminContents(user.ID, service.AdminContentQuery{
+		Kind:   query.Get("kind"),
+		Status: query.Get("status"),
+		City:   query.Get("city"),
+		Search: query.Get("query"),
+		Limit:  limit,
+		Offset: offset,
+	})
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	a.writeJSON(w, http.StatusOK, newContentsResponse(items, total))
+}
+
+type moderateContentRequest struct {
+	Removed *bool  `json:"removed"`
+	Reason  string `json:"reason"`
+}
+
+func (a *adminAPI) updateContent(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	var req moderateContentRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	if req.Removed == nil {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if _, err := a.service.AdminContent(user.ID, id); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	if err := a.service.SetRemoved(user.ID, id, *req.Removed, req.Reason); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	item, err := a.service.AdminContent(user.ID, id)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	a.writeJSON(w, http.StatusOK, newContentResponse(item))
+}
+
+// applicationResponse matches the frontend Application type.
+type applicationResponse struct {
+	ID           uint               `json:"id"`
+	User         publicUserResponse `json:"user"`
+	Message      string             `json:"message"`
+	KarmaAtApply int                `json:"karma_at_apply"`
+	CreatedAt    time.Time          `json:"created_at"`
+}
+
+func (a *adminAPI) applications(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	items, err := a.service.PendingApplications(user.ID)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	list := make([]applicationResponse, 0, len(items))
+	for _, item := range items {
+		row := item.Application
+		list = append(list, applicationResponse{
+			ID:           row.ID,
+			User:         newPublicUserResponse(item.User.User, item.User.ContributionCount),
+			Message:      row.Message,
+			KarmaAtApply: row.KarmaAtApply,
+			CreatedAt:    row.CreatedAt,
+		})
+	}
+	a.writeJSON(w, http.StatusOK, list)
+}
+
+type decideRequest struct {
+	// A pointer, because a missing value must not reject the application.
+	Approve *bool `json:"approve"`
+}
+
+func (a *adminAPI) decideApplication(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	var req decideRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	if req.Approve == nil {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.Decide(user.ID, id, *req.Approve); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// permissionResponse matches the frontend Permission type.
+type permissionResponse struct {
+	ID       int64   `json:"id"`
+	Key      string  `json:"key"`
+	CityID   *uint   `json:"city_id"`
+	CitySlug *string `json:"city_slug"`
+}
+
+// teamMemberResponse matches an AdminUser with the permissions they hold.
+type teamMemberResponse struct {
+	adminUserResponse
+	Permissions []permissionResponse `json:"permissions"`
+}
+
+func (a *adminAPI) team(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	team, err := a.service.Team(user.ID)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	list := make([]teamMemberResponse, 0, len(team))
+	for _, member := range team {
+		item := teamMemberResponse{
+			adminUserResponse: newAdminUserResponse(member.AdminUser),
+			Permissions:       make([]permissionResponse, 0, len(member.Permissions)),
+		}
+		for _, p := range member.Permissions {
+			item.Permissions = append(item.Permissions, permissionResponse{ID: p.ID, Key: p.Key, CityID: p.CityID, CitySlug: p.CitySlug})
+		}
+		list = append(list, item)
+	}
+	a.writeJSON(w, http.StatusOK, list)
+}
+
+func (a *adminAPI) removeAdmin(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.RemoveAdmin(user.ID, id); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type grantRequest struct {
+	Key    string `json:"key"`
+	CityID *uint  `json:"city_id"`
+}
+
+func (a *adminAPI) grantPermission(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	var req grantRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.Grant(user.ID, id, req.Key, req.CityID); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	a.writeJSON(w, http.StatusCreated, struct{}{})
+}
+
+func (a *adminAPI) revokeGrant(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.Revoke(user.ID, id); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 type createCityRequest struct {
 	Name string `json:"name"`
 	Slug string `json:"slug"`
@@ -358,60 +727,4 @@ func (a *adminAPI) setCityStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (a *adminAPI) contents(w http.ResponseWriter, r *http.Request) {
-	user, _ := currentUser(r.Context())
-	query := r.URL.Query()
-	limit, offset := parsePage(query)
-	items, total, err := a.service.AdminContents(user.ID, service.AdminContentQuery{
-		Kind:   query.Get("kind"),
-		Status: query.Get("status"),
-		City:   query.Get("city"),
-		Search: query.Get("query"),
-		Limit:  limit,
-		Offset: offset,
-	})
-	if err != nil {
-		a.writeError(w, err)
-		return
-	}
-	a.writeJSON(w, http.StatusOK, newContentsResponse(items, total))
-}
-
-type moderateContentRequest struct {
-	Removed *bool  `json:"removed"`
-	Reason  string `json:"reason"`
-}
-
-func (a *adminAPI) updateContent(w http.ResponseWriter, r *http.Request) {
-	id, ok := userPathID(r)
-	if !ok {
-		a.writeError(w, service.ErrInvalid)
-		return
-	}
-	var req moderateContentRequest
-	if err := readJSON(w, r, &req); err != nil {
-		a.writeError(w, err)
-		return
-	}
-	if req.Removed == nil {
-		a.writeError(w, service.ErrInvalid)
-		return
-	}
-	user, _ := currentUser(r.Context())
-	if _, err := a.service.AdminContent(user.ID, id); err != nil {
-		a.writeError(w, err)
-		return
-	}
-	if err := a.service.SetRemoved(user.ID, id, *req.Removed, req.Reason); err != nil {
-		a.writeError(w, err)
-		return
-	}
-	item, err := a.service.AdminContent(user.ID, id)
-	if err != nil {
-		a.writeError(w, err)
-		return
-	}
-	a.writeJSON(w, http.StatusOK, newContentResponse(item))
 }
