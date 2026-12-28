@@ -10,6 +10,21 @@ import (
 	"time"
 )
 
+// trustOf computes the trust score of a user, as in docs/RULES.md.
+func trustOf(tx *gorm.DB, user models.User, now time.Time, settings scoring.Settings) (float64, error) {
+	contributions, removed, err := repository.CountUserTrustContent(tx, user.ID)
+	if err != nil {
+		return 0, mapDBError(err)
+	}
+	return scoring.Trust(scoring.Account{
+		AgeDays:       max(now.Sub(user.CreatedAt).Hours()/24, 0),
+		Verified:      user.IsVerified,
+		Karma:         user.PostKarma + user.CommentKarma,
+		Contributions: contributions,
+		Removed:       removed,
+	}, settings), nil
+}
+
 func (s *Service) recalculate(
 	tx *gorm.DB,
 	neighborhoodID uint,
@@ -59,24 +74,10 @@ func (s *Service) recalculate(
 	for _, rating := range ratings {
 		user := rating.User
 
-		contributions, removed, err :=
-			repository.CountUserTrustContent(tx, rating.UserID)
+		trust, err := trustOf(tx, user, now, settings)
 		if err != nil {
-			return mapDBError(err)
+			return err
 		}
-
-		ageDays := now.Sub(user.CreatedAt).Hours() / 24
-		if ageDays < 0 {
-			ageDays = 0
-		}
-
-		trust := scoring.Trust(scoring.Account{
-			AgeDays:       ageDays,
-			Verified:      user.IsVerified,
-			Karma:         user.PostKarma + user.CommentKarma,
-			Contributions: contributions,
-			Removed:       removed,
-		}, settings)
 
 		if err := repository.UpdateUserTrustScore(
 			tx, user.ID, trust,

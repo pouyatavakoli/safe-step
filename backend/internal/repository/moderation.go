@@ -91,6 +91,19 @@ func HasActiveBan(tx *gorm.DB, userID uint, now time.Time) (bool, error) {
 	return count > 0, err
 }
 
+// GetActiveBan returns the active ban of a user, or nil without one.
+func GetActiveBan(tx *gorm.DB, userID uint, now time.Time) (*models.Ban, error) {
+	var bans []models.Ban
+	err := tx.Where("user_id = ? AND lifted_at IS NULL AND (ends_at IS NULL OR ends_at > ?)", userID, now).
+		Order("id DESC").
+		Limit(1).
+		Find(&bans).Error
+	if err != nil || len(bans) == 0 {
+		return nil, err
+	}
+	return &bans[0], nil
+}
+
 func CountUnliftedBans(tx *gorm.DB, userID uint) (int64, error) {
 	var count int64
 

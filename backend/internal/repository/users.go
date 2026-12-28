@@ -206,3 +206,10 @@ func InvalidateUnusedPasswordResetTokens(
 		).
 		Update("used_at", usedAt).Error
 }
+
+// ListUserCities returns the cities a user is linked to.
+func ListUserCities(db *gorm.DB, userID uint) ([]models.UserCity, error) {
+	cities := []models.UserCity{}
+	err := db.Where("user_id = ?", userID).Order("city_id ASC").Find(&cities).Error
+	return cities, err
+}

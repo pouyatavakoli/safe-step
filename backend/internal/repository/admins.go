@@ -236,3 +236,18 @@ func ListActiveAdminGrants(tx *gorm.DB, adminID uint) ([]models.AdminGrant, erro
 
 	return grants, err
 }
+
+// LatestApplicationStatus returns the status of the newest application of a
+// user, or nil when they never applied.
+func LatestApplicationStatus(tx *gorm.DB, userID uint) (*string, error) {
+	var statuses []string
+	err := tx.Model(&models.AdminApplication{}).
+		Where("user_id = ?", userID).
+		Order("created_at DESC, id DESC").
+		Limit(1).
+		Pluck("status", &statuses).Error
+	if err != nil || len(statuses) == 0 {
+		return nil, err
+	}
+	return &statuses[0], nil
+}
