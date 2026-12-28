@@ -153,6 +153,83 @@ func (a *adminAPI) reports(w http.ResponseWriter, r *http.Request) {
 	a.writeJSON(w, http.StatusOK, response)
 }
 
+type adminUsersResponse struct {
+	Items []adminUserResponse `json:"items"`
+	Total int                 `json:"total"`
+}
+
+func (a *adminAPI) users(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	query := r.URL.Query()
+	if query.Has("status") && query.Get("status") == "" {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	limit, offset := parsePage(query)
+	items, total, err := a.service.AdminUsers(user.ID, query.Get("query"), query.Get("status"), limit, offset)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	response := adminUsersResponse{Items: make([]adminUserResponse, 0, len(items)), Total: total}
+	for _, item := range items {
+		response.Items = append(response.Items, newAdminUserResponse(item))
+	}
+	a.writeJSON(w, http.StatusOK, response)
+}
+
+type banUserRequest struct {
+	Reason string `json:"reason"`
+}
+
+func (a *adminAPI) banUser(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok || id == 0 {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	var req banUserRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if _, err := a.service.Ban(user.ID, id, req.Reason); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	item, err := a.service.AdminUser(id)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	a.writeJSON(w, http.StatusCreated, newAdminUserResponse(item))
+}
+
+func (a *adminAPI) liftBan(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok || id == 0 {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	active, err := a.service.ActiveBanOf(user.ID, id)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	if err := a.service.LiftBan(user.ID, active.ID); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	item, err := a.service.AdminUser(id)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	a.writeJSON(w, http.StatusOK, newAdminUserResponse(item))
+}
+
 type resolveRequest struct {
 	// A pointer, because a missing value must not dismiss the report.
 	Upheld *bool `json:"upheld"`
