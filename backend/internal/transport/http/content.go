@@ -319,3 +319,40 @@ func (c *contentAPI) remove(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+type voteRequest struct {
+	// A pointer, because a missing value must not clear the vote.
+	Value *int `json:"value"`
+}
+
+type voteResponse struct {
+	Score  int `json:"score"`
+	MyVote int `json:"my_vote"`
+}
+
+func (c *contentAPI) vote(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	item, ok := c.visibleContent(w, r)
+	if !ok {
+		return
+	}
+	var req voteRequest
+	if err := readJSON(w, r, &req); err != nil {
+		c.writeError(w, err)
+		return
+	}
+	if req.Value == nil {
+		c.writeError(w, service.ErrInvalid)
+		return
+	}
+	if err := c.service.Vote(user.ID, item.Content.ID, *req.Value); err != nil {
+		c.writeError(w, err)
+		return
+	}
+	item, err := c.service.Content(item.Content.ID, user.ID)
+	if err != nil {
+		c.writeError(w, err)
+		return
+	}
+	c.writeJSON(w, http.StatusOK, voteResponse{Score: item.Content.Score, MyVote: item.MyVote})
+}

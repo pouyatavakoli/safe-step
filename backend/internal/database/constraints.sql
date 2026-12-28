@@ -61,3 +61,23 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_applications_pending_unique
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_reports_open_unique
     ON reports (reporter_id, content_id) WHERE status = 'open';
+
+-- A report is about one content item or one person. Databases from before
+-- reports about people still have content_id NOT NULL.
+ALTER TABLE reports ALTER COLUMN content_id DROP NOT NULL;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'chk_reports_one_target'
+          AND conrelid = 'reports'::regclass
+    ) THEN
+        EXECUTE 'ALTER TABLE reports
+            ADD CONSTRAINT chk_reports_one_target
+            CHECK (num_nonnulls(content_id, target_user_id) = 1)';
+    END IF;
+END $$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_reports_open_user_unique
+    ON reports (reporter_id, target_user_id) WHERE status = 'open';

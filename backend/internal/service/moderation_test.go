@@ -353,21 +353,21 @@ func TestOpenReports_CityScope(t *testing.T) {
 	reports, err := s.OpenReports(owner.ID, cityA.ID)
 	requireNoError(t, err)
 
-	if len(reports) != 1 || reports[0].ContentID != contentA.ID {
+	if len(reports) != 1 || *reports[0].ContentID != contentA.ID {
 		t.Fatalf("owner city A reports = %+v; want content A only", reports)
 	}
 
 	reports, err = s.OpenReports(owner.ID, cityB.ID)
 	requireNoError(t, err)
 
-	if len(reports) != 1 || reports[0].ContentID != contentB.ID {
+	if len(reports) != 1 || *reports[0].ContentID != contentB.ID {
 		t.Fatalf("owner city B reports = %+v; want content B only", reports)
 	}
 
 	reports, err = s.OpenReports(admin.ID, cityA.ID)
 	requireNoError(t, err)
 
-	if len(reports) != 1 || reports[0].ContentID != contentA.ID {
+	if len(reports) != 1 || *reports[0].ContentID != contentA.ID {
 		t.Fatalf("admin city A reports = %+v; want content A only", reports)
 	}
 
@@ -2091,8 +2091,10 @@ func TestOpenReports_ExcludesClosed(t *testing.T) {
 	requireNoError(t, err)
 	requireStats(t, stats, 1, 0, 0, 0, map[int]int64{})
 
-	// A resolved report is no longer open, so the same reporter may report again.
-	requireNoError(t, s.Report(reporterA.ID, content.ID, "Follow-up", "New open report"))
+	// The same reporter cannot report it again, but somebody else can.
+	requireErrorIs(t, s.Report(reporterA.ID, content.ID, "Follow-up", "Same reporter"), ErrConflict)
+	reporterC := testutil.User(t, tx)
+	requireNoError(t, s.Report(reporterC.ID, content.ID, "Follow-up", "New open report"))
 	open, err = s.OpenReports(owner.ID, city.ID)
 	requireNoError(t, err)
 	if len(open) != 1 || open[0].Status != "open" {
@@ -2723,5 +2725,50 @@ func TestSaveSetting_LogsValues(t *testing.T) {
 	}
 	if want := "Updated setting trust_max from 3 to 2.5"; actions[0].Reason != want {
 		t.Fatalf("setting log reason = %q; want %q", actions[0].Reason, want)
+	}
+}
+
+func TestReport_OwnAndDecided(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	owner := testutil.Owner(t, tx)
+	author, neighborhood := contentPlace(t, tx, "open")
+	reporter := testutil.User(t, tx)
+	post := models.Content{Kind: models.ContentKindPost, NeighborhoodID: neighborhood.ID, Title: "post"}
+	requireNoError(t, s.CreateContent(author.ID, &post))
+
+	requireErrorIs(t, s.Report(author.ID, post.ID, "Spam", ""), ErrNotAllowed)
+	requireNoError(t, s.Report(reporter.ID, post.ID, "Spam", ""))
+	var report models.Report
+	requireNoError(t, tx.Where("reporter_id = ?", reporter.ID).First(&report).Error)
+	requireNoError(t, s.Resolve(owner.ID, report.ID, false))
+	// A decision does not open the way for a second report.
+	requireErrorIs(t, s.Report(reporter.ID, post.ID, "Spam", ""), ErrConflict)
+}
+
+func TestReportUser_Resolve(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	owner := testutil.Owner(t, tx)
+	city := testutil.City(t, tx, "open")
+	target, reporter := testutil.User(t, tx), testutil.User(t, tx)
+	requireNoError(t, s.ReportUser(reporter.ID, target.ID, " Spam ", ""))
+
+	var report models.Report
+	requireNoError(t, tx.Where("target_user_id = ?", target.ID).First(&report).Error)
+	if report.ContentID != nil || report.ReporterID != reporter.ID || report.Reason != "Spam" || report.Status != "open" {
+		t.Fatalf("report = %+v", report)
+	}
+
+	cityOnly := testutil.Admin(t, tx, testutil.AdminGrantSpec{PermissionKey: PermReportsReview, GrantedByID: owner.ID, CityID: &city.ID})
+	requireErrorIs(t, s.Resolve(cityOnly.ID, report.ID, false), ErrNotAllowed)
+	everywhere := testutil.Admin(t, tx, testutil.AdminGrantSpec{PermissionKey: PermReportsReview, GrantedByID: owner.ID})
+	requireErrorIs(t, s.Resolve(everywhere.ID, report.ID, true), ErrNotAllowed)
+	requireNoError(t, s.Resolve(everywhere.ID, report.ID, false))
+
+	var action models.ModerationAction
+	requireNoError(t, tx.Where("actor_id = ?", everywhere.ID).First(&action).Error)
+	if action.Action != "report_dismissed" || action.ContentID != nil || action.TargetUserID == nil || *action.TargetUserID != target.ID {
+		t.Fatalf("action = %+v", action)
 	}
 }

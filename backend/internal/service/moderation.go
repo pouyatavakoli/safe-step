@@ -19,13 +19,10 @@ func validText(value string) bool {
 	return utf8.ValidString(value) && !strings.ContainsRune(value, '\x00')
 }
 
-func (s *Service) Report(reporterID, contentID uint, reason, details string) error {
-	if reporterID == 0 || contentID == 0 {
-		return ErrInvalid
-	}
-
+// reportText trims and checks what a reporter wrote.
+func reportText(reason, details string) (string, string, error) {
 	if !validText(reason) || !validText(details) {
-		return ErrInvalid
+		return "", "", ErrInvalid
 	}
 
 	reason = strings.TrimSpace(reason)
@@ -33,7 +30,38 @@ func (s *Service) Report(reporterID, contentID uint, reason, details string) err
 
 	if reason == "" || utf8.RuneCountInString(reason) > 100 ||
 		utf8.RuneCountInString(details) > 500 {
+		return "", "", ErrInvalid
+	}
+
+	return reason, details, nil
+}
+
+// createReport stores an open report. Everybody can report a thing only once.
+func (s *Service) createReport(tx *gorm.DB, report models.Report) error {
+	exists, err := repository.HasReport(tx, &report)
+	if err != nil {
+		return mapDBError(err)
+	}
+
+	if exists {
+		return ErrConflict
+	}
+
+	report.Status = "open"
+	report.CreatedAt = s.Now()
+
+	return mapDBError(repository.CreateReport(tx, &report))
+}
+
+// Report reports a visible content item of somebody else in an open city.
+func (s *Service) Report(reporterID, contentID uint, reason, details string) error {
+	if reporterID == 0 || contentID == 0 {
 		return ErrInvalid
+	}
+
+	reason, details, err := reportText(reason, details)
+	if err != nil {
+		return err
 	}
 
 	return s.DB.Transaction(func(tx *gorm.DB) error {
@@ -46,7 +74,7 @@ func (s *Service) Report(reporterID, contentID uint, reason, details string) err
 			return mapDBError(err)
 		}
 
-		if content.Status != models.ContentStatusVisible {
+		if content.Status != models.ContentStatusVisible || content.AuthorID == reporterID {
 			return ErrNotAllowed
 		}
 
@@ -54,26 +82,64 @@ func (s *Service) Report(reporterID, contentID uint, reason, details string) err
 			return err
 		}
 
-		exists, err := repository.HasOpenReport(tx, reporterID, contentID)
-		if err != nil {
+		return s.createReport(tx, models.Report{
+			ReporterID: reporterID,
+			ContentID:  &contentID,
+			Reason:     reason,
+			Details:    details,
+		})
+	})
+}
+
+// ReportUser reports another person.
+func (s *Service) ReportUser(reporterID, userID uint, reason, details string) error {
+	if reporterID == 0 || userID == 0 {
+		return ErrInvalid
+	}
+
+	reason, details, err := reportText(reason, details)
+	if err != nil {
+		return err
+	}
+
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		if err := s.ensureCanWrite(tx, reporterID); err != nil {
+			return err
+		}
+
+		if reporterID == userID {
+			return ErrNotAllowed
+		}
+
+		if _, err := repository.GetUserByID(tx, userID); err != nil {
 			return mapDBError(err)
 		}
 
-		if exists {
-			return ErrConflict
-		}
-
-		report := models.Report{
-			ReporterID: reporterID,
-			ContentID:  contentID,
-			Reason:     reason,
-			Details:    details,
-			Status:     "open",
-			CreatedAt:  s.Now(),
-		}
-
-		return mapDBError(repository.CreateReport(tx, &report))
+		return s.createReport(tx, models.Report{
+			ReporterID:   reporterID,
+			TargetUserID: &userID,
+			Reason:       reason,
+			Details:      details,
+		})
 	})
+}
+
+// ReportCat reports a cat. There are no cats until T113 adds their table, so
+// every cat is unknown. The other checks already work as they will then.
+func (s *Service) ReportCat(reporterID, catID uint, reason, details string) error {
+	if reporterID == 0 || catID == 0 {
+		return ErrInvalid
+	}
+
+	if _, _, err := reportText(reason, details); err != nil {
+		return err
+	}
+
+	if err := s.ensureCanWrite(s.DB, reporterID); err != nil {
+		return err
+	}
+
+	return ErrNotFound
 }
 
 func (s *Service) OpenReports(actorID, cityID uint) ([]models.Report, error) {
@@ -105,6 +171,33 @@ func (s *Service) OpenReports(actorID, cityID uint) ([]models.Report, error) {
 	return reports, nil
 }
 
+// canResolve checks reports.review for the city of the reported content. People
+// belong to no city, so a report about one needs it for every city, and
+// upholding it also needs users.ban.
+func (s *Service) canResolve(tx *gorm.DB, actorID uint, report models.Report, upheld bool) error {
+	if report.ContentID == nil {
+		if err := s.can(tx, actorID, PermReportsReview, nil); err != nil {
+			return err
+		}
+		if upheld {
+			return s.can(tx, actorID, PermUsersBan, nil)
+		}
+		return nil
+	}
+
+	content, err := repository.GetReportContent(tx, *report.ContentID)
+	if err != nil {
+		return mapDBError(err)
+	}
+
+	var neighborhood models.Neighborhood
+	if err := tx.First(&neighborhood, content.NeighborhoodID).Error; err != nil {
+		return mapDBError(err)
+	}
+
+	return s.can(tx, actorID, PermReportsReview, &neighborhood.CityID)
+}
+
 func (s *Service) Resolve(actorID, reportID uint, upheld bool) error {
 	if actorID == 0 || reportID == 0 {
 		return ErrInvalid
@@ -116,17 +209,7 @@ func (s *Service) Resolve(actorID, reportID uint, upheld bool) error {
 			return mapDBError(err)
 		}
 
-		content, err := repository.GetReportContent(tx, report.ContentID)
-		if err != nil {
-			return mapDBError(err)
-		}
-
-		var neighborhood models.Neighborhood
-		if err := tx.First(&neighborhood, content.NeighborhoodID).Error; err != nil {
-			return mapDBError(err)
-		}
-
-		if err := s.can(tx, actorID, PermReportsReview, &neighborhood.CityID); err != nil {
+		if err := s.canResolve(tx, actorID, report, upheld); err != nil {
 			return err
 		}
 
@@ -153,11 +236,12 @@ func (s *Service) Resolve(actorID, reportID uint, upheld bool) error {
 		}
 
 		return s.logAction(tx, models.ModerationAction{
-			ActorID:   actorID,
-			Action:    action,
-			ContentID: &report.ContentID,
-			Reason:    report.Reason,
-			CreatedAt: now,
+			ActorID:      actorID,
+			Action:       action,
+			ContentID:    report.ContentID,
+			TargetUserID: report.TargetUserID,
+			Reason:       report.Reason,
+			CreatedAt:    now,
 		})
 	})
 }
