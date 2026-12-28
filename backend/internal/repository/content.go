@@ -68,13 +68,13 @@ func ListNeighborhoodContent(tx *gorm.DB, neighborhoodID uint, kind, search, sor
 	return rows, total, err
 }
 
-// GetOpenContent returns one visible content item in an open city, or
-// gorm.ErrRecordNotFound.
+// GetOpenContent returns one visible content item in an open neighborhood of an
+// open city, or gorm.ErrRecordNotFound.
 func GetOpenContent(tx *gorm.DB, id uint) (ContentRow, error) {
 	var row ContentRow
 	err := selectContentRow(joinContentPlace(tx)).
-		Where("contents.id = ? AND contents.status = ? AND cities.status = ?",
-			id, models.ContentStatusVisible, "open").
+		Where("contents.id = ? AND contents.status = ? AND cities.status = ? AND neighborhoods.status = ?",
+			id, models.ContentStatusVisible, "open", "open").
 		Take(&row).Error
 	return row, err
 }
@@ -147,15 +147,15 @@ func selectContentRow(query *gorm.DB) *gorm.DB {
 		models.ContentStatusVisible, models.ContentStatusVisible)
 }
 
-// contentByUserScope filters visible content of one user in open cities.
-// kind is "posts" (non-comment content) or "replies" (comments with a visible
-// root post).
+// contentByUserScope filters visible content of one user in open neighborhoods
+// of open cities. kind is "posts" (non-comment content) or "replies" (comments
+// with a visible root post).
 func contentByUserScope(tx *gorm.DB, userID uint, kind string) *gorm.DB {
 	query := tx.Table("contents").
 		Joins("JOIN neighborhoods ON neighborhoods.id = contents.neighborhood_id").
 		Joins("JOIN cities ON cities.id = neighborhoods.city_id").
-		Where("contents.author_id = ? AND contents.status = ? AND cities.status = ?",
-			userID, models.ContentStatusVisible, "open")
+		Where("contents.author_id = ? AND contents.status = ? AND cities.status = ? AND neighborhoods.status = ?",
+			userID, models.ContentStatusVisible, "open", "open")
 	switch kind {
 	case "posts":
 		query = query.Where("contents.kind != ?", models.ContentKindComment)
@@ -168,8 +168,9 @@ func contentByUserScope(tx *gorm.DB, userID uint, kind string) *gorm.DB {
 	return query
 }
 
-// ListContentByUser returns one page of a user's visible content in open cities
-// plus the total number of matching rows, newest first.
+// ListContentByUser returns one page of a user's visible content in open
+// neighborhoods of open cities plus the total number of matching rows, newest
+// first.
 func ListContentByUser(tx *gorm.DB, userID uint, kind string, limit, offset int) ([]ContentRow, int64, error) {
 	var total int64
 	if err := contentByUserScope(tx, userID, kind).Count(&total).Error; err != nil {

@@ -40,13 +40,17 @@ type Report struct {
 
 // ModerationAction records a moderator's action.
 type ModerationAction struct {
-	ID           uint      `gorm:"primaryKey"`
-	ActorID      uint      `gorm:"not null"`
-	Action       string    `gorm:"size:30;not null"`
-	ContentID    *uint     `gorm:"index"`
-	TargetUserID *uint     `gorm:"index"`
-	Reason       string    `gorm:"size:300;not null"`
-	CreatedAt    time.Time `gorm:"not null"`
+	ID           uint   `gorm:"primaryKey"`
+	ActorID      uint   `gorm:"not null"`
+	Action       string `gorm:"size:30;not null"`
+	ContentID    *uint  `gorm:"index"`
+	TargetUserID *uint  `gorm:"index"`
+	CityID       *uint  `gorm:"index"`
+	// NeighborhoodID is set for a single neighborhood's log entry, so the
+	// activity feed can name its place; it is nil for batch and city logs.
+	NeighborhoodID *uint     `gorm:"index"`
+	Reason         string    `gorm:"size:300;not null"`
+	CreatedAt      time.Time `gorm:"not null"`
 
 	// Associations
 	Actor      User     `gorm:"foreignKey:ActorID;constraint:OnDelete:RESTRICT" json:"-"`
