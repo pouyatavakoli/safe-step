@@ -655,3 +655,43 @@ func TestCityStatus_ValidationAndPermission(t *testing.T) {
 	assertError(t, send(p.handler, http.MethodPatch, "/api/admin/cities/999999", `{"status":"open"}`, noPerm), http.StatusForbidden, "not_allowed")
 	assertError(t, send(p.handler, http.MethodPatch, path, `{"status":"bad"}`, noPerm), http.StatusForbidden, "not_allowed")
 }
+
+func TestAdminReports_LockedNeighborhoodCount(t *testing.T) {
+	p := adminTest(t)
+	city := adminCityByID(t, p.svc, p.ashford.CityID)
+	other := addAdminArea(t, p.svc.DB, city.ID, "Harbour Road", "harbour-road")
+	p.post(t, p.ashford.ID, "First post")
+	p.post(t, other.ID, "Second post")
+	report := p.report(t, nil, &p.writer.ID, "Unkind", 0)
+
+	counts := func() (float64, float64) {
+		t.Helper()
+		rows := assertReports(t, p.handler, "", p.ownerCookie, report)
+		adminUser, ok := rows[0]["user"].(map[string]any)
+		if !ok {
+			t.Fatalf("report user = %v, want object", rows[0]["user"])
+		}
+		profile := decodeObject(t, send(p.handler, http.MethodGet, fmt.Sprintf("/api/users/%d", p.writer.ID), "", nil), http.StatusOK)
+		adminCount, ok := adminUser["contribution_count"].(float64)
+		if !ok {
+			t.Fatalf("admin contribution_count = %v", adminUser["contribution_count"])
+		}
+		profileCount, ok := profile["contribution_count"].(float64)
+		if !ok {
+			t.Fatalf("profile contribution_count = %v", profile["contribution_count"])
+		}
+		return profileCount, adminCount
+	}
+
+	if profileCount, adminCount := counts(); profileCount != 2 || adminCount != 2 {
+		t.Fatalf("before locking: profile count = %v, admin count = %v, want 2 and 2", profileCount, adminCount)
+	}
+
+	manager := p.admin(t, &city.ID, service.PermNeighborhoodsManage)
+	assertDone(t, p.handler, http.MethodPatch, "/api/admin/cities/"+city.Slug+"/neighborhoods", fmt.Sprintf(`{"ids":[%d],"status":"locked"}`, other.ID), manager)
+
+	profileCount, adminCount := counts()
+	if profileCount != 1 || adminCount != profileCount {
+		t.Fatalf("after locking: profile count = %v, admin count = %v, want 1 and equal", profileCount, adminCount)
+	}
+}

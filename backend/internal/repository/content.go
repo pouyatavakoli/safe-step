@@ -319,8 +319,8 @@ func CountOpenCityContentByUsers(tx *gorm.DB, userIDs []uint) (map[uint]int, err
 	}
 	err := joinContentPlace(tx).
 		Select("contents.author_id, count(*) AS count").
-		Where("contents.author_id IN ? AND contents.status = ? AND cities.status = ?",
-			userIDs, models.ContentStatusVisible, "open").
+		Where("contents.author_id IN ? AND contents.status = ? AND cities.status = ? AND neighborhoods.status = ?",
+			userIDs, models.ContentStatusVisible, "open", "open").
 		Group("contents.author_id").
 		Scan(&rows).Error
 	for _, row := range rows {
