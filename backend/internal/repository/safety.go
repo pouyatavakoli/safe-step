@@ -69,6 +69,22 @@ func GetSafetyOption(tx *gorm.DB, id uint) (models.SafetyOption, error) {
 	return option, err
 }
 
+// LockSafetyDimension returns the dimension and locks its row until the
+// transaction ends.
+func LockSafetyDimension(tx *gorm.DB, id uint) (models.SafetyDimension, error) {
+	var dimension models.SafetyDimension
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&dimension, id).Error
+	return dimension, err
+}
+
+// LockSafetyOption returns the option and locks its row until the
+// transaction ends.
+func LockSafetyOption(tx *gorm.DB, id uint) (models.SafetyOption, error) {
+	var option models.SafetyOption
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&option, id).Error
+	return option, err
+}
+
 func ListSafetyOptionsByIDs(tx *gorm.DB, ids []uint) ([]models.SafetyOption, error) {
 	options := []models.SafetyOption{}
 	if len(ids) == 0 {
