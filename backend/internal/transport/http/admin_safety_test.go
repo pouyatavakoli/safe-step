@@ -255,6 +255,7 @@ func TestUpdateDimension_AuthorizationAndValidation(t *testing.T) {
 		{`not json`, "malformed"},
 		{`{"label":"A"}{"label":"B"}`, "two values"},
 		{tooLong, "too long"},
+		{`{"label":"a\u0000b"}`, "NUL"},
 	} {
 		assertError(t, send(f.handler, http.MethodPatch, path, tc.body, f.ownerCookie), http.StatusBadRequest, "invalid")
 	}
@@ -365,6 +366,7 @@ func TestAddOption_AuthorizationAndValidation(t *testing.T) {
 		{`{"label":"Valid","is_active":false}`, "unknown field"},
 		{`not json`, "malformed"},
 		{tooLong, "too long"},
+		{`{"label":"a\u0000b"}`, "NUL"},
 	} {
 		assertError(t, send(f.handler, http.MethodPost, path, tc.body, f.ownerCookie), http.StatusBadRequest, "invalid")
 	}
@@ -435,6 +437,7 @@ func TestUpdateOption_AuthorizationAndValidation(t *testing.T) {
 		{`{"dimension_id":2}`, "unknown field"},
 		{`not json`, "malformed"},
 		{tooLong, "too long"},
+		{`{"label":"a\u0000b"}`, "NUL"},
 	} {
 		assertError(t, send(f.handler, http.MethodPatch, path, tc.body, f.ownerCookie), http.StatusBadRequest, "invalid")
 	}
