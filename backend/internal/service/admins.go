@@ -457,3 +457,50 @@ func (s *Service) GrantsOf(actorID, adminID uint) ([]models.AdminGrant, error) {
 
 	return grants, nil
 }
+
+// TeamMember is an active admin with the permissions they hold.
+type TeamMember struct {
+	AdminUser
+	Permissions []PermissionGrant
+}
+
+// Team returns the owner and every active admin. Requires admins.manage.
+func (s *Service) Team(actorID uint) ([]TeamMember, error) {
+	if err := s.can(s.DB, actorID, PermAdminsManage, nil); err != nil {
+		return nil, err
+	}
+	ids, err := repository.ListActiveAdminIDs(s.DB)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	users, err := s.adminUsers(ids)
+	if err != nil {
+		return nil, err
+	}
+	grants, err := repository.ListHeldGrants(s.DB, ids)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	held := map[uint][]PermissionGrant{}
+	for _, g := range grants {
+		held[g.AdminID] = append(held[g.AdminID], PermissionGrant{ID: int64(g.ID), Key: g.Key, CityID: g.CityID, CitySlug: g.CitySlug})
+	}
+	team := make([]TeamMember, 0, len(ids))
+	for _, id := range ids {
+		user, ok := users[id]
+		if !ok {
+			continue
+		}
+		member := TeamMember{AdminUser: user, Permissions: held[id]}
+		if user.Role == RoleOwner {
+			// The owner holds every permission without a grant.
+			access, err := s.Access(id)
+			if err != nil {
+				return nil, err
+			}
+			member.Permissions = access.Permissions
+		}
+		team = append(team, member)
+	}
+	return team, nil
+}

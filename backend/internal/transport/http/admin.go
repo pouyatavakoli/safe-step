@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 )
 
@@ -398,108 +397,19 @@ type teamMemberResponse struct {
 
 func (a *adminAPI) team(w http.ResponseWriter, r *http.Request) {
 	user, _ := currentUser(r.Context())
-	// GrantsOf skips the admins.manage check when looking at your own grants,
-	// so check it once for the whole team list.
-	if err := a.service.Can(user.ID, service.PermAdminsManage, nil); err != nil {
-		a.writeError(w, err)
-		return
-	}
-
-	// Read-only lookups below assemble rows that GrantsOf leaves unloaded
-	// (permission keys, city slugs and active bans) without changing service.
-	var users []models.User
-	if err := a.service.DB.Where("is_admin = ? AND removed_at IS NULL", true).Order("id ASC").Find(&users).Error; err != nil {
-		a.writeError(w, err)
-		return
-	}
-	ids := make([]uint, 0, len(users))
-	for _, u := range users {
-		ids = append(ids, u.ID)
-	}
-
-	bans := map[uint]*models.Ban{}
-	if len(ids) > 0 {
-		var rows []models.Ban
-		if err := a.service.DB.Where("user_id IN ? AND lifted_at IS NULL AND (ends_at IS NULL OR ends_at > ?)", ids, a.service.Now()).
-			Order("id ASC").Find(&rows).Error; err != nil {
-			a.writeError(w, err)
-			return
-		}
-		for i := range rows {
-			bans[rows[i].UserID] = &rows[i]
-		}
-	}
-
-	var permissionRows []models.Permission
-	if err := a.service.DB.Find(&permissionRows).Error; err != nil {
-		a.writeError(w, err)
-		return
-	}
-	permissionKeys := make(map[uint]string, len(permissionRows))
-	for _, p := range permissionRows {
-		permissionKeys[p.ID] = p.Key
-	}
-
-	cities, err := a.service.ListCities()
+	team, err := a.service.Team(user.ID)
 	if err != nil {
 		a.writeError(w, err)
 		return
 	}
-	citySlugs := make(map[uint]string, len(cities))
-	for _, c := range cities {
-		citySlugs[c.ID] = c.Slug
-	}
-
-	list := make([]teamMemberResponse, 0, len(users))
-	for _, u := range users {
-		role := service.RoleAdmin
-		if u.IsOwner != nil && *u.IsOwner {
-			role = service.RoleOwner
-		}
-		contributions, err := a.service.ContributionCount(u.ID)
-		if err != nil {
-			a.writeError(w, err)
-			return
-		}
+	list := make([]teamMemberResponse, 0, len(team))
+	for _, member := range team {
 		item := teamMemberResponse{
-			adminUserResponse: newAdminUserResponse(service.AdminUser{
-				User:              u,
-				ContributionCount: contributions,
-				Role:              role,
-				Ban:               bans[u.ID],
-			}),
-			Permissions: []permissionResponse{},
+			adminUserResponse: newAdminUserResponse(member.AdminUser),
+			Permissions:       make([]permissionResponse, 0, len(member.Permissions)),
 		}
-		if role == service.RoleOwner {
-			// The owner holds every permission without grants; Access leaves
-			// them empty if the owner is banned, like the sample API.
-			access, err := a.service.Access(u.ID)
-			if err != nil {
-				a.writeError(w, err)
-				return
-			}
-			for _, p := range access.Permissions {
-				item.Permissions = append(item.Permissions, permissionResponse{
-					ID: p.ID, Key: p.Key, CityID: p.CityID, CitySlug: p.CitySlug,
-				})
-			}
-		} else {
-			// GrantsOf returns active grants whether or not a ban pauses them,
-			// which is what the team page needs to judge removal scope.
-			grants, err := a.service.GrantsOf(user.ID, u.ID)
-			if err != nil {
-				a.writeError(w, err)
-				return
-			}
-			for _, g := range grants {
-				perm := permissionResponse{ID: int64(g.ID), Key: permissionKeys[g.PermissionID], CityID: g.CityID}
-				if g.CityID != nil {
-					if slug, ok := citySlugs[*g.CityID]; ok {
-						perm.CitySlug = &slug
-					}
-				}
-				item.Permissions = append(item.Permissions, perm)
-			}
+		for _, p := range member.Permissions {
+			item.Permissions = append(item.Permissions, permissionResponse{ID: p.ID, Key: p.Key, CityID: p.CityID, CitySlug: p.CitySlug})
 		}
 		list = append(list, item)
 	}
