@@ -517,6 +517,21 @@ func TestCreateCity_DuplicateSlug(t *testing.T) {
 	}
 }
 
+func TestCreateCity_InvalidName(t *testing.T) {
+	p := adminTest(t)
+	cookie := p.admin(t, nil, service.PermCitiesManage)
+
+	assertError(t, send(p.handler, http.MethodPost, "/api/admin/cities", `{"name":"a\u0000b","slug":"nul"}`, cookie), http.StatusBadRequest, "invalid")
+
+	var count int64
+	if err := p.svc.DB.Model(&models.City{}).Count(&count).Error; err != nil {
+		t.Fatalf("count cities: %v", err)
+	}
+	if count != 2 {
+		t.Fatalf("cities count = %d, want 2 (no new city saved)", count)
+	}
+}
+
 func TestCreateCity_Validation(t *testing.T) {
 	p := adminTest(t)
 	cookie := p.admin(t, nil, service.PermCitiesManage)

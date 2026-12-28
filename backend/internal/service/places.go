@@ -49,7 +49,7 @@ func (s *Service) saveCity(tx *gorm.DB, actorID uint, city *models.City) error {
 
 	name := strings.TrimSpace(city.Name)
 	slug := strings.TrimSpace(city.Slug)
-	if name == "" || utf8.RuneCountInString(name) > maxNameLen {
+	if name == "" || !validText(name) || utf8.RuneCountInString(name) > maxNameLen {
 		return ErrInvalid
 	}
 	if slug == "" || utf8.RuneCountInString(slug) > maxSlugLen || !slugRe.MatchString(slug) {
