@@ -1,9 +1,14 @@
 package httpapi
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
+	"unicode/utf8"
 
+	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 )
 
@@ -175,6 +180,224 @@ func (a *adminAPI) resolveReport(w http.ResponseWriter, r *http.Request) {
 	}
 	user, _ := currentUser(r.Context())
 	if err := a.service.Resolve(user.ID, id, *req.Upheld); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// safetyLabel checks the 1 to 60 character label rule for dimensions and options.
+func safetyLabel(value string) (string, error) {
+	label := strings.TrimSpace(value)
+	if label == "" || utf8.RuneCountInString(label) > 60 {
+		return "", service.ErrInvalid
+	}
+	return label, nil
+}
+
+type updateDimensionRequest struct {
+	// RawMessage distinguishes an omitted label from an explicit null.
+	Label      json.RawMessage `json:"label"`
+	IsActive   *bool           `json:"is_active"`
+	IsRequired *bool           `json:"is_required"`
+}
+
+func (a *adminAPI) updateDimension(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.Can(user.ID, service.PermSafetyManage, nil); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	var req updateDimensionRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+
+	dims, err := a.service.AllDimensions()
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	var dimension *models.SafetyDimension
+	for i := range dims {
+		if dims[i].ID == id {
+			dimension = &dims[i].SafetyDimension
+			break
+		}
+	}
+	if dimension == nil {
+		a.writeError(w, service.ErrNotFound)
+		return
+	}
+	if req.Label != nil {
+		var label string
+		if err := json.Unmarshal(req.Label, &label); err != nil {
+			a.writeError(w, service.ErrInvalid)
+			return
+		}
+		label, err := safetyLabel(label)
+		if err != nil {
+			a.writeError(w, err)
+			return
+		}
+		dimension.Label = label
+	}
+	if req.IsActive != nil {
+		dimension.IsActive = *req.IsActive
+	}
+	if req.IsRequired != nil {
+		dimension.IsRequired = *req.IsRequired
+	}
+	if err := a.service.SaveDimension(user.ID, dimension); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type addOptionRequest struct {
+	Label string `json:"label"`
+}
+
+func (a *adminAPI) addOption(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.Can(user.ID, service.PermSafetyManage, nil); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	var req addOptionRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+
+	dims, err := a.service.AllDimensions()
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	var target *int
+	for i := range dims {
+		if dims[i].ID == id {
+			target = &i
+			break
+		}
+	}
+	if target == nil {
+		a.writeError(w, service.ErrNotFound)
+		return
+	}
+	label, err := safetyLabel(req.Label)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	for _, opt := range dims[*target].Options {
+		if opt.Label == label {
+			a.writeError(w, service.ErrConflict)
+			return
+		}
+	}
+
+	sortOrder := 1
+	for _, opt := range dims[*target].Options {
+		if opt.SortOrder >= sortOrder {
+			sortOrder = opt.SortOrder + 1
+		}
+	}
+	var maxID uint
+	for _, d := range dims {
+		for _, opt := range d.Options {
+			if opt.ID > maxID {
+				maxID = opt.ID
+			}
+		}
+	}
+	option := models.SafetyOption{
+		DimensionID: id,
+		Key:         fmt.Sprintf("option_%d", maxID+1),
+		Label:       label,
+		IsActive:    true,
+		SortOrder:   sortOrder,
+	}
+	if err := a.service.SaveOption(user.ID, &option); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	a.writeJSON(w, http.StatusCreated, struct{}{})
+}
+
+type updateOptionRequest struct {
+	Label    json.RawMessage `json:"label"`
+	IsActive *bool           `json:"is_active"`
+}
+
+func (a *adminAPI) updateOption(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.Can(user.ID, service.PermSafetyManage, nil); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	var req updateOptionRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+
+	dims, err := a.service.AllDimensions()
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	var option *models.SafetyOption
+	for i := range dims {
+		for j := range dims[i].Options {
+			if dims[i].Options[j].ID == id {
+				option = &dims[i].Options[j]
+				break
+			}
+		}
+		if option != nil {
+			break
+		}
+	}
+	if option == nil {
+		a.writeError(w, service.ErrNotFound)
+		return
+	}
+	if req.Label != nil {
+		var label string
+		if err := json.Unmarshal(req.Label, &label); err != nil {
+			a.writeError(w, service.ErrInvalid)
+			return
+		}
+		label, err := safetyLabel(label)
+		if err != nil {
+			a.writeError(w, err)
+			return
+		}
+		option.Label = label
+	}
+	if req.IsActive != nil {
+		option.IsActive = *req.IsActive
+	}
+	if err := a.service.SaveOption(user.ID, option); err != nil {
 		a.writeError(w, err)
 		return
 	}
