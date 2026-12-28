@@ -5,55 +5,145 @@ import (
 	"gorm.io/gorm"
 )
 
-// ListVisibleContent returns visible content for a neighborhood, sorted and
-// paginated in SQL. kind=="" or kind=="all" means all visible non-comment
-// content; otherwise the rows are filtered to that exact kind (comment
-// included when explicitly requested).
-func ListVisibleContent(tx *gorm.DB, neighborhoodID uint, kind, sortBy string, limit, offset int) ([]models.Content, error) {
-	var contents []models.Content
-	query := tx.Model(&models.Content{}).
-		Where("neighborhood_id = ? AND status = ?", neighborhoodID, models.ContentStatusVisible)
-	switch {
-	case kind == "" || kind == "all":
-		query = query.Where("kind != ?", models.ContentKindComment)
-	default:
-		query = query.Where("kind = ?", kind)
-	}
+// orderContent sorts contents by new, top or hot, as in docs/RULES.md.
+func orderContent(query *gorm.DB, sortBy string) *gorm.DB {
 	switch sortBy {
 	case "new":
-		query = query.Order("created_at DESC, id DESC")
+		return query.Order("contents.created_at DESC, contents.id DESC")
 	case "top":
-		query = query.Order("score DESC, created_at DESC, id DESC")
+		return query.Order("contents.score DESC, contents.created_at DESC, contents.id DESC")
 	case "hot":
-		query = query.Order(
-			"(CASE WHEN score > 0 THEN 1 WHEN score < 0 THEN -1 ELSE 0 END) * " +
-				"(LOG(GREATEST(ABS(score), 1)) / LOG(10)) + " +
-				"FLOOR(EXTRACT(epoch FROM created_at)) / 45000.0 DESC, id DESC",
+		return query.Order(
+			"(CASE WHEN contents.score > 0 THEN 1 WHEN contents.score < 0 THEN -1 ELSE 0 END) * " +
+				"(LOG(GREATEST(ABS(contents.score), 1)) / LOG(10)) + " +
+				"FLOOR(EXTRACT(epoch FROM contents.created_at)) / 45000.0 DESC, contents.id DESC",
 		)
 	}
-	if limit > 0 {
-		query = query.Limit(limit)
-	}
-	if offset > 0 {
-		query = query.Offset(offset)
-	}
-	if err := query.Find(&contents).Error; err != nil {
-		return nil, err
-	}
-	if contents == nil {
-		contents = []models.Content{}
-	}
-	return contents, nil
+	return query
 }
 
-// ContentByUserRow is one visible content item of a user in an open city,
-// together with the place slugs, author name and visible reply count.
-type ContentByUserRow struct {
+// ListVisibleContent returns the visible content of one kind in a neighborhood.
+func ListVisibleContent(tx *gorm.DB, neighborhoodID uint, kind, sortBy string, limit int) ([]models.Content, error) {
+	contents := []models.Content{}
+	query := tx.Where("neighborhood_id = ? AND status = ? AND kind = ?",
+		neighborhoodID, models.ContentStatusVisible, kind)
+	err := orderContent(query, sortBy).Limit(limit).Find(&contents).Error
+	return contents, err
+}
+
+// ListNeighborhoodContent returns one page of the posts in a neighborhood and
+// the total number of them. An empty kind means every kind except comments.
+//
+// Hidden posts stay in the list while they have visible replies, so that the
+// replies can still be read. A hidden post shows no text and no author, so a
+// search never finds it.
+func ListNeighborhoodContent(tx *gorm.DB, neighborhoodID uint, kind, search, sortBy string, limit, offset int) ([]ContentRow, int64, error) {
+	scope := func() *gorm.DB {
+		query := tx.Table("contents").
+			Joins("JOIN users ON users.id = contents.author_id").
+			Where("contents.neighborhood_id = ? AND contents.kind != ?", neighborhoodID, models.ContentKindComment)
+		if kind != "" {
+			query = query.Where("contents.kind = ?", kind)
+		}
+		if search == "" {
+			return query.Where(
+				"(contents.status = ? OR EXISTS (SELECT 1 FROM contents AS r WHERE r.root_id = contents.id AND r.status = ?))",
+				models.ContentStatusVisible, models.ContentStatusVisible)
+		}
+		like := "%" + escapeLike(search) + "%"
+		return query.Where("contents.status = ?", models.ContentStatusVisible).
+			Where("(contents.title ILIKE ? ESCAPE '\\' OR contents.body ILIKE ? ESCAPE '\\' OR users.display_name ILIKE ? ESCAPE '\\')",
+				like, like, like)
+	}
+
+	var total int64
+	if err := scope().Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	rows := []ContentRow{}
+	query := selectContentRow(scope().
+		Joins("JOIN neighborhoods ON neighborhoods.id = contents.neighborhood_id").
+		Joins("JOIN cities ON cities.id = neighborhoods.city_id"))
+	err := orderContent(query, sortBy).Limit(limit).Offset(offset).Scan(&rows).Error
+	return rows, total, err
+}
+
+// GetOpenContent returns one visible content item in an open city, or
+// gorm.ErrRecordNotFound.
+func GetOpenContent(tx *gorm.DB, id uint) (ContentRow, error) {
+	var row ContentRow
+	err := selectContentRow(joinContentPlace(tx)).
+		Where("contents.id = ? AND contents.status = ? AND cities.status = ?",
+			id, models.ContentStatusVisible, "open").
+		Take(&row).Error
+	return row, err
+}
+
+// ListThreadContent returns every comment under a root post, in no order.
+func ListThreadContent(tx *gorm.DB, rootID uint) ([]ContentRow, error) {
+	rows := []ContentRow{}
+	err := selectContentRow(joinContentPlace(tx)).
+		Where("contents.root_id = ?", rootID).
+		Scan(&rows).Error
+	return rows, err
+}
+
+// ListContentNeighbors returns the visible posts right before and after a post
+// in the order from new to old. Either is nil at the end of the list.
+func ListContentNeighbors(tx *gorm.DB, post models.Content) (previous, next *models.Content, err error) {
+	beside := func(compare, order string) (*models.Content, error) {
+		var rows []models.Content
+		err := tx.Where("neighborhood_id = ? AND status = ? AND kind != ?",
+			post.NeighborhoodID, models.ContentStatusVisible, models.ContentKindComment).
+			Where("(created_at, id) "+compare+" (?, ?)", post.CreatedAt, post.ID).
+			Order("created_at " + order + ", id " + order).
+			Limit(1).
+			Find(&rows).Error
+		if err != nil || len(rows) == 0 {
+			return nil, err
+		}
+		return &rows[0], nil
+	}
+	if previous, err = beside(">", "ASC"); err != nil {
+		return nil, nil, err
+	}
+	if next, err = beside("<", "DESC"); err != nil {
+		return nil, nil, err
+	}
+	return previous, next, nil
+}
+
+// ContentRow is one content item together with the place slugs, author name and
+// visible reply count.
+type ContentRow struct {
 	models.Content
 	CitySlug         string
 	NeighborhoodSlug string
 	AuthorName       string
 	ReplyCount       int
+}
+
+// joinContentPlace starts a query over contents with every table that
+// selectContentRow reads.
+func joinContentPlace(tx *gorm.DB) *gorm.DB {
+	return tx.Table("contents").
+		Joins("JOIN neighborhoods ON neighborhoods.id = contents.neighborhood_id").
+		Joins("JOIN cities ON cities.id = neighborhoods.city_id").
+		Joins("JOIN users ON users.id = contents.author_id")
+}
+
+// selectContentRow selects the columns of a ContentRow. The query must join
+// neighborhoods, cities and users. A comment counts its direct replies and a
+// post counts its whole thread.
+func selectContentRow(query *gorm.DB) *gorm.DB {
+	return query.Select(`contents.*, cities.slug AS city_slug, neighborhoods.slug AS neighborhood_slug,
+		users.display_name AS author_name,
+		(CASE WHEN contents.kind = 'comment' THEN
+			(SELECT count(*) FROM contents AS r WHERE r.parent_id = contents.id AND r.status = ?)
+		ELSE
+			(SELECT count(*) FROM contents AS r WHERE r.root_id = contents.id AND r.status = ?)
+		END) AS reply_count`,
+		models.ContentStatusVisible, models.ContentStatusVisible)
 }
 
 // contentByUserScope filters visible content of one user in open cities.
@@ -79,22 +169,14 @@ func contentByUserScope(tx *gorm.DB, userID uint, kind string) *gorm.DB {
 
 // ListContentByUser returns one page of a user's visible content in open cities
 // plus the total number of matching rows, newest first.
-func ListContentByUser(tx *gorm.DB, userID uint, kind string, limit, offset int) ([]ContentByUserRow, int64, error) {
+func ListContentByUser(tx *gorm.DB, userID uint, kind string, limit, offset int) ([]ContentRow, int64, error) {
 	var total int64
 	if err := contentByUserScope(tx, userID, kind).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
-	rows := []ContentByUserRow{}
-	err := contentByUserScope(tx, userID, kind).
-		Select(`contents.*, cities.slug AS city_slug, neighborhoods.slug AS neighborhood_slug,
-			users.display_name AS author_name,
-			(CASE WHEN contents.kind = 'comment' THEN
-				(SELECT count(*) FROM contents AS r WHERE r.parent_id = contents.id AND r.status = ?)
-			ELSE
-				(SELECT count(*) FROM contents AS r WHERE r.root_id = contents.id AND r.status = ?)
-			END) AS reply_count`,
-			models.ContentStatusVisible, models.ContentStatusVisible).
-		Joins("JOIN users ON users.id = contents.author_id").
+	rows := []ContentRow{}
+	err := selectContentRow(contentByUserScope(tx, userID, kind).
+		Joins("JOIN users ON users.id = contents.author_id")).
 		Order("contents.created_at DESC, contents.id DESC").
 		Limit(limit).Offset(offset).
 		Scan(&rows).Error
@@ -155,16 +237,4 @@ func ContentVotesByUser(tx *gorm.DB, userID uint, contentIDs []uint) (map[uint]i
 		result[row.ContentID] = row.Value
 	}
 	return result, nil
-}
-
-// ThreadDescendants returns every comment whose root_id is rootID, all statuses.
-func ThreadDescendants(tx *gorm.DB, rootID uint) ([]models.Content, error) {
-	var descendants []models.Content
-	if err := tx.Where("root_id = ?", rootID).Find(&descendants).Error; err != nil {
-		return nil, err
-	}
-	if descendants == nil {
-		descendants = []models.Content{}
-	}
-	return descendants, nil
 }
