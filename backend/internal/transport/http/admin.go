@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 )
 
@@ -365,12 +364,8 @@ type settingResponse struct {
 
 func (a *adminAPI) settings(w http.ResponseWriter, r *http.Request) {
 	user, _ := currentUser(r.Context())
-	if err := a.service.Can(user.ID, service.PermSettingsManage, nil); err != nil {
-		a.writeError(w, err)
-		return
-	}
-	var rows []models.ScoringSetting
-	if err := a.service.DB.Order("key ASC").Find(&rows).Error; err != nil {
+	rows, err := a.service.Settings(user.ID)
+	if err != nil {
 		a.writeError(w, err)
 		return
 	}
