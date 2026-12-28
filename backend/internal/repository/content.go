@@ -252,6 +252,60 @@ func ListContentRows(tx *gorm.DB, ids []uint) ([]ContentRow, error) {
 	return rows, err
 }
 
+// AdminContentFilter says which content an admin wants to see.
+type AdminContentFilter struct {
+	Scope  CityScope
+	Kind   string
+	Status string
+	// City is a city slug. Empty means every city in scope.
+	City string
+	// Search matches the title, body, author name or place names.
+	Search string
+}
+
+// adminContentScope starts a query over the content an admin may see. Content
+// that its author deleted stays out, while removed content stays readable.
+func adminContentScope(tx *gorm.DB, filter AdminContentFilter) *gorm.DB {
+	query := joinContentPlace(tx).
+		Where("contents.status != ?", models.ContentStatusDeleted)
+	if !filter.Scope.All {
+		query = query.Where("neighborhoods.city_id IN ?", filter.Scope.IDs)
+	}
+	if filter.Kind != "" {
+		query = query.Where("contents.kind = ?", filter.Kind)
+	}
+	if filter.Status != "" {
+		query = query.Where("contents.status = ?", filter.Status)
+	}
+	if filter.City != "" {
+		query = query.Where("cities.slug = ?", filter.City)
+	}
+	if filter.Search != "" {
+		like := "%" + escapeLike(filter.Search) + "%"
+		query = query.Where(
+			"(contents.title ILIKE ? ESCAPE '\\' OR contents.body ILIKE ? ESCAPE '\\' OR "+
+				"users.display_name ILIKE ? ESCAPE '\\' OR neighborhoods.name ILIKE ? ESCAPE '\\' OR "+
+				"cities.name ILIKE ? ESCAPE '\\')",
+			like, like, like, like, like)
+	}
+	return query
+}
+
+// ListAdminContent returns one page of the content matching filter, newest
+// first, plus the total number of matching rows.
+func ListAdminContent(tx *gorm.DB, filter AdminContentFilter, limit, offset int) ([]ContentRow, int64, error) {
+	var total int64
+	if err := adminContentScope(tx, filter).Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	rows := []ContentRow{}
+	err := selectContentRow(adminContentScope(tx, filter)).
+		Order("contents.created_at DESC, contents.id DESC").
+		Limit(limit).Offset(offset).
+		Scan(&rows).Error
+	return rows, total, err
+}
+
 // CountOpenCityContentByUsers is CountOpenCityContentByUser for several users.
 // Users without content are absent.
 func CountOpenCityContentByUsers(tx *gorm.DB, userIDs []uint) (map[uint]int, error) {
