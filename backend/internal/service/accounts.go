@@ -23,7 +23,7 @@ import (
 func normalizeEmail(raw string) (string, error) {
 	email := strings.ToLower(strings.TrimSpace(raw))
 
-	if email == "" || len(email) > 254 {
+	if email == "" || len(email) > 254 || !validText(email) {
 		return "", ErrInvalid
 	}
 
@@ -44,7 +44,7 @@ func validatePassword(password string) error {
 func normalizeDisplayName(raw string) (string, error) {
 	name := strings.TrimSpace(raw)
 
-	if !utf8.ValidString(name) {
+	if !validText(name) {
 		return "", ErrInvalid
 	}
 
@@ -183,7 +183,7 @@ func (s *Service) UpdateProfile(
 	}
 
 	if bio != nil {
-		if !utf8.ValidString(*bio) {
+		if !validText(*bio) {
 			return models.User{}, ErrInvalid
 		}
 
@@ -195,7 +195,7 @@ func (s *Service) UpdateProfile(
 	}
 
 	if avatarURL != nil {
-		if !utf8.ValidString(*avatarURL) {
+		if !validText(*avatarURL) {
 			return models.User{}, ErrInvalid
 		}
 
@@ -502,6 +502,114 @@ func (s *Service) VerifyEmail(rawToken string) error {
 			return mapDBError(err)
 		}
 
+		return nil
+	})
+}
+
+// checkPassword returns the user when the password is theirs. A wrong password
+// is ErrNotAllowed.
+func (s *Service) checkPassword(userID uint, password string) (models.User, error) {
+	user, err := repository.GetUserByID(s.DB, userID)
+	if err != nil {
+		return models.User{}, mapDBError(err)
+	}
+	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)) != nil {
+		return models.User{}, ErrNotAllowed
+	}
+	return user, nil
+}
+
+// ChangeEmail gives a user a new, unverified email address. An address in use,
+// their own included, is ErrConflict.
+func (s *Service) ChangeEmail(userID uint, email, password string) error {
+	user, err := s.checkPassword(userID, password)
+	if err != nil {
+		return err
+	}
+	address, err := normalizeEmail(email)
+	if err != nil {
+		return err
+	}
+	if address == user.Email {
+		return ErrConflict
+	}
+
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		// A link that went to the old address must not verify the new one, or
+		// reset the password.
+		if err := repository.InvalidateUserTokens(tx, userID, s.Now()); err != nil {
+			return mapDBError(err)
+		}
+		return mapDBError(repository.UpdateUserProfile(tx, userID, map[string]any{
+			"email":       address,
+			"is_verified": false,
+		}))
+	})
+}
+
+// ChangePassword gives a user a new password and ends every session except the
+// one with keepToken.
+func (s *Service) ChangePassword(userID uint, current, password, keepToken string) error {
+	if _, err := s.checkPassword(userID, current); err != nil {
+		return err
+	}
+	if err := validatePassword(password); err != nil {
+		return err
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		if err := repository.UpdateUserPasswordHash(tx, userID, string(hash)); err != nil {
+			return mapDBError(err)
+		}
+		if err := repository.InvalidateUnusedPasswordResetTokens(tx, userID, s.Now()); err != nil {
+			return mapDBError(err)
+		}
+		return mapDBError(repository.DeleteOtherSessions(tx, userID, hashSessionToken(keepToken)))
+	})
+}
+
+// DeleteAccount deletes a user with their sessions, ratings, city links,
+// applications and grants. Their posts and votes stay without a name. The owner
+// cannot leave, which is ErrConflict.
+func (s *Service) DeleteAccount(userID uint, password string) error {
+	user, err := s.checkPassword(userID, password)
+	if err != nil {
+		return err
+	}
+	if user.IsOwner != nil && *user.IsOwner {
+		return ErrConflict
+	}
+
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		// The same locks in the same order as for a rating or a ban.
+		if err := repository.LockUserModeration(tx, userID); err != nil {
+			return mapDBError(err)
+		}
+		rated, err := repository.ListRatedNeighborhoodIDsByUser(tx, userID)
+		if err != nil {
+			return mapDBError(err)
+		}
+		for _, id := range rated {
+			if err := repository.LockNeighborhoodForScore(tx, id); err != nil {
+				return mapDBError(err)
+			}
+		}
+		if err := repository.LockRatersForScore(tx, rated); err != nil {
+			return mapDBError(err)
+		}
+
+		if err := repository.DeleteUser(tx, userID, s.Now()); err != nil {
+			return mapDBError(err)
+		}
+		for _, id := range rated {
+			if err := s.recalculate(tx, id); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 }

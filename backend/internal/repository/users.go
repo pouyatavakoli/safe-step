@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"fmt"
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -212,4 +213,43 @@ func ListUserCities(db *gorm.DB, userID uint) ([]models.UserCity, error) {
 	cities := []models.UserCity{}
 	err := db.Where("user_id = ?", userID).Order("city_id ASC").Find(&cities).Error
 	return cities, err
+}
+
+// InvalidateUserTokens ends every reset and verification link of a user that
+// was not used yet.
+func InvalidateUserTokens(tx *gorm.DB, userID uint, usedAt time.Time) error {
+	return tx.Model(&models.UserToken{}).
+		Where("user_id = ? AND used_at IS NULL", userID).
+		Update("used_at", usedAt).Error
+}
+
+// DeleteUser removes everything that belongs to a user and empties their row.
+// Posts, votes, reports and bans stay, and so does the row they point at.
+func DeleteUser(tx *gorm.DB, userID uint, now time.Time) error {
+	for _, owned := range []struct {
+		model  any
+		column string
+	}{
+		{&models.Session{}, "user_id"},
+		{&models.UserToken{}, "user_id"},
+		{&models.UserCity{}, "user_id"},
+		{&models.Rating{}, "user_id"},
+		{&models.AdminApplication{}, "user_id"},
+		{&models.AdminGrant{}, "admin_id"},
+	} {
+		if err := tx.Where(owned.column+" = ?", userID).Delete(owned.model).Error; err != nil {
+			return err
+		}
+	}
+	return tx.Model(&models.User{}).Where("id = ?", userID).Updates(map[string]any{
+		// Unique, and nobody can register it, because it is no email address.
+		"email":         fmt.Sprintf("deleted:%d", userID),
+		"password_hash": "",
+		"display_name":  "",
+		"bio":           "",
+		"avatar_url":    "",
+		"is_verified":   false,
+		"is_admin":      false,
+		"deleted_at":    now,
+	}).Error
 }

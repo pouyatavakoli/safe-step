@@ -90,6 +90,14 @@ func (s *Service) DeleteUserSessions(userID uint) error {
 	return mapDBError(repository.DeleteSessionsByUser(s.DB, userID))
 }
 
+// DeleteOtherSessions ends every session of one user except the one with this token.
+func (s *Service) DeleteOtherSessions(userID uint, keepToken string) error {
+	if userID == 0 {
+		return ErrInvalid
+	}
+	return mapDBError(repository.DeleteOtherSessions(s.DB, userID, hashSessionToken(keepToken)))
+}
+
 // DeleteExpiredSessions removes the sessions that can no longer be used.
 func (s *Service) DeleteExpiredSessions() error {
 	return mapDBError(repository.DeleteSessionsExpiredBy(s.DB, s.Now()))
