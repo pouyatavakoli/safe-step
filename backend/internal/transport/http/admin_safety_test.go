@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
@@ -105,6 +106,116 @@ func TestUpdateDimension_Valid(t *testing.T) {
 	}
 	if rows := decodeRows(t, send(f.handler, http.MethodGet, "/api/safety/dimensions", "", nil)); len(rows) != 1 || rows[0]["label"] != "What kind of trouble?" {
 		t.Fatalf("public dimensions after reactivation = %v", rows)
+	}
+}
+
+// runPair sends two requests at the same time and returns their status codes.
+func runPair(handler http.Handler, method, path, bodyA, bodyB string, cookie *http.Cookie) (int, int) {
+	start := make(chan struct{})
+	codes := [2]int{}
+	var wg sync.WaitGroup
+	for i, body := range []string{bodyA, bodyB} {
+		wg.Add(1)
+		go func(i int, body string) {
+			defer wg.Done()
+			<-start
+			codes[i] = send(handler, method, path, body, cookie).Code
+		}(i, body)
+	}
+	close(start)
+	wg.Wait()
+	return codes[0], codes[1]
+}
+
+func TestUpdateDimension_Simultaneous(t *testing.T) {
+	f := safetyAdminTest(t)
+	cookie := safetyManagerCookie(t, f)
+	path := safetyDimensionPath(f.dimension.ID)
+
+	for round := 0; round < 20; round++ {
+		// Reset to a known baseline so each round races a label change against a flag change.
+		if err := f.svc.DB.Model(&models.SafetyDimension{}).Where("id = ?", f.dimension.ID).
+			Updates(map[string]any{"label": "Old label", "is_active": true}).Error; err != nil {
+			t.Fatalf("reset dimension in round %d: %v", round, err)
+		}
+
+		codeA, codeB := runPair(f.handler, http.MethodPatch, path, `{"label":"New"}`, `{"is_active":false}`, cookie)
+		if codeA != http.StatusNoContent || codeB != http.StatusNoContent {
+			t.Fatalf("round %d statuses = %d and %d, want 204 and 204", round, codeA, codeB)
+		}
+		dim := safetyGetDimension(t, f.svc, f.dimension.ID)
+		if dim.Label != "New" || dim.IsActive {
+			t.Fatalf("round %d lost an update: label = %q, is_active = %v, want %q and false", round, dim.Label, dim.IsActive, "New")
+		}
+	}
+}
+
+func TestAddOption_Simultaneous(t *testing.T) {
+	f := safetyAdminTest(t)
+	cookie := safetyManagerCookie(t, f)
+	path := safetyOptionsPath(f.dimension.ID)
+
+	for round := 0; round < 20; round++ {
+		bodyA := fmt.Sprintf(`{"label":"Simultaneous A %d"}`, round)
+		bodyB := fmt.Sprintf(`{"label":"Simultaneous B %d"}`, round)
+		codeA, codeB := runPair(f.handler, http.MethodPost, path, bodyA, bodyB, cookie)
+		if codeA != http.StatusCreated || codeB != http.StatusCreated {
+			t.Fatalf("round %d statuses = %d and %d, want 201 and 201", round, codeA, codeB)
+		}
+	}
+
+	var options []models.SafetyOption
+	if err := f.svc.DB.Where("dimension_id = ?", f.dimension.ID).Find(&options).Error; err != nil {
+		t.Fatalf("list options: %v", err)
+	}
+	// The fixture's two options plus 2 new options per round.
+	if len(options) != 2+2*20 {
+		t.Fatalf("options count = %d, want %d", len(options), 2+2*20)
+	}
+	sortOrders := make(map[int]bool, len(options))
+	keys := make(map[string]bool, len(options))
+	labels := make(map[string]int, len(options))
+	for _, opt := range options {
+		if sortOrders[opt.SortOrder] {
+			t.Fatalf("duplicate sort_order %d among options", opt.SortOrder)
+		}
+		sortOrders[opt.SortOrder] = true
+		if keys[opt.Key] {
+			t.Fatalf("duplicate key %q among options", opt.Key)
+		}
+		keys[opt.Key] = true
+		labels[opt.Label]++
+	}
+	for round := 0; round < 20; round++ {
+		for _, label := range []string{
+			fmt.Sprintf("Simultaneous A %d", round),
+			fmt.Sprintf("Simultaneous B %d", round),
+		} {
+			if labels[label] != 1 {
+				t.Fatalf("label %q count = %d, want 1", label, labels[label])
+			}
+		}
+	}
+}
+
+func TestAddOption_SimultaneousDuplicate(t *testing.T) {
+	f := safetyAdminTest(t)
+	cookie := safetyManagerCookie(t, f)
+	path := safetyOptionsPath(f.dimension.ID)
+
+	for round := 0; round < 10; round++ {
+		label := fmt.Sprintf("Duplicate race %d", round)
+		body := fmt.Sprintf(`{"label":%q}`, label)
+		codeA, codeB := runPair(f.handler, http.MethodPost, path, body, body, cookie)
+		if (codeA != http.StatusCreated || codeB != http.StatusConflict) &&
+			(codeA != http.StatusConflict || codeB != http.StatusCreated) {
+			t.Fatalf("round %d statuses = %d and %d, want one 201 and one 409", round, codeA, codeB)
+		}
+		var count int64
+		if err := f.svc.DB.Model(&models.SafetyOption{}).
+			Where("dimension_id = ? AND label = ?", f.dimension.ID, label).Count(&count).Error; err != nil || count != 1 {
+			t.Fatalf("round %d rows with label %q = %d, err %v; want 1", round, label, count, err)
+		}
 	}
 }
 
@@ -329,6 +440,28 @@ func TestUpdateOption_AuthorizationAndValidation(t *testing.T) {
 	}
 	if got := safetyGetOption(t, f.svc, f.option1.ID); got != f.option1 {
 		t.Fatalf("invalid requests changed option: %+v", got)
+	}
+}
+
+func TestUpdateOption_Simultaneous(t *testing.T) {
+	f := safetyAdminTest(t)
+	cookie := safetyManagerCookie(t, f)
+	path := safetyOptionPath(f.option1.ID)
+
+	for round := 0; round < 20; round++ {
+		if err := f.svc.DB.Model(&models.SafetyOption{}).Where("id = ?", f.option1.ID).
+			Updates(map[string]any{"label": "Old option", "is_active": true}).Error; err != nil {
+			t.Fatalf("reset option in round %d: %v", round, err)
+		}
+
+		codeA, codeB := runPair(f.handler, http.MethodPatch, path, `{"label":"New option"}`, `{"is_active":false}`, cookie)
+		if codeA != http.StatusNoContent || codeB != http.StatusNoContent {
+			t.Fatalf("round %d statuses = %d and %d, want 204 and 204", round, codeA, codeB)
+		}
+		opt := safetyGetOption(t, f.svc, f.option1.ID)
+		if opt.Label != "New option" || opt.IsActive {
+			t.Fatalf("round %d lost an update: label = %q, is_active = %v, want %q and false", round, opt.Label, opt.IsActive, "New option")
+		}
 	}
 }
 
