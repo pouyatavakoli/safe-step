@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 )
 
@@ -242,6 +243,182 @@ func (a *adminAPI) decideApplication(w http.ResponseWriter, r *http.Request) {
 	}
 	user, _ := currentUser(r.Context())
 	if err := a.service.Decide(user.ID, id, *req.Approve); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// permissionResponse matches the frontend Permission type.
+type permissionResponse struct {
+	ID       int64   `json:"id"`
+	Key      string  `json:"key"`
+	CityID   *uint   `json:"city_id"`
+	CitySlug *string `json:"city_slug"`
+}
+
+// teamMemberResponse matches an AdminUser with the permissions they hold.
+type teamMemberResponse struct {
+	adminUserResponse
+	Permissions []permissionResponse `json:"permissions"`
+}
+
+func (a *adminAPI) team(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	// GrantsOf skips the admins.manage check when looking at your own grants,
+	// so check it once for the whole team list.
+	if err := a.service.Can(user.ID, service.PermAdminsManage, nil); err != nil {
+		a.writeError(w, err)
+		return
+	}
+
+	// Read-only lookups below assemble rows that GrantsOf leaves unloaded
+	// (permission keys, city slugs and active bans) without changing service.
+	var users []models.User
+	if err := a.service.DB.Where("is_admin = ? AND removed_at IS NULL", true).Order("id ASC").Find(&users).Error; err != nil {
+		a.writeError(w, err)
+		return
+	}
+	ids := make([]uint, 0, len(users))
+	for _, u := range users {
+		ids = append(ids, u.ID)
+	}
+
+	bans := map[uint]*models.Ban{}
+	if len(ids) > 0 {
+		var rows []models.Ban
+		if err := a.service.DB.Where("user_id IN ? AND lifted_at IS NULL AND (ends_at IS NULL OR ends_at > ?)", ids, a.service.Now()).
+			Order("id ASC").Find(&rows).Error; err != nil {
+			a.writeError(w, err)
+			return
+		}
+		for i := range rows {
+			bans[rows[i].UserID] = &rows[i]
+		}
+	}
+
+	var permissionRows []models.Permission
+	if err := a.service.DB.Find(&permissionRows).Error; err != nil {
+		a.writeError(w, err)
+		return
+	}
+	permissionKeys := make(map[uint]string, len(permissionRows))
+	for _, p := range permissionRows {
+		permissionKeys[p.ID] = p.Key
+	}
+
+	cities, err := a.service.ListCities()
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	citySlugs := make(map[uint]string, len(cities))
+	for _, c := range cities {
+		citySlugs[c.ID] = c.Slug
+	}
+
+	list := make([]teamMemberResponse, 0, len(users))
+	for _, u := range users {
+		role := service.RoleAdmin
+		if u.IsOwner != nil && *u.IsOwner {
+			role = service.RoleOwner
+		}
+		contributions, err := a.service.ContributionCount(u.ID)
+		if err != nil {
+			a.writeError(w, err)
+			return
+		}
+		item := teamMemberResponse{
+			adminUserResponse: newAdminUserResponse(service.AdminUser{
+				User:              u,
+				ContributionCount: contributions,
+				Role:              role,
+				Ban:               bans[u.ID],
+			}),
+			Permissions: []permissionResponse{},
+		}
+		if role == service.RoleOwner {
+			// The owner holds every permission without grants; Access leaves
+			// them empty if the owner is banned, like the sample API.
+			access, err := a.service.Access(u.ID)
+			if err != nil {
+				a.writeError(w, err)
+				return
+			}
+			for _, p := range access.Permissions {
+				item.Permissions = append(item.Permissions, permissionResponse{
+					ID: p.ID, Key: p.Key, CityID: p.CityID, CitySlug: p.CitySlug,
+				})
+			}
+		} else {
+			// GrantsOf returns active grants whether or not a ban pauses them,
+			// which is what the team page needs to judge removal scope.
+			grants, err := a.service.GrantsOf(user.ID, u.ID)
+			if err != nil {
+				a.writeError(w, err)
+				return
+			}
+			for _, g := range grants {
+				perm := permissionResponse{ID: int64(g.ID), Key: permissionKeys[g.PermissionID], CityID: g.CityID}
+				if g.CityID != nil {
+					if slug, ok := citySlugs[*g.CityID]; ok {
+						perm.CitySlug = &slug
+					}
+				}
+				item.Permissions = append(item.Permissions, perm)
+			}
+		}
+		list = append(list, item)
+	}
+	a.writeJSON(w, http.StatusOK, list)
+}
+
+func (a *adminAPI) removeAdmin(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.RemoveAdmin(user.ID, id); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type grantRequest struct {
+	Key    string `json:"key"`
+	CityID *uint  `json:"city_id"`
+}
+
+func (a *adminAPI) grantPermission(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	var req grantRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.Grant(user.ID, id, req.Key, req.CityID); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	a.writeJSON(w, http.StatusCreated, struct{}{})
+}
+
+func (a *adminAPI) revokeGrant(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.Revoke(user.ID, id); err != nil {
 		a.writeError(w, err)
 		return
 	}
