@@ -226,6 +226,20 @@ func (s *Service) DeleteNeighborhood(actorID, neighborhoodID uint) error {
 	})
 }
 
+// OpenNeighborhood finds a neighborhood by its slug and the slug of its city.
+// It returns ErrNotFound when either is unknown or the city is locked.
+func (s *Service) OpenNeighborhood(citySlug, slug string) (models.Neighborhood, error) {
+	// PostgreSQL refuses such text, and no slug contains it.
+	if !validText(citySlug) || !validText(slug) {
+		return models.Neighborhood{}, ErrNotFound
+	}
+	neighborhood, err := repository.GetOpenNeighborhood(s.DB, citySlug, slug)
+	if err != nil {
+		return models.Neighborhood{}, mapDBError(err)
+	}
+	return neighborhood, nil
+}
+
 // MapAreas returns neighborhoods of open cities with their stored score when
 // present, ordered by name then id. A trimmed, non-empty search filters by
 // case-insensitive substring of name or slug.
