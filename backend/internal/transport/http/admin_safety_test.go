@@ -640,6 +640,114 @@ func TestUpdateSetting_UnknownKey(t *testing.T) {
 	assertError(t, send(f.handler, http.MethodPut, adminSettingPath("unknown.setting"), `{"value":3}`, f.admin(t, nil, service.PermSafetyManage)), http.StatusForbidden, "not_allowed")
 }
 
+func TestUpdateSetting_Boundaries(t *testing.T) {
+	// adminSettingRules must match frontend/src/lib/settings.ts settingRules from
+	// PR #238: trust_max >= 0.25 (fractions allowed); every other setting an
+	// integer >= 1. Checked directly because service.SaveSetting would otherwise
+	// mask stale HTTP rules with the same 400 status.
+	wantRules := map[string]adminSettingRule{
+		"trust_max":          {min: 0.25},
+		"half_life_days":     {min: 1, whole: true},
+		"min_ratings":        {min: 1, whole: true},
+		"min_confirmations":  {min: 1, whole: true},
+		"ban_base_days":      {min: 1, whole: true},
+		"max_timed_bans":     {min: 1, whole: true},
+		"min_karma_to_apply": {min: 1, whole: true},
+	}
+	if len(adminSettingRules) != len(wantRules) {
+		t.Fatalf("adminSettingRules has %d entries, want %d: %v", len(adminSettingRules), len(wantRules), adminSettingRules)
+	}
+	for key, want := range wantRules {
+		got, ok := adminSettingRules[key]
+		if !ok || got != want {
+			t.Fatalf("adminSettingRules[%q] = %+v (present=%v), want %+v", key, got, ok, want)
+		}
+	}
+
+	f := safetyAdminTest(t)
+	seedAdminSettings(t, f.svc)
+	manager := f.admin(t, nil, service.PermSettingsManage)
+
+	wholeKeys := []string{
+		"half_life_days", "min_ratings", "min_confirmations",
+		"ban_base_days", "max_timed_bans", "min_karma_to_apply",
+	}
+	for _, cookie := range []*http.Cookie{f.ownerCookie, manager} {
+		// Minimum values (1 for whole settings, 0.25 for trust_max) are accepted.
+		assertDone(t, f.handler, http.MethodPut, adminSettingPath("trust_max"), `{"value":0.25}`, cookie)
+		if got := adminGetSetting(t, f.svc, "trust_max"); got != 0.25 {
+			t.Fatalf("trust_max minimum = %v, want 0.25", got)
+		}
+		for _, key := range wholeKeys {
+			assertDone(t, f.handler, http.MethodPut, adminSettingPath(key), `{"value":1}`, cookie)
+			if got := adminGetSetting(t, f.svc, key); got != 1 {
+				t.Fatalf("%s minimum = %v, want 1", key, got)
+			}
+			// Whole values written with .0 are integers in JSON and JS.
+			assertDone(t, f.handler, http.MethodPut, adminSettingPath(key), `{"value":2.0}`, cookie)
+			if got := adminGetSetting(t, f.svc, key); got != 2 {
+				t.Fatalf("%s value 2.0 = %v, want 2", key, got)
+			}
+		}
+	}
+	for _, key := range wholeKeys {
+		assertDone(t, f.handler, http.MethodPut, adminSettingPath(key), `{"value":1}`, f.ownerCookie)
+	}
+
+	// Fractions above the minimum are valid for trust_max only.
+	for _, body := range []string{`{"value":0.3}`, `{"value":0.5}`, `{"value":1.75}`, `{"value":3}`} {
+		assertDone(t, f.handler, http.MethodPut, adminSettingPath("trust_max"), body, f.ownerCookie)
+	}
+	// Typical valid values for whole settings are accepted and stored.
+	validWhole := map[string]string{
+		"half_life_days":     "365",
+		"min_ratings":        "5",
+		"min_confirmations":  "4",
+		"ban_base_days":      "2",
+		"max_timed_bans":     "6",
+		"min_karma_to_apply": "250",
+	}
+	for key, val := range validWhole {
+		assertDone(t, f.handler, http.MethodPut, adminSettingPath(key), `{"value":`+val+`}`, f.ownerCookie)
+	}
+
+	// Values below minimum and fractional values for whole settings give 400.
+	invalid := map[string][]string{
+		"trust_max": {`{"value":0.24}`, `{"value":0.2499}`, `{"value":0}`, `{"value":-0.25}`},
+	}
+	for _, key := range wholeKeys {
+		invalid[key] = []string{
+			`{"value":0}`, `{"value":-1}`, `{"value":0.5}`, `{"value":1.5}`, `{"value":1.0001}`,
+		}
+	}
+	before := map[string]float64{}
+	for _, s := range adminDefaultSettings {
+		before[s.key] = adminGetSetting(t, f.svc, s.key)
+	}
+	for key, bodies := range invalid {
+		for _, body := range bodies {
+			assertError(t, send(f.handler, http.MethodPut, adminSettingPath(key), body, f.ownerCookie), http.StatusBadRequest, "invalid")
+		}
+	}
+
+	// Unknown keys give 404 regardless of value validity, and are not in the rules map.
+	for _, key := range []string{"trust_min", "ban_base_day", "max_timed_ban", "half_life_day", "safety.manage", "settings.manage", "TRUST_MAX"} {
+		if _, ok := adminSettingRules[key]; ok {
+			t.Fatalf("unexpected unknown key %q in adminSettingRules", key)
+		}
+		for _, body := range []string{`{"value":1}`, `{"value":0}`, `{"value":1.5}`} {
+			assertError(t, send(f.handler, http.MethodPut, adminSettingPath(key), body, f.ownerCookie), http.StatusNotFound, "not_found")
+		}
+	}
+
+	// Failed requests never changed any stored value.
+	for key, want := range before {
+		if got := adminGetSetting(t, f.svc, key); got != want {
+			t.Fatalf("setting %q = %v after invalid attempts, want %v", key, got, want)
+		}
+	}
+}
+
 func TestUpdateSetting_Authorization(t *testing.T) {
 	f := safetyAdminTest(t)
 	seedAdminSettings(t, f.svc)

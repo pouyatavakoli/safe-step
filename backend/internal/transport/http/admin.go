@@ -385,12 +385,12 @@ type adminSettingRule struct {
 
 var adminSettingRules = map[string]adminSettingRule{
 	"trust_max":          {min: 0.25},
-	"half_life_days":     {min: 1},
+	"half_life_days":     {min: 1, whole: true},
 	"min_ratings":        {min: 1, whole: true},
 	"min_confirmations":  {min: 1, whole: true},
-	"ban_base_days":      {min: 1},
-	"max_timed_bans":     {min: 0, whole: true},
-	"min_karma_to_apply": {min: 0, whole: true},
+	"ban_base_days":      {min: 1, whole: true},
+	"max_timed_bans":     {min: 1, whole: true},
+	"min_karma_to_apply": {min: 1, whole: true},
 }
 
 type updateSettingRequest struct {
