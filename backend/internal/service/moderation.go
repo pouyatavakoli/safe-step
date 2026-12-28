@@ -598,6 +598,19 @@ func (s *Service) AdminUsers(actorID uint, query, status string, limit, offset i
 		return nil, 0, err
 	}
 
+	// The admin list matches display names only, even though SearchUsers also
+	// matches emails.
+	needle := strings.ToLower(strings.TrimSpace(query))
+	if needle != "" {
+		named := make([]models.User, 0, len(users))
+		for _, user := range users {
+			if strings.Contains(strings.ToLower(user.DisplayName), needle) {
+				named = append(named, user)
+			}
+		}
+		users = named
+	}
+
 	if status != "" {
 		bans := map[uint]models.Ban{}
 		if status == "banned" {
