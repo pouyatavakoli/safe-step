@@ -86,6 +86,8 @@ func NewHandler(
 	mux.Handle("PATCH /api/admin/safety/dimensions/{id}", auth.RequireAdmin(http.HandlerFunc(admin.updateDimension)))
 	mux.Handle("POST /api/admin/safety/dimensions/{id}/options", auth.RequireAdmin(http.HandlerFunc(admin.addOption)))
 	mux.Handle("PATCH /api/admin/safety/options/{id}", auth.RequireAdmin(http.HandlerFunc(admin.updateOption)))
+	mux.Handle("GET /api/admin/settings", auth.RequireAdmin(http.HandlerFunc(admin.settings)))
+	mux.Handle("PUT /api/admin/settings/{key}", auth.RequireAdmin(http.HandlerFunc(admin.updateSetting)))
 	mux.Handle("GET /api/admin/activity", auth.RequireAdmin(http.HandlerFunc(admin.activity)))
 	mux.Handle("GET /api/admin/reports", auth.RequireAdmin(http.HandlerFunc(admin.reports)))
 	mux.Handle("POST /api/admin/reports/{id}/resolve", auth.RequireAdmin(http.HandlerFunc(admin.resolveReport)))

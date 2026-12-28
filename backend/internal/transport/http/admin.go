@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -398,6 +399,80 @@ func (a *adminAPI) updateOption(w http.ResponseWriter, r *http.Request) {
 		option.IsActive = *req.IsActive
 	}
 	if err := a.service.SaveOption(user.ID, option); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// settingResponse matches the frontend Setting type.
+type settingResponse struct {
+	Key   string  `json:"key"`
+	Value float64 `json:"value"`
+}
+
+func (a *adminAPI) settings(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	if err := a.service.Can(user.ID, service.PermSettingsManage, nil); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	var rows []models.ScoringSetting
+	if err := a.service.DB.Order("key ASC").Find(&rows).Error; err != nil {
+		a.writeError(w, err)
+		return
+	}
+	list := make([]settingResponse, 0, len(rows))
+	for _, row := range rows {
+		list = append(list, settingResponse{Key: row.Key, Value: row.Value})
+	}
+	a.writeJSON(w, http.StatusOK, list)
+}
+
+// adminSettingRules mirrors frontend/src/lib/settings.ts. service.SaveSetting
+// applies the server's own bounds on top of these rules.
+type adminSettingRule struct {
+	min   float64
+	whole bool
+}
+
+var adminSettingRules = map[string]adminSettingRule{
+	"trust_max":          {min: 0.25},
+	"half_life_days":     {min: 1},
+	"min_ratings":        {min: 1, whole: true},
+	"min_confirmations":  {min: 1, whole: true},
+	"ban_base_days":      {min: 1},
+	"max_timed_bans":     {min: 0, whole: true},
+	"min_karma_to_apply": {min: 0, whole: true},
+}
+
+type updateSettingRequest struct {
+	Value *float64 `json:"value"`
+}
+
+func (a *adminAPI) updateSetting(w http.ResponseWriter, r *http.Request) {
+	key := r.PathValue("key")
+	user, _ := currentUser(r.Context())
+	if err := a.service.Can(user.ID, service.PermSettingsManage, nil); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	rule, known := adminSettingRules[key]
+	if !known {
+		a.writeError(w, service.ErrNotFound)
+		return
+	}
+	var req updateSettingRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	if req.Value == nil || math.IsNaN(*req.Value) || math.IsInf(*req.Value, 0) ||
+		*req.Value < rule.min || (rule.whole && *req.Value != math.Trunc(*req.Value)) {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	if err := a.service.SaveSetting(user.ID, key, *req.Value); err != nil {
 		a.writeError(w, err)
 		return
 	}

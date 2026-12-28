@@ -331,3 +331,197 @@ func TestUpdateOption_AuthorizationAndValidation(t *testing.T) {
 		t.Fatalf("invalid requests changed option: %+v", got)
 	}
 }
+
+var adminDefaultSettings = []struct {
+	key   string
+	value float64
+}{
+	{"ban_base_days", 1},
+	{"half_life_days", 180},
+	{"max_timed_bans", 5},
+	{"min_confirmations", 3},
+	{"min_karma_to_apply", 100},
+	{"min_ratings", 3},
+	{"trust_max", 3},
+}
+
+func seedAdminSettings(t *testing.T, svc *service.Service) {
+	t.Helper()
+	for _, s := range adminDefaultSettings {
+		setting := models.ScoringSetting{Key: s.key, Value: s.value, Description: "Test setting", UpdatedAt: testNow}
+		if err := svc.DB.Create(&setting).Error; err != nil {
+			t.Fatalf("create setting %q: %v", s.key, err)
+		}
+	}
+}
+
+func adminSettingPath(key string) string { return "/api/admin/settings/" + key }
+
+func adminGetSetting(t *testing.T, svc *service.Service, key string) float64 {
+	t.Helper()
+	var setting models.ScoringSetting
+	if err := svc.DB.Where("key = ?", key).First(&setting).Error; err != nil {
+		t.Fatalf("find setting %q: %v", key, err)
+	}
+	return setting.Value
+}
+
+func TestGetSettings_Valid(t *testing.T) {
+	f := safetyAdminTest(t)
+
+	empty := send(f.handler, http.MethodGet, "/api/admin/settings", "", f.ownerCookie)
+	if empty.Code != http.StatusOK || empty.Body.String() != "[]\n" {
+		t.Fatalf("empty settings = %d %q, want 200 []", empty.Code, empty.Body.String())
+	}
+
+	seedAdminSettings(t, f.svc)
+	rows := decodeRows(t, send(f.handler, http.MethodGet, "/api/admin/settings", "", f.ownerCookie))
+	if len(rows) != len(adminDefaultSettings) {
+		t.Fatalf("settings = %d, want %d: %v", len(rows), len(adminDefaultSettings), rows)
+	}
+	for i, row := range rows {
+		assertKeys(t, row, "key", "value")
+		if row["key"] != adminDefaultSettings[i].key || row["value"] != adminDefaultSettings[i].value {
+			t.Fatalf("setting %d = %v, want %v", i, row, adminDefaultSettings[i])
+		}
+	}
+
+	assertError(t, send(f.handler, http.MethodGet, "/api/admin/settings", "", nil), http.StatusUnauthorized, "unauthorized")
+	assertError(t, send(f.handler, http.MethodGet, "/api/admin/settings", "", userSession(t, f.svc, f.writer.ID)), http.StatusForbidden, "not_allowed")
+	assertError(t, send(f.handler, http.MethodGet, "/api/admin/settings", "", f.admin(t, nil, service.PermSafetyManage)), http.StatusForbidden, "not_allowed")
+	assertError(t, send(f.handler, http.MethodGet, "/api/admin/settings", "", f.admin(t, &f.ashford.CityID, service.PermSettingsManage)), http.StatusForbidden, "not_allowed")
+
+	banned := testutil.Admin(t, f.svc.DB, testutil.AdminGrantSpec{
+		PermissionKey: service.PermSettingsManage, GrantedByID: f.owner.ID,
+	})
+	testutil.Ban(t, f.svc.DB, banned, nil)
+	assertError(t, send(f.handler, http.MethodGet, "/api/admin/settings", "", userSession(t, f.svc, banned.ID)), http.StatusForbidden, "not_allowed")
+
+	manager := f.admin(t, nil, service.PermSettingsManage)
+	if got := decodeRows(t, send(f.handler, http.MethodGet, "/api/admin/settings", "", manager)); len(got) != len(adminDefaultSettings) {
+		t.Fatalf("settings for settings.manage admin = %v", got)
+	}
+}
+
+func TestUpdateSetting_Valid(t *testing.T) {
+	f := safetyAdminTest(t)
+	seedAdminSettings(t, f.svc)
+	manager := testutil.Admin(t, f.svc.DB, testutil.AdminGrantSpec{
+		PermissionKey: service.PermSettingsManage, GrantedByID: f.owner.ID,
+	})
+	managerCookie := userSession(t, f.svc, manager.ID)
+
+	assertDone(t, f.handler, http.MethodPut, adminSettingPath("trust_max"), `{"value":2.5}`, managerCookie)
+	if got := adminGetSetting(t, f.svc, "trust_max"); got != 2.5 {
+		t.Fatalf("trust_max = %v, want 2.5", got)
+	}
+	assertDone(t, f.handler, http.MethodPut, adminSettingPath("min_ratings"), `{"value":5}`, f.ownerCookie)
+	if got := adminGetSetting(t, f.svc, "min_ratings"); got != 5 {
+		t.Fatalf("min_ratings = %v, want 5", got)
+	}
+
+	settings := decodeRows(t, send(f.handler, http.MethodGet, "/api/admin/settings", "", f.ownerCookie))
+	got := map[string]float64{}
+	for _, row := range settings {
+		got[row["key"].(string)] = row["value"].(float64)
+	}
+	if got["trust_max"] != 2.5 || got["min_ratings"] != 5 || got["half_life_days"] != 180 {
+		t.Fatalf("settings after updates = %v", got)
+	}
+
+	var updates int64
+	if err := f.svc.DB.Model(&models.ModerationAction{}).
+		Where("actor_id = ? AND action = ?", manager.ID, "setting_updated").Count(&updates).Error; err != nil || updates != 1 {
+		t.Fatalf("setting_updated log entries for manager = %d, err %v; want 1", updates, err)
+	}
+}
+
+func TestUpdateSetting_InvalidValue(t *testing.T) {
+	f := safetyAdminTest(t)
+	seedAdminSettings(t, f.svc)
+
+	for _, tc := range []struct {
+		key  string
+		body string
+	}{
+		{"trust_max", `{}`},
+		{"trust_max", `{"value":null}`},
+		{"trust_max", `"3"`},
+		{"trust_max", `{"value":"3"}`},
+		{"trust_max", `{"value":true}`},
+		{"trust_max", `{"value":0.24}`},
+		{"trust_max", `{"value":0}`},
+		{"trust_max", `{"value":-1}`},
+		{"half_life_days", `{"value":0.5}`},
+		{"half_life_days", `{"value":1.5}`}, // service requires a whole number
+		{"min_ratings", `{"value":0}`},
+		{"min_ratings", `{"value":2.5}`},
+		{"min_confirmations", `{"value":0}`},
+		{"min_confirmations", `{"value":0.5}`},
+		{"ban_base_days", `{"value":0}`},
+		{"max_timed_bans", `{"value":0}`}, // service requires a positive value
+		{"max_timed_bans", `{"value":1.5}`},
+		{"min_karma_to_apply", `{"value":0}`}, // service requires a positive value
+		{"min_karma_to_apply", `{"value":-5}`},
+		{"min_ratings", `{"value":100000000000}`},
+		{"trust_max", `{"value":1e309}`},
+		{"trust_max", `{"value":3,"extra":1}`},
+		{"trust_max", `not json`},
+		{"trust_max", `{"value":2}{"value":3}`},
+	} {
+		rec := send(f.handler, http.MethodPut, adminSettingPath(tc.key), tc.body, f.ownerCookie)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("case %q body %s = %d %q, want 400", tc.key, tc.body, rec.Code, rec.Body.String())
+		}
+		assertError(t, rec, http.StatusBadRequest, "invalid")
+	}
+	for _, s := range adminDefaultSettings {
+		if got := adminGetSetting(t, f.svc, s.key); got != s.value {
+			t.Fatalf("setting %q = %v after invalid attempts, want %v", s.key, got, s.value)
+		}
+	}
+}
+
+func TestUpdateSetting_UnknownKey(t *testing.T) {
+	f := safetyAdminTest(t)
+	seedAdminSettings(t, f.svc)
+
+	for _, tc := range []struct {
+		key  string
+		body string
+	}{
+		{"unknown.setting", `{"value":3}`},
+		{"donations.manage", `{"value":3}`},
+		{"TRUST_MAX", `{"value":3}`},
+		{"unknown.setting", `{}`},
+		{"unknown.setting", `not json`},
+	} {
+		assertError(t, send(f.handler, http.MethodPut, adminSettingPath(tc.key), tc.body, f.ownerCookie), http.StatusNotFound, "not_found")
+	}
+	assertError(t, send(f.handler, http.MethodPut, "/api/admin/settings/a/b", `{"value":3}`, f.ownerCookie), http.StatusNotFound, "not_found")
+	assertError(t, send(f.handler, http.MethodPut, adminSettingPath("unknown.setting"), `{"value":3}`, nil), http.StatusUnauthorized, "unauthorized")
+	assertError(t, send(f.handler, http.MethodPut, adminSettingPath("unknown.setting"), `{"value":3}`, userSession(t, f.svc, f.writer.ID)), http.StatusForbidden, "not_allowed")
+	assertError(t, send(f.handler, http.MethodPut, adminSettingPath("unknown.setting"), `{"value":3}`, f.admin(t, nil, service.PermSafetyManage)), http.StatusForbidden, "not_allowed")
+}
+
+func TestUpdateSetting_Authorization(t *testing.T) {
+	f := safetyAdminTest(t)
+	seedAdminSettings(t, f.svc)
+	body := `{"value":4}`
+
+	assertError(t, send(f.handler, http.MethodPut, adminSettingPath("min_ratings"), body, nil), http.StatusUnauthorized, "unauthorized")
+	assertError(t, send(f.handler, http.MethodPut, adminSettingPath("min_ratings"), body, userSession(t, f.svc, f.writer.ID)), http.StatusForbidden, "not_allowed")
+	assertError(t, send(f.handler, http.MethodPut, adminSettingPath("min_ratings"), body, f.admin(t, nil, service.PermStatsView)), http.StatusForbidden, "not_allowed")
+	assertError(t, send(f.handler, http.MethodPut, adminSettingPath("min_ratings"), body, f.admin(t, &f.ashford.CityID, service.PermSettingsManage)), http.StatusForbidden, "not_allowed")
+
+	banned := testutil.Admin(t, f.svc.DB, testutil.AdminGrantSpec{
+		PermissionKey: service.PermSettingsManage, GrantedByID: f.owner.ID,
+	})
+	testutil.Ban(t, f.svc.DB, banned, nil)
+	assertError(t, send(f.handler, http.MethodPut, adminSettingPath("min_ratings"), body, userSession(t, f.svc, banned.ID)), http.StatusForbidden, "not_allowed")
+
+	assertDone(t, f.handler, http.MethodPut, adminSettingPath("min_ratings"), body, f.admin(t, nil, service.PermSettingsManage))
+	if got := adminGetSetting(t, f.svc, "min_ratings"); got != 4 {
+		t.Fatalf("min_ratings = %v, want 4", got)
+	}
+}
