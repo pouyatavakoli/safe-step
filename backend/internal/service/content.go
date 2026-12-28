@@ -327,6 +327,66 @@ func (s *Service) ListContent(neighborhoodID, viewerID uint, q ContentQuery) ([]
 	return items, int(total), err
 }
 
+// AdminContentQuery says which content an admin wants to see.
+type AdminContentQuery struct {
+	Kind, Status, City, Search string
+	Limit, Offset              int
+}
+
+// AdminContents returns one page of the content in the cities where actor has
+// content.moderate, and the total number of matching rows. Deleted content is
+// excluded; removed content stays readable with its author for the admin.
+func (s *Service) AdminContents(actorID uint, q AdminContentQuery) ([]ContentItem, int, error) {
+	scope, err := s.scopeOf(actorID, PermContentModerate)
+	if err != nil {
+		return nil, 0, err
+	}
+	switch q.Kind {
+	case "", models.ContentKindPost, models.ContentKindReview, models.ContentKindTip,
+		models.ContentKindNote, models.ContentKindPhoto, models.ContentKindComment:
+	default:
+		return nil, 0, ErrInvalid
+	}
+	switch q.Status {
+	case "", models.ContentStatusVisible, models.ContentStatusRemoved:
+	default:
+		return nil, 0, ErrInvalid
+	}
+	if q.Offset < 0 || !validText(q.Search) || !validText(q.City) {
+		return nil, 0, ErrInvalid
+	}
+
+	rows, total, err := repository.ListAdminContent(s.DB, repository.AdminContentFilter{
+		Scope:  scope,
+		Kind:   q.Kind,
+		Status: q.Status,
+		City:   strings.TrimSpace(q.City),
+		Search: strings.TrimSpace(q.Search),
+	}, pageLimit(q.Limit), q.Offset)
+	if err != nil {
+		return nil, 0, mapDBError(err)
+	}
+	items, err := s.contentItemsFor(rows, actorID, true)
+	return items, int(total), err
+}
+
+// AdminContent returns one content item as an admin sees it: removed content
+// keeps its text and author. Missing or deleted content gives ErrNotFound.
+func (s *Service) AdminContent(actorID, contentID uint) (ContentItem, error) {
+	rows, err := repository.ListContentRows(s.DB, []uint{contentID})
+	if err != nil {
+		return ContentItem{}, mapDBError(err)
+	}
+	if len(rows) == 0 || rows[0].Status == models.ContentStatusDeleted {
+		return ContentItem{}, ErrNotFound
+	}
+	items, err := s.contentItemsFor(rows, actorID, true)
+	if err != nil {
+		return ContentItem{}, err
+	}
+	return items[0], nil
+}
+
 // Content returns one visible post or comment. Hidden content and content in a
 // locked city give ErrNotFound.
 func (s *Service) Content(contentID, viewerID uint) (ContentItem, error) {

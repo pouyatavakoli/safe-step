@@ -257,3 +257,59 @@ func (a *adminAPI) resolveReport(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+func (a *adminAPI) contents(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	query := r.URL.Query()
+	limit, offset := parsePage(query)
+	items, total, err := a.service.AdminContents(user.ID, service.AdminContentQuery{
+		Kind:   query.Get("kind"),
+		Status: query.Get("status"),
+		City:   query.Get("city"),
+		Search: query.Get("query"),
+		Limit:  limit,
+		Offset: offset,
+	})
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	a.writeJSON(w, http.StatusOK, newContentsResponse(items, total))
+}
+
+type moderateContentRequest struct {
+	Removed *bool  `json:"removed"`
+	Reason  string `json:"reason"`
+}
+
+func (a *adminAPI) updateContent(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	var req moderateContentRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	if req.Removed == nil {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if _, err := a.service.AdminContent(user.ID, id); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	if err := a.service.SetRemoved(user.ID, id, *req.Removed, req.Reason); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	item, err := a.service.AdminContent(user.ID, id)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	a.writeJSON(w, http.StatusOK, newContentResponse(item))
+}

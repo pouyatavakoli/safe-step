@@ -89,6 +89,8 @@ func NewHandler(
 	mux.Handle("POST /api/admin/users/{id}/ban", auth.RequireAdmin(http.HandlerFunc(admin.banUser)))
 	mux.Handle("DELETE /api/admin/users/{id}/ban", auth.RequireAdmin(http.HandlerFunc(admin.liftBan)))
 	mux.Handle("POST /api/admin/reports/{id}/resolve", auth.RequireAdmin(http.HandlerFunc(admin.resolveReport)))
+	mux.Handle("GET /api/admin/contents", auth.RequireAdmin(http.HandlerFunc(admin.contents)))
+	mux.Handle("PATCH /api/admin/contents/{id}", auth.RequireAdmin(http.HandlerFunc(admin.updateContent)))
 	mux.HandleFunc("POST /api/auth/password/forgot", auth.forgotPassword)
 	mux.HandleFunc("POST /api/auth/password/reset", auth.resetPassword)
 	mux.HandleFunc("POST /api/auth/email/verify", auth.verifyEmail)

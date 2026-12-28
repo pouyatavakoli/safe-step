@@ -360,12 +360,19 @@ func (s *Service) SetRemoved(actorID, contentID uint, removed bool, reason strin
 			return mapDBError(err)
 		}
 
+		// TODO(T111): turn the removal log into a notification for the author.
+		var targetUserID *uint
+		if removed {
+			targetUserID = &content.AuthorID
+		}
+
 		return s.logAction(tx, models.ModerationAction{
-			ActorID:   actorID,
-			Action:    action,
-			ContentID: &content.ID,
-			Reason:    reason,
-			CreatedAt: now,
+			ActorID:      actorID,
+			Action:       action,
+			ContentID:    &content.ID,
+			TargetUserID: targetUserID,
+			Reason:       reason,
+			CreatedAt:    now,
 		})
 	})
 }
