@@ -3,7 +3,9 @@ package httpapi
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -418,5 +420,372 @@ func TestResolveReport_AlreadySameStatus(t *testing.T) {
 		p.resolve(t, report.ID, upheld, p.ownerCookie)
 		assertError(t, send(p.handler, http.MethodPost, resolvePath(report.ID), fmt.Sprintf(`{"upheld":%t}`, upheld), p.ownerCookie),
 			http.StatusConflict, "conflict")
+	}
+}
+
+func citySlug(t *testing.T, svc *service.Service, cityID uint) string {
+	t.Helper()
+	var city models.City
+	if err := svc.DB.First(&city, cityID).Error; err != nil {
+		t.Fatalf("find city: %v", err)
+	}
+	return city.Slug
+}
+
+func adminContentPath(id uint) string { return fmt.Sprintf("/api/admin/contents/%d", id) }
+
+// assertAdminContents lists content and checks its IDs, order and total.
+func assertAdminContents(t *testing.T, handler http.Handler, query string, cookie *http.Cookie, want ...models.Content) []map[string]any {
+	t.Helper()
+	body := decodeObject(t, send(handler, http.MethodGet, "/api/admin/contents"+query, "", cookie), http.StatusOK)
+	assertKeys(t, body, "items", "total")
+	rows := contentRows(t, body["items"])
+	got, wanted := []uint{}, []uint{}
+	for _, row := range rows {
+		got = append(got, uint(row["id"].(float64)))
+	}
+	for _, content := range want {
+		wanted = append(wanted, content.ID)
+	}
+	if fmt.Sprint(got) != fmt.Sprint(wanted) || body["total"] != float64(len(want)) {
+		t.Fatalf("admin contents %q = %v of %v, want %v", query, got, body["total"], wanted)
+	}
+	return rows
+}
+
+func patchAdminContent(t *testing.T, handler http.Handler, id uint, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
+	t.Helper()
+	return send(handler, http.MethodPatch, adminContentPath(id), body, cookie)
+}
+
+func TestAdminContents_FilterByCity(t *testing.T) {
+	p := adminTest(t)
+	ashfordSlug, briarSlug := citySlug(t, p.svc, p.ashford.CityID), citySlug(t, p.svc, p.briar.CityID)
+	first, second := p.post(t, p.ashford.ID, "Ashford post"), p.post(t, p.briar.ID, "Briar post")
+	cookie := p.admin(t, &p.ashford.CityID, service.PermContentModerate)
+
+	rows := assertAdminContents(t, p.handler, "", cookie, first)
+	if rows[0]["city_slug"] != ashfordSlug || rows[0]["neighborhood_slug"] != "market" {
+		t.Fatalf("place = %v / %v", rows[0]["city_slug"], rows[0]["neighborhood_slug"])
+	}
+	assertAdminContents(t, p.handler, "?city="+url.QueryEscape(ashfordSlug), cookie, first)
+	// Asking for a city outside the grant gives an empty page, not an error.
+	assertAdminContents(t, p.handler, "?city="+url.QueryEscape(briarSlug), cookie)
+
+	assertAdminContents(t, p.handler, "", p.ownerCookie, second, first)
+	assertAdminContents(t, p.handler, "?city="+url.QueryEscape(briarSlug), p.ownerCookie, second)
+	assertAdminContents(t, p.handler, "", p.admin(t, nil, service.PermContentModerate), second, first)
+}
+
+func TestAdminContents_FilterByKind(t *testing.T) {
+	p := adminTest(t)
+	post := p.post(t, p.ashford.ID, "Post")
+	review := userTestPost(t, p.svc, p.writer.ID, p.ashford.ID, models.ContentKindReview, models.ContentStatusVisible, testNow)
+	removed := userTestPost(t, p.svc, p.writer.ID, p.ashford.ID, models.ContentKindPost, models.ContentStatusRemoved, testNow)
+	comment := userTestComment(t, p.svc, p.writer.ID, p.ashford.ID, post.ID, models.ContentStatusVisible, testNow)
+
+	assertAdminContents(t, p.handler, "?kind=post", p.ownerCookie, removed, post)
+	assertAdminContents(t, p.handler, "?kind=review", p.ownerCookie, review)
+	assertAdminContents(t, p.handler, "?kind=comment", p.ownerCookie, comment)
+	assertAdminContents(t, p.handler, "?status=visible", p.ownerCookie, comment, review, post)
+	assertAdminContents(t, p.handler, "?status=removed", p.ownerCookie, removed)
+	assertAdminContents(t, p.handler, "?status=visible&kind=post", p.ownerCookie, post)
+	assertAdminContents(t, p.handler, "", p.ownerCookie, comment, removed, review, post)
+
+	for _, query := range []string{"?kind=invalid", "?status=deleted", "?status=invalid", "?query=%00", "?city=%00"} {
+		assertError(t, send(p.handler, http.MethodGet, "/api/admin/contents"+query, "", p.ownerCookie),
+			http.StatusBadRequest, "invalid")
+	}
+}
+
+func TestAdminContents_NoPermission(t *testing.T) {
+	p := adminTest(t)
+	post := p.post(t, p.ashford.ID, "Post")
+	body := `{"removed":true,"reason":"Spam"}`
+
+	removedAdmin := testutil.Admin(t, p.svc.DB, testutil.AdminGrantSpec{PermissionKey: service.PermContentModerate, GrantedByID: p.owner.ID})
+	if err := p.svc.DB.Model(&removedAdmin).Update("removed_at", testNow).Error; err != nil {
+		t.Fatalf("remove admin: %v", err)
+	}
+	banned := testutil.Admin(t, p.svc.DB, testutil.AdminGrantSpec{PermissionKey: service.PermContentModerate, GrantedByID: p.owner.ID})
+	testutil.Ban(t, p.svc.DB, banned, nil)
+
+	for name, cookie := range map[string]*http.Cookie{
+		"user":             userSession(t, p.svc, p.writer.ID),
+		"other permission": p.admin(t, nil, service.PermStatsView),
+		"banned admin":     userSession(t, p.svc, banned.ID),
+		"removed admin":    userSession(t, p.svc, removedAdmin.ID),
+	} {
+		t.Run(name, func(t *testing.T) {
+			assertError(t, send(p.handler, http.MethodGet, "/api/admin/contents", "", cookie), http.StatusForbidden, "not_allowed")
+			assertError(t, patchAdminContent(t, p.handler, post.ID, body, cookie), http.StatusForbidden, "not_allowed")
+		})
+	}
+	assertError(t, send(p.handler, http.MethodGet, "/api/admin/contents", "", nil), http.StatusUnauthorized, "unauthorized")
+	assertError(t, patchAdminContent(t, p.handler, post.ID, body, nil), http.StatusUnauthorized, "unauthorized")
+}
+
+func TestAdminRemoveContent_Valid(t *testing.T) {
+	p := adminTest(t)
+	post := p.post(t, p.ashford.ID, "Dark stairs")
+
+	row := decodeObject(t, patchAdminContent(t, p.handler, post.ID, `{"removed":true,"reason":"Spam"}`, p.ownerCookie), http.StatusOK)
+	assertContentKeys(t, row)
+	if row["status"] != "removed" || row["title"] != "Dark stairs" || row["body"] != "Body" {
+		t.Fatalf("removed content = %v", row)
+	}
+	author, _ := row["author"].(map[string]any)
+	if author == nil || author["id"] != float64(p.writer.ID) || author["display_name"] != p.writer.DisplayName {
+		t.Fatalf("author = %v", row["author"])
+	}
+	if got := p.contentStatus(t, post.ID); got != models.ContentStatusRemoved {
+		t.Fatalf("status = %s, want removed", got)
+	}
+	assertError(t, send(p.handler, http.MethodGet, contentPath(post.ID, ""), "", nil), http.StatusNotFound, "not_found")
+
+	var actions []models.ModerationAction
+	if err := p.svc.DB.Where("content_id = ?", post.ID).Find(&actions).Error; err != nil {
+		t.Fatalf("list actions: %v", err)
+	}
+	if len(actions) != 1 || actions[0].Action != "content_removed" || actions[0].ActorID != p.owner.ID ||
+		actions[0].TargetUserID == nil || *actions[0].TargetUserID != p.writer.ID || actions[0].Reason != "Spam" {
+		t.Fatalf("moderation actions = %+v", actions)
+	}
+	// T111 will turn this entry into an author notification.
+}
+
+func TestAdminRestoreContent_Valid(t *testing.T) {
+	p := adminTest(t)
+	post := p.post(t, p.ashford.ID, "Dark stairs")
+	decodeObject(t, patchAdminContent(t, p.handler, post.ID, `{"removed":true,"reason":"Spam"}`, p.ownerCookie), http.StatusOK)
+
+	row := decodeObject(t, patchAdminContent(t, p.handler, post.ID, `{"removed":false,"reason":"Mistake"}`, p.ownerCookie), http.StatusOK)
+	assertContentKeys(t, row)
+	if row["status"] != "visible" || row["title"] != "Dark stairs" || row["author"] == nil {
+		t.Fatalf("restored content = %v", row)
+	}
+	if got := p.contentStatus(t, post.ID); got != models.ContentStatusVisible {
+		t.Fatalf("status = %s, want visible", got)
+	}
+	if got := decodeObject(t, send(p.handler, http.MethodGet, contentPath(post.ID, ""), "", nil), http.StatusOK); got["id"] != float64(post.ID) {
+		t.Fatalf("public content = %v", got)
+	}
+
+	var remove, restore models.ModerationAction
+	if err := p.svc.DB.Where("content_id = ?", post.ID).Order("id ASC").First(&remove).Error; err != nil {
+		t.Fatalf("find removal: %v", err)
+	}
+	if err := p.svc.DB.Where("content_id = ?", post.ID).Order("id DESC").First(&restore).Error; err != nil {
+		t.Fatalf("find restoration: %v", err)
+	}
+	if remove.Action != "content_removed" || remove.Reason != "Spam" {
+		t.Fatalf("removal action = %+v", remove)
+	}
+	if restore.Action != "content_restored" || restore.ActorID != p.owner.ID ||
+		restore.Reason != "Mistake" || restore.TargetUserID != nil {
+		t.Fatalf("restoration action = %+v", restore)
+	}
+}
+
+func TestAdminRemoveContent_AlreadyRemoved(t *testing.T) {
+	p := adminTest(t)
+	post := p.post(t, p.ashford.ID, "Dark stairs")
+
+	decodeObject(t, patchAdminContent(t, p.handler, post.ID, `{"removed":true,"reason":"Spam"}`, p.ownerCookie), http.StatusOK)
+	assertError(t, patchAdminContent(t, p.handler, post.ID, `{"removed":true,"reason":"Again"}`, p.ownerCookie),
+		http.StatusConflict, "conflict")
+	decodeObject(t, patchAdminContent(t, p.handler, post.ID, `{"removed":false,"reason":"Mistake"}`, p.ownerCookie), http.StatusOK)
+	assertError(t, patchAdminContent(t, p.handler, post.ID, `{"removed":false,"reason":"Again"}`, p.ownerCookie),
+		http.StatusConflict, "conflict")
+
+	var count int64
+	if err := p.svc.DB.Model(&models.ModerationAction{}).Where("content_id = ?", post.ID).Count(&count).Error; err != nil {
+		t.Fatalf("count actions: %v", err)
+	}
+	if count != 2 {
+		t.Fatalf("moderation actions = %d, want 2", count)
+	}
+}
+
+func TestAdminRemoveContent_WrongCity(t *testing.T) {
+	p := adminTest(t)
+	ashfordPost, briarPost := p.post(t, p.ashford.ID, "Here"), p.post(t, p.briar.ID, "Elsewhere")
+	cookie := p.admin(t, &p.ashford.CityID, service.PermContentModerate)
+
+	assertError(t, patchAdminContent(t, p.handler, briarPost.ID, `{"removed":true,"reason":"Spam"}`, cookie),
+		http.StatusForbidden, "not_allowed")
+	if got := p.contentStatus(t, briarPost.ID); got != models.ContentStatusVisible {
+		t.Fatalf("status = %s, want visible", got)
+	}
+	var count int64
+	if err := p.svc.DB.Model(&models.ModerationAction{}).Where("content_id = ?", briarPost.ID).Count(&count).Error; err != nil {
+		t.Fatalf("count actions: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("moderation actions = %d, want 0", count)
+	}
+
+	// Restoring in a city outside the grant is forbidden too.
+	decodeObject(t, patchAdminContent(t, p.handler, briarPost.ID, `{"removed":true,"reason":"Spam"}`, p.ownerCookie), http.StatusOK)
+	assertError(t, patchAdminContent(t, p.handler, briarPost.ID, `{"removed":false,"reason":"Mistake"}`, cookie),
+		http.StatusForbidden, "not_allowed")
+	if got := p.contentStatus(t, briarPost.ID); got != models.ContentStatusRemoved {
+		t.Fatalf("status = %s, want removed", got)
+	}
+
+	// Actions in the granted city still work.
+	decodeObject(t, patchAdminContent(t, p.handler, ashfordPost.ID, `{"removed":true,"reason":"Spam"}`, cookie), http.StatusOK)
+	decodeObject(t, patchAdminContent(t, p.handler, ashfordPost.ID, `{"removed":false,"reason":"Mistake"}`, cookie), http.StatusOK)
+	if got := p.contentStatus(t, ashfordPost.ID); got != models.ContentStatusVisible {
+		t.Fatalf("status = %s, want visible", got)
+	}
+}
+
+func TestAdminContents_SearchAndSort(t *testing.T) {
+	p := adminTest(t)
+	if err := p.svc.DB.Model(&models.City{}).Where("id = ?", p.ashford.CityID).Update("name", "Northport").Error; err != nil {
+		t.Fatalf("rename city: %v", err)
+	}
+	if err := p.svc.DB.Model(&models.Neighborhood{}).Where("id = ?", p.ashford.ID).Update("name", "Lantern Quarter").Error; err != nil {
+		t.Fatalf("rename neighborhood: %v", err)
+	}
+	if err := p.svc.DB.Model(&p.writer).Update("display_name", "Mina Reader").Error; err != nil {
+		t.Fatalf("rename author: %v", err)
+	}
+
+	older := userTestContent(t, p.svc, models.Content{
+		Kind: models.ContentKindPost, AuthorID: p.writer.ID, NeighborhoodID: p.ashford.ID,
+		Title: "Older stairs", Body: "Broken lamp", Status: models.ContentStatusVisible, CreatedAt: testNow.Add(-2 * time.Hour),
+	})
+	newer := userTestContent(t, p.svc, models.Content{
+		Kind: models.ContentKindPost, AuthorID: p.writer.ID, NeighborhoodID: p.ashford.ID,
+		Title: "Quiet stairs", Body: "Late trains", Status: models.ContentStatusVisible, CreatedAt: testNow,
+	})
+	removed := userTestContent(t, p.svc, models.Content{
+		Kind: models.ContentKindPost, AuthorID: p.writer.ID, NeighborhoodID: p.ashford.ID,
+		Title: "Hidden advert", Body: "100% real", Status: models.ContentStatusRemoved, CreatedAt: testNow,
+	})
+	userTestContent(t, p.svc, models.Content{
+		Kind: models.ContentKindPost, AuthorID: p.writer.ID, NeighborhoodID: p.ashford.ID,
+		Title: "Gone forever", Body: "Nothing", Status: models.ContentStatusDeleted, CreatedAt: testNow,
+	})
+
+	// created_at DESC first, then id DESC for ties.
+	assertAdminContents(t, p.handler, "", p.ownerCookie, removed, newer, older)
+	for search, want := range map[string][]models.Content{
+		"QUIET":       {newer},
+		"broken":      {older},
+		"mina reader": {removed, newer, older},
+		"lantern":     {removed, newer, older},
+		"NORTHPORT":   {removed, newer, older},
+		"hidden":      {removed},
+		"100%":        {removed},
+		"%":           {removed},
+		"gone":        {},
+		"nothing":     {},
+	} {
+		assertAdminContents(t, p.handler, "?query="+url.QueryEscape(search), p.ownerCookie, want...)
+	}
+	// Removed content keeps its text and author for the admin.
+	rows := assertAdminContents(t, p.handler, "?status=removed", p.ownerCookie, removed)
+	if rows[0]["title"] != "Hidden advert" || rows[0]["body"] != "100% real" || rows[0]["author"] == nil {
+		t.Fatalf("removed content = %v", rows[0])
+	}
+}
+
+func TestAdminContents_Pagination(t *testing.T) {
+	p := adminTest(t)
+	created := make([]models.Content, 105)
+	for i := range created {
+		created[i] = userTestContent(t, p.svc, models.Content{
+			Kind: models.ContentKindPost, AuthorID: p.writer.ID, NeighborhoodID: p.ashford.ID,
+			Title: fmt.Sprintf("Post %d", i), Body: "Body", Status: models.ContentStatusVisible, CreatedAt: testNow,
+		})
+	}
+
+	body := decodeObject(t, send(p.handler, http.MethodGet, "/api/admin/contents?limit=200", "", p.ownerCookie), http.StatusOK)
+	assertKeys(t, body, "items", "total")
+	if items := contentRows(t, body["items"]); len(items) != 100 || body["total"] != 105.0 || uint(items[0]["id"].(float64)) != created[104].ID {
+		t.Fatalf("capped page = %v items of %v", len(body["items"].([]any)), body["total"])
+	}
+
+	body = decodeObject(t, send(p.handler, http.MethodGet, "/api/admin/contents", "", p.ownerCookie), http.StatusOK)
+	if len(body["items"].([]any)) != 20 || body["total"] != 105.0 {
+		t.Fatalf("default page = %v items of %v", len(body["items"].([]any)), body["total"])
+	}
+
+	body = decodeObject(t, send(p.handler, http.MethodGet, "/api/admin/contents?limit=1&offset=104", "", p.ownerCookie), http.StatusOK)
+	items := contentRows(t, body["items"])
+	if len(items) != 1 || items[0]["id"] != float64(created[0].ID) || body["total"] != 105.0 {
+		t.Fatalf("last page = %v of %v, want %d", items, body["total"], created[0].ID)
+	}
+
+	body = decodeObject(t, send(p.handler, http.MethodGet, "/api/admin/contents?offset=200", "", p.ownerCookie), http.StatusOK)
+	if len(body["items"].([]any)) != 0 || body["total"] != 105.0 {
+		t.Fatalf("page past the end = %v", body)
+	}
+}
+
+func TestAdminContents_DeletedAuthor(t *testing.T) {
+	p := adminTest(t)
+	post := p.post(t, p.ashford.ID, "Written before leaving")
+	if err := p.svc.DB.Delete(&p.writer).Error; err != nil {
+		t.Fatalf("delete author: %v", err)
+	}
+	rows := assertAdminContents(t, p.handler, "", p.ownerCookie, post)
+	if rows[0]["author"] != nil || rows[0]["title"] != "Written before leaving" {
+		t.Fatalf("content of deleted author = %v", rows[0])
+	}
+}
+
+func TestAdminRemoveContent_Validation(t *testing.T) {
+	p := adminTest(t)
+	post := p.post(t, p.ashford.ID, "Dark stairs")
+	deleted := userTestPost(t, p.svc, p.writer.ID, p.ashford.ID, models.ContentKindPost, models.ContentStatusDeleted, testNow)
+
+	cases := map[string]string{
+		"missing removed": `{"reason":"Spam"}`,
+		"null removed":    `{"removed":null,"reason":"Spam"}`,
+		"string removed":  `{"removed":"true","reason":"Spam"}`,
+		"missing reason":  `{"removed":true}`,
+		"empty reason":    `{"removed":true,"reason":"   "}`,
+		"long reason":     fmt.Sprintf(`{"removed":true,"reason":"%s"}`, strings.Repeat("x", 301)),
+		"nul in reason":   `{"removed":true,"reason":"bad\u0000text"}`,
+		"unknown field":   `{"removed":true,"reason":"Spam","extra":1}`,
+		"bad json":        `{`,
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			assertError(t, patchAdminContent(t, p.handler, post.ID, body, p.ownerCookie), http.StatusBadRequest, "invalid")
+		})
+	}
+	assertError(t, send(p.handler, http.MethodPatch, "/api/admin/contents/abc", `{"removed":true,"reason":"Spam"}`, p.ownerCookie),
+		http.StatusBadRequest, "invalid")
+	assertError(t, patchAdminContent(t, p.handler, 999999, `{"removed":true,"reason":"Spam"}`, p.ownerCookie),
+		http.StatusNotFound, "not_found")
+	assertError(t, patchAdminContent(t, p.handler, deleted.ID, `{"removed":true,"reason":"Spam"}`, p.ownerCookie),
+		http.StatusNotFound, "not_found")
+	assertError(t, patchAdminContent(t, p.handler, deleted.ID, `{"removed":false,"reason":"Spam"}`, p.ownerCookie),
+		http.StatusNotFound, "not_found")
+	assertError(t, patchAdminContent(t, p.handler, post.ID, `{"removed":true,"reason":"Spam"}`, nil),
+		http.StatusUnauthorized, "unauthorized")
+
+	var count int64
+	if err := p.svc.DB.Model(&models.ModerationAction{}).Count(&count).Error; err != nil {
+		t.Fatalf("count actions: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("moderation actions = %d, want 0", count)
+	}
+
+	// A reason of exactly 300 characters is accepted.
+	reason := strings.Repeat("x", 300)
+	row := decodeObject(t, patchAdminContent(t, p.handler, post.ID, fmt.Sprintf(`{"removed":true,"reason":%q}`, reason), p.ownerCookie), http.StatusOK)
+	if row["status"] != "removed" {
+		t.Fatalf("status = %v, want removed", row["status"])
+	}
+	var action models.ModerationAction
+	if err := p.svc.DB.Where("content_id = ?", post.ID).First(&action).Error; err != nil || action.Reason != reason {
+		t.Fatalf("reason = %q, %v", action.Reason, err)
 	}
 }
