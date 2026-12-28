@@ -161,3 +161,21 @@ func (a *authAPI) myRatings(w http.ResponseWriter, r *http.Request) {
 	}
 	a.writeJSON(w, http.StatusOK, places)
 }
+
+type applicationRequest struct {
+	Message string `json:"message"`
+}
+
+func (a *authAPI) apply(w http.ResponseWriter, r *http.Request) {
+	var req applicationRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.Apply(user.ID, req.Message); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	a.writeJSON(w, http.StatusCreated, struct{}{})
+}

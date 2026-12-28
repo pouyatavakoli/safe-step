@@ -10,7 +10,7 @@ import (
 )
 
 func (s *Service) Apply(userID uint, message string) error {
-	if userID == 0 || !utf8.ValidString(message) {
+	if userID == 0 || !validText(message) {
 		return ErrInvalid
 	}
 

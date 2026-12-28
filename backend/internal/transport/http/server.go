@@ -78,6 +78,7 @@ func NewHandler(
 	mux.Handle("PUT /api/me/cities/{id}", auth.RequireLogin(http.HandlerFunc(auth.linkCity)))
 	mux.Handle("DELETE /api/me/cities/{id}", auth.RequireLogin(http.HandlerFunc(auth.unlinkCity)))
 	mux.Handle("GET /api/me/ratings", auth.RequireLogin(http.HandlerFunc(auth.myRatings)))
+	mux.Handle("POST /api/me/application", auth.RequireLogin(http.HandlerFunc(auth.apply)))
 	mux.Handle("GET /api/admin/me", auth.RequireAdmin(http.HandlerFunc(auth.me)))
 	mux.HandleFunc("POST /api/auth/password/forgot", auth.forgotPassword)
 	mux.HandleFunc("POST /api/auth/password/reset", auth.resetPassword)
