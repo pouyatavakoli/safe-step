@@ -287,6 +287,26 @@ describe("score settings", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
+  it.each([
+    ["Bans before one has no end", ["0", "1.5"]],
+    ["Karma needed to apply as an admin", ["0", "1.5"]],
+    ["Days until a rating counts half", ["0", "1.5"]],
+    ["Length of a first ban, in days", ["0", "1.5"]],
+    ["Highest trust", ["0.24"]],
+  ])("follows the limits of the server for %s", async (label, refused) => {
+    const { me } = signIn("owner");
+    const { user } = show(<ScoreSettings />, { me });
+    const field = await screen.findByLabelText(label);
+    for (const wrong of refused) {
+      await user.clear(field);
+      await user.type(field, wrong);
+      expect(field).toBeInvalid();
+    }
+    await user.clear(field);
+    await user.type(field, "1");
+    expect(field).toBeValid();
+  });
+
   it("changes the karma that users need to apply", async () => {
     const { call } = connectSampleApi("owner");
     call("PUT", "/api/admin/settings/min_karma_to_apply", { value: 60 });

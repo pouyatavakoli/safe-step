@@ -11,6 +11,8 @@
 | max_timed_bans | 5 |
 | min_karma_to_apply | 100 |
 
+`trust_max` is a number of 0.25 or more. Every other setting is a whole number of 1 or more.
+
 ## Trust
 `1 + 0.5*min(ageDays/365,1) + (0.5 if verified) + min(log10(1+max(karma,0))/3, 1) + 0.25*min(contributions/20,1) - min(0.25*removed,1)`, limited to 0.25 .. trust_max.
 Karma = post_karma + comment_karma. Contributions = visible content. Removed = content removed by admins.
