@@ -218,7 +218,8 @@ func (s *Service) RatingOf(userID, neighborhoodID uint) (*models.Rating, error) 
 	return &rating, nil
 }
 
-func (s *Service) RatingsByUser(userID uint) ([]models.Rating, error) {
+// RatingsByUser returns every rating of a user with its place.
+func (s *Service) RatingsByUser(userID uint) ([]repository.UserRating, error) {
 	if userID == 0 {
 		return nil, ErrInvalid
 	}

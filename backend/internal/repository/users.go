@@ -253,3 +253,7 @@ func DeleteUser(tx *gorm.DB, userID uint, now time.Time) error {
 		"deleted_at":    now,
 	}).Error
 }
+
+func DeleteUserCity(tx *gorm.DB, userID, cityID uint) error {
+	return tx.Where("user_id = ? AND city_id = ?", userID, cityID).Delete(&models.UserCity{}).Error
+}
