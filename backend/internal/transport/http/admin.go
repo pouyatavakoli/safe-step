@@ -1,0 +1,182 @@
+package httpapi
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/pouyatavakoli/safe-step/backend/internal/service"
+)
+
+// adminAPI serves the admin area. RequireAdmin must run before each handler.
+// The service checks the permission, because it can be limited to a city.
+type adminAPI struct {
+	*api
+	service *service.Service
+}
+
+// statsResponse matches the frontend Stats type.
+type statsResponse struct {
+	OpenReports         int64 `json:"open_reports"`
+	PendingApplications int64 `json:"pending_applications"`
+	OpenNeighborhoods   int64 `json:"open_neighborhoods"`
+	BannedUsers         int64 `json:"banned_users"`
+}
+
+type placeResponse struct {
+	CitySlug         string `json:"city_slug"`
+	NeighborhoodSlug string `json:"neighborhood_slug"`
+}
+
+// activityResponse matches the frontend Activity type.
+type activityResponse struct {
+	ID        uint           `json:"id"`
+	Actor     string         `json:"actor"`
+	Action    string         `json:"action"`
+	Target    string         `json:"target"`
+	Place     *placeResponse `json:"place"`
+	CreatedAt time.Time      `json:"created_at"`
+}
+
+// adminUserResponse matches the frontend AdminUser type.
+type adminUserResponse struct {
+	publicUserResponse
+	Role service.Role `json:"role"`
+	Ban  *banResponse `json:"ban"`
+}
+
+func newAdminUserResponse(user service.AdminUser) adminUserResponse {
+	return adminUserResponse{
+		publicUserResponse: newPublicUserResponse(user.User, user.ContributionCount),
+		Role:               user.Role,
+		Ban:                newBanResponse(user.Ban),
+	}
+}
+
+// reportResponse matches the frontend Report type.
+type reportResponse struct {
+	ID        uint             `json:"id"`
+	Kind      string           `json:"kind"`
+	Reason    string           `json:"reason"`
+	Details   string           `json:"details"`
+	Status    string           `json:"status"`
+	CreatedAt time.Time        `json:"created_at"`
+	DecidedBy *string          `json:"decided_by"`
+	DecidedAt *time.Time       `json:"decided_at"`
+	Reporter  *contentAuthor   `json:"reporter"`
+	Content   *contentResponse `json:"content"`
+	// Cat stays null until T113 adds cats.
+	Cat  any                `json:"cat"`
+	User *adminUserResponse `json:"user"`
+}
+
+type reportsResponse struct {
+	Items []reportResponse `json:"items"`
+	Total int              `json:"total"`
+}
+
+func newReportResponse(item service.ReportItem) reportResponse {
+	report := item.Report
+	response := reportResponse{
+		ID:        report.ID,
+		Kind:      "post",
+		Reason:    report.Reason,
+		Details:   report.Details,
+		Status:    report.Status,
+		CreatedAt: report.CreatedAt,
+		DecidedBy: report.DecidedBy,
+		DecidedAt: report.ResolvedAt,
+	}
+	if !report.ReporterDeleted {
+		response.Reporter = &contentAuthor{ID: report.ReporterID, DisplayName: report.ReporterName}
+	}
+	if item.Content != nil {
+		content := newContentResponse(*item.Content)
+		response.Content = &content
+	}
+	if report.TargetUserID != nil {
+		response.Kind = "user"
+	}
+	if item.User != nil {
+		user := newAdminUserResponse(*item.User)
+		response.User = &user
+	}
+	return response
+}
+
+func (a *adminAPI) stats(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	overview, err := a.service.Overview(user.ID)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	a.writeJSON(w, http.StatusOK, statsResponse(overview))
+}
+
+func (a *adminAPI) activity(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	rows, err := a.service.Activity(user.ID)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	list := make([]activityResponse, 0, len(rows))
+	for _, row := range rows {
+		item := activityResponse{ID: row.ID, Actor: row.Actor, Action: row.Action, Target: row.Target, CreatedAt: row.CreatedAt}
+		if row.CitySlug != nil && row.NeighborhoodSlug != nil {
+			item.Place = &placeResponse{CitySlug: *row.CitySlug, NeighborhoodSlug: *row.NeighborhoodSlug}
+		}
+		list = append(list, item)
+	}
+	a.writeJSON(w, http.StatusOK, list)
+}
+
+func (a *adminAPI) reports(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	query := r.URL.Query()
+	limit, offset := parsePage(query)
+	items, total, err := a.service.Reports(user.ID, service.ReportQuery{
+		Status: query.Get("status"),
+		Kind:   query.Get("kind"),
+		Search: query.Get("query"),
+		Limit:  limit,
+		Offset: offset,
+	})
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	response := reportsResponse{Items: make([]reportResponse, 0, len(items)), Total: total}
+	for _, item := range items {
+		response.Items = append(response.Items, newReportResponse(item))
+	}
+	a.writeJSON(w, http.StatusOK, response)
+}
+
+type resolveRequest struct {
+	// A pointer, because a missing value must not dismiss the report.
+	Upheld *bool `json:"upheld"`
+}
+
+func (a *adminAPI) resolveReport(w http.ResponseWriter, r *http.Request) {
+	id, ok := userPathID(r)
+	if !ok {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	var req resolveRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	if req.Upheld == nil {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	if err := a.service.Resolve(user.ID, id, *req.Upheld); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

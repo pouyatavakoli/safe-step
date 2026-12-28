@@ -248,6 +248,12 @@ func redacted(row repository.ContentRow) ContentItem {
 // redacts hidden ones.
 // viewerID == 0 means a guest.
 func (s *Service) contentItems(rows []repository.ContentRow, viewerID uint) ([]ContentItem, error) {
+	return s.contentItemsFor(rows, viewerID, false)
+}
+
+// contentItemsFor is contentItems, and with showRemoved it keeps what an admin
+// removed readable. What the author deleted is gone for everybody.
+func (s *Service) contentItemsFor(rows []repository.ContentRow, viewerID uint, showRemoved bool) ([]ContentItem, error) {
 	ids := make([]uint, 0, len(rows))
 	for _, row := range rows {
 		ids = append(ids, row.ID)
@@ -263,7 +269,9 @@ func (s *Service) contentItems(rows []repository.ContentRow, viewerID uint) ([]C
 
 	items := make([]ContentItem, 0, len(rows))
 	for _, row := range rows {
-		if row.Status != models.ContentStatusVisible {
+		readable := row.Status == models.ContentStatusVisible ||
+			(showRemoved && row.Status == models.ContentStatusRemoved)
+		if !readable {
 			items = append(items, redacted(row))
 			continue
 		}

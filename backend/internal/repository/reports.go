@@ -1,0 +1,202 @@
+package repository
+
+import (
+	"time"
+
+	"github.com/pouyatavakoli/safe-step/backend/internal/models"
+	"gorm.io/gorm"
+)
+
+// CityScope says in which cities somebody may do something.
+type CityScope struct {
+	// All means every city, now and later.
+	All bool
+	IDs []uint
+}
+
+// ReportFilter says which reports to list.
+type ReportFilter struct {
+	Scope CityScope
+	// Decided lists the reports with a decision instead of the open ones.
+	Decided bool
+	// Kind is post, cat or user. Empty means every kind.
+	Kind   string
+	Search string
+}
+
+// ReportRow is a report with the names of the people who sent and decided it.
+type ReportRow struct {
+	models.Report
+	ReporterName    string
+	ReporterDeleted bool
+	// DecidedBy is nil while the report is open, and when that account is deleted.
+	DecidedBy *string
+}
+
+// reportScope starts a query over the reports that match filter. A report about
+// a person needs every city, and disappears when that account is deleted.
+func reportScope(tx *gorm.DB, filter ReportFilter) *gorm.DB {
+	query := tx.Table("reports").
+		Joins("JOIN users AS reporters ON reporters.id = reports.reporter_id").
+		Joins("LEFT JOIN users AS deciders ON deciders.id = reports.resolved_by_id").
+		Joins("LEFT JOIN users AS targets ON targets.id = reports.target_user_id").
+		Joins("LEFT JOIN contents ON contents.id = reports.content_id").
+		Joins("LEFT JOIN neighborhoods ON neighborhoods.id = contents.neighborhood_id").
+		Joins("LEFT JOIN cities ON cities.id = neighborhoods.city_id").
+		Where("(reports.target_user_id IS NULL OR targets.deleted_at IS NULL)")
+	if !filter.Scope.All {
+		query = query.Where("neighborhoods.city_id IN ?", filter.Scope.IDs)
+	}
+	if filter.Decided {
+		query = query.Where("reports.status != ?", "open")
+	} else {
+		query = query.Where("reports.status = ?", "open")
+	}
+	switch filter.Kind {
+	case "post":
+		query = query.Where("reports.content_id IS NOT NULL")
+	case "user":
+		query = query.Where("reports.target_user_id IS NOT NULL")
+	case "cat":
+		// There are no reports about cats until T113 adds their table.
+		query = query.Where("1 = 0")
+	}
+	if filter.Search != "" {
+		query = query.Where(`concat_ws(chr(10), contents.title, contents.body, targets.display_name, reports.reason,
+			reports.details, reporters.display_name, neighborhoods.name, cities.name) ILIKE ? ESCAPE '\'`,
+			"%"+escapeLike(filter.Search)+"%")
+	}
+	return query
+}
+
+// CountReports returns how many reports match filter.
+func CountReports(tx *gorm.DB, filter ReportFilter) (int64, error) {
+	var total int64
+	err := reportScope(tx, filter).Count(&total).Error
+	return total, err
+}
+
+// ListReports returns one page of the reports that match filter. Open reports
+// start with the newest one, and decided ones with the latest decision.
+func ListReports(tx *gorm.DB, filter ReportFilter, limit, offset int) ([]ReportRow, error) {
+	order := "reports.created_at DESC, reports.id DESC"
+	if filter.Decided {
+		order = "reports.resolved_at DESC, reports.id DESC"
+	}
+	rows := []ReportRow{}
+	err := reportScope(tx, filter).
+		Select(`reports.*, reporters.display_name AS reporter_name,
+			reporters.deleted_at IS NOT NULL AS reporter_deleted,
+			NULLIF(deciders.display_name, '') AS decided_by`).
+		Order(order).Limit(limit).Offset(offset).
+		Scan(&rows).Error
+	return rows, err
+}
+
+// DecideReports stores a decision on a report. When it is upheld, that also
+// answers the other open reports about the same thing.
+func DecideReports(tx *gorm.DB, report models.Report, status string, actorID uint, now time.Time) error {
+	query := tx.Model(&models.Report{})
+	if status == "upheld" {
+		query = query.Where(`id = ? OR (status = 'open' AND content_id IS NOT DISTINCT FROM ?
+			AND target_user_id IS NOT DISTINCT FROM ?)`, report.ID, report.ContentID, report.TargetUserID)
+	} else {
+		query = query.Where("id = ?", report.ID)
+	}
+	return query.Updates(map[string]any{
+		"status":         status,
+		"resolved_by_id": actorID,
+		"resolved_at":    now,
+	}).Error
+}
+
+// ActivityRow is one entry of the moderation log. The slugs are nil when it is
+// not about a post.
+type ActivityRow struct {
+	ID               uint
+	Actor            string
+	Action           string
+	Target           string
+	CitySlug         *string
+	NeighborhoodSlug *string
+	CreatedAt        time.Time
+}
+
+// ListActivity returns the newest entries with one of these actions. Entries
+// about a post must be in scope. A post without a title goes by the name of its
+// neighborhood. Upholding a report about a person has its own entry for the ban.
+func ListActivity(tx *gorm.DB, scope CityScope, actions []string, limit int) ([]ActivityRow, error) {
+	query := tx.Table("moderation_actions AS m").
+		Select(`m.id, actors.display_name AS actor, m.action,
+			COALESCE(NULLIF(contents.title, ''), neighborhoods.name, targets.display_name) AS target,
+			cities.slug AS city_slug, neighborhoods.slug AS neighborhood_slug, m.created_at`).
+		Joins("JOIN users AS actors ON actors.id = m.actor_id").
+		Joins("LEFT JOIN users AS targets ON targets.id = m.target_user_id").
+		Joins("LEFT JOIN contents ON contents.id = m.content_id").
+		Joins("LEFT JOIN neighborhoods ON neighborhoods.id = contents.neighborhood_id").
+		Joins("LEFT JOIN cities ON cities.id = neighborhoods.city_id").
+		Where("m.action IN ? AND num_nonnulls(m.content_id, m.target_user_id) > 0", actions).
+		Where("NOT (m.action = 'report_upheld' AND m.content_id IS NULL)")
+	if !scope.All {
+		query = query.Where("(m.content_id IS NULL OR neighborhoods.city_id IN ?)", scope.IDs)
+	}
+	rows := []ActivityRow{}
+	err := query.Order("m.created_at DESC, m.id DESC").Limit(limit).Scan(&rows).Error
+	return rows, err
+}
+
+// CountPendingApplications returns how many admin applications wait for the owner.
+func CountPendingApplications(tx *gorm.DB) (int64, error) {
+	var count int64
+	err := tx.Model(&models.AdminApplication{}).Where("status = ?", "pending").Count(&count).Error
+	return count, err
+}
+
+// CountOpenNeighborhoods returns how many neighborhoods in scope are open.
+func CountOpenNeighborhoods(tx *gorm.DB, scope CityScope) (int64, error) {
+	query := tx.Model(&models.Neighborhood{}).
+		Joins("JOIN cities ON cities.id = neighborhoods.city_id").
+		Where("cities.status = ?", "open")
+	if !scope.All {
+		query = query.Where("cities.id IN ?", scope.IDs)
+	}
+	var count int64
+	err := query.Count(&count).Error
+	return count, err
+}
+
+// CountBannedUsers returns how many users have an active ban.
+func CountBannedUsers(tx *gorm.DB, now time.Time) (int64, error) {
+	var count int64
+	err := tx.Model(&models.User{}).
+		Where(`EXISTS (SELECT 1 FROM bans WHERE bans.user_id = users.id
+			AND bans.lifted_at IS NULL AND (bans.ends_at IS NULL OR bans.ends_at > ?))`, now).
+		Count(&count).Error
+	return count, err
+}
+
+// ListUsersByID returns the users with these IDs, in no order.
+func ListUsersByID(tx *gorm.DB, ids []uint) ([]models.User, error) {
+	users := []models.User{}
+	if len(ids) == 0 {
+		return users, nil
+	}
+	err := tx.Omit("password_hash").Where("id IN ?", ids).Find(&users).Error
+	return users, err
+}
+
+// ActiveBansByUser returns the active ban of each of these users who has one.
+func ActiveBansByUser(tx *gorm.DB, ids []uint, now time.Time) (map[uint]models.Ban, error) {
+	bans := map[uint]models.Ban{}
+	if len(ids) == 0 {
+		return bans, nil
+	}
+	var rows []models.Ban
+	err := tx.Where("user_id IN ? AND lifted_at IS NULL AND (ends_at IS NULL OR ends_at > ?)", ids, now).
+		Order("id ASC").
+		Find(&rows).Error
+	for _, ban := range rows {
+		bans[ban.UserID] = ban
+	}
+	return bans, err
+}

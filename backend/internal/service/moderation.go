@@ -198,14 +198,23 @@ func (s *Service) canResolve(tx *gorm.DB, actorID uint, report models.Report, up
 	return s.can(tx, actorID, PermReportsReview, &neighborhood.CityID)
 }
 
+// Resolve decides a report. Upholding it removes the content or bans the
+// person, and answers the other open reports about the same thing. An admin can
+// decide again: dismissing an upheld report shows the content again or lifts
+// the ban. The same decision twice is ErrConflict.
 func (s *Service) Resolve(actorID, reportID uint, upheld bool) error {
 	if actorID == 0 || reportID == 0 {
 		return ErrInvalid
 	}
 
+	status, action := "dismissed", "report_dismissed"
+	if upheld {
+		status, action = "upheld", "report_upheld"
+	}
+
 	return s.DB.Transaction(func(tx *gorm.DB) error {
-		report, err := repository.GetReportForUpdate(tx, reportID)
-		if err != nil {
+		var report models.Report
+		if err := tx.First(&report, reportID).Error; err != nil {
 			return mapDBError(err)
 		}
 
@@ -213,25 +222,41 @@ func (s *Service) Resolve(actorID, reportID uint, upheld bool) error {
 			return err
 		}
 
-		if report.Status != "open" {
+		// Lock what the report is about before the report. Otherwise two admins
+		// who uphold two reports about the same thing would wait for each other.
+		var content models.Content
+		var err error
+		if report.ContentID != nil {
+			content, err = repository.GetModerationContentForUpdate(tx, *report.ContentID)
+		} else {
+			err = repository.LockUserModeration(tx, *report.TargetUserID)
+		}
+		if err != nil {
+			return mapDBError(err)
+		}
+
+		report, err = repository.GetReportForUpdate(tx, reportID)
+		if err != nil {
+			return mapDBError(err)
+		}
+		if report.Status == status {
 			return ErrConflict
 		}
 
-		status := "dismissed"
-		action := "report_dismissed"
-
-		if upheld {
-			status = "upheld"
-			action = "report_upheld"
+		if upheld || report.Status == "upheld" {
+			if report.ContentID != nil {
+				err = s.applyToContent(tx, content, upheld)
+			} else {
+				err = s.applyToUser(tx, actorID, *report.TargetUserID, report.Reason, upheld)
+			}
+			if err != nil {
+				return err
+			}
 		}
 
 		now := s.Now()
 
-		if err := tx.Model(&report).Updates(map[string]any{
-			"status":         status,
-			"resolved_by_id": actorID,
-			"resolved_at":    now,
-		}).Error; err != nil {
+		if err := repository.DecideReports(tx, report, status, actorID, now); err != nil {
 			return mapDBError(err)
 		}
 
@@ -244,6 +269,42 @@ func (s *Service) Resolve(actorID, reportID uint, upheld bool) error {
 			CreatedAt:    now,
 		})
 	})
+}
+
+// applyToContent removes content after an upheld report, or shows it again.
+// Content that its author deleted stays deleted.
+func (s *Service) applyToContent(tx *gorm.DB, content models.Content, upheld bool) error {
+	from, to := models.ContentStatusRemoved, models.ContentStatusVisible
+	if upheld {
+		from, to = to, from
+	}
+	if content.Status != from {
+		return nil
+	}
+	return mapDBError(tx.Model(&content).Updates(map[string]any{
+		"status":     to,
+		"updated_at": s.Now(),
+	}).Error)
+}
+
+// applyToUser bans a person after an upheld report, or lifts their ban. Without
+// anything to change it does nothing.
+func (s *Service) applyToUser(tx *gorm.DB, actorID, userID uint, reason string, upheld bool) error {
+	if _, err := repository.GetUserByID(tx, userID); err != nil {
+		return mapDBError(err)
+	}
+	ban, err := repository.GetActiveBan(tx, userID, s.Now())
+	if err != nil {
+		return mapDBError(err)
+	}
+	if upheld == (ban != nil) {
+		return nil
+	}
+	if upheld {
+		_, err = s.banUser(tx, actorID, userID, reason)
+		return err
+	}
+	return s.liftBan(tx, actorID, ban.ID)
 }
 
 func (s *Service) SetRemoved(actorID, contentID uint, removed bool, reason string) error {
@@ -314,10 +375,6 @@ func (s *Service) Ban(actorID, userID uint, reason string) (*models.Ban, error) 
 		return nil, ErrInvalid
 	}
 
-	if actorID == userID {
-		return nil, ErrNotAllowed
-	}
-
 	reason = strings.TrimSpace(reason)
 	if reason == "" || utf8.RuneCountInString(reason) > 300 {
 		return nil, ErrInvalid
@@ -326,108 +383,117 @@ func (s *Service) Ban(actorID, userID uint, reason string) (*models.Ban, error) 
 	var ban *models.Ban
 
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
-		if err := s.can(tx, actorID, PermUsersBan, nil); err != nil {
-			return err
-		}
-
-		if err := repository.LockUserModeration(tx, userID); err != nil {
-			return mapDBError(err)
-		}
-
-		target, err := repository.GetBanTarget(tx, userID)
-		if err != nil {
-			return mapDBError(err)
-		}
-
-		if target.IsOwner != nil && *target.IsOwner {
-			return ErrNotAllowed
-		}
-
-		var actor models.User
-		if err := tx.First(&actor, actorID).Error; err != nil {
-			return mapDBError(err)
-		}
-
-		if target.IsAdmin && (actor.IsOwner == nil || !*actor.IsOwner) {
-			return ErrNotAllowed
-		}
-
-		now := s.Now()
-
-		active, err := repository.HasActiveBan(tx, userID, now)
-		if err != nil {
-			return mapDBError(err)
-		}
-		if active {
-			return ErrConflict
-		}
-
-		previous, err := repository.CountUnliftedBans(tx, userID)
-		if err != nil {
-			return mapDBError(err)
-		}
-
-		baseDays, err := s.setting(tx, "ban_base_days")
-		if err != nil {
-			return err
-		}
-
-		maxTimed, err := s.setting(tx, "max_timed_bans")
-		if err != nil {
-			return err
-		}
-
-		if math.IsNaN(baseDays) || math.IsInf(baseDays, 0) ||
-			math.IsNaN(maxTimed) || math.IsInf(maxTimed, 0) ||
-			baseDays <= 0 || maxTimed <= 0 ||
-			baseDays != math.Trunc(baseDays) ||
-			maxTimed != math.Trunc(maxTimed) {
-			return ErrInvalid
-		}
-
-		var endsAt *time.Time
-
-		length, permanent := scoring.BanLength(int(previous)+1, int(baseDays), int(maxTimed))
-		if !permanent {
-			end := now.Add(length)
-			endsAt = &end
-		}
-
-		created := &models.Ban{
-			UserID:     userID,
-			IssuedByID: actorID,
-			Reason:     reason,
-			StartsAt:   now,
-			EndsAt:     endsAt,
-		}
-
-		if err := repository.CreateBan(tx, created); err != nil {
-			return mapDBError(err)
-		}
-
-		if err := s.RecalculateForUser(tx, userID); err != nil {
-			return err
-		}
-
-		if err := s.logAction(tx, models.ModerationAction{
-			ActorID:      actorID,
-			Action:       "user_banned",
-			TargetUserID: &userID,
-			Reason:       reason,
-			CreatedAt:    now,
-		}); err != nil {
-			return err
-		}
-
-		ban = created
-		return nil
+		var err error
+		ban, err = s.banUser(tx, actorID, userID, reason)
+		return err
 	})
-
 	if err != nil {
 		return nil, err
 	}
 
 	return ban, nil
+}
+
+// banUser bans a person inside a transaction. The reason must be checked before.
+func (s *Service) banUser(tx *gorm.DB, actorID, userID uint, reason string) (*models.Ban, error) {
+	if actorID == userID {
+		return nil, ErrNotAllowed
+	}
+
+	if err := s.can(tx, actorID, PermUsersBan, nil); err != nil {
+		return nil, err
+	}
+
+	if err := repository.LockUserModeration(tx, userID); err != nil {
+		return nil, mapDBError(err)
+	}
+
+	target, err := repository.GetBanTarget(tx, userID)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+
+	if target.IsOwner != nil && *target.IsOwner {
+		return nil, ErrNotAllowed
+	}
+
+	var actor models.User
+	if err := tx.First(&actor, actorID).Error; err != nil {
+		return nil, mapDBError(err)
+	}
+
+	if target.IsAdmin && (actor.IsOwner == nil || !*actor.IsOwner) {
+		return nil, ErrNotAllowed
+	}
+
+	now := s.Now()
+
+	active, err := repository.HasActiveBan(tx, userID, now)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	if active {
+		return nil, ErrConflict
+	}
+
+	previous, err := repository.CountUnliftedBans(tx, userID)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+
+	baseDays, err := s.setting(tx, "ban_base_days")
+	if err != nil {
+		return nil, err
+	}
+
+	maxTimed, err := s.setting(tx, "max_timed_bans")
+	if err != nil {
+		return nil, err
+	}
+
+	if math.IsNaN(baseDays) || math.IsInf(baseDays, 0) ||
+		math.IsNaN(maxTimed) || math.IsInf(maxTimed, 0) ||
+		baseDays <= 0 || maxTimed <= 0 ||
+		baseDays != math.Trunc(baseDays) ||
+		maxTimed != math.Trunc(maxTimed) {
+		return nil, ErrInvalid
+	}
+
+	var endsAt *time.Time
+
+	length, permanent := scoring.BanLength(int(previous)+1, int(baseDays), int(maxTimed))
+	if !permanent {
+		end := now.Add(length)
+		endsAt = &end
+	}
+
+	created := &models.Ban{
+		UserID:     userID,
+		IssuedByID: actorID,
+		Reason:     reason,
+		StartsAt:   now,
+		EndsAt:     endsAt,
+	}
+
+	if err := repository.CreateBan(tx, created); err != nil {
+		return nil, mapDBError(err)
+	}
+
+	if err := s.RecalculateForUser(tx, userID); err != nil {
+		return nil, err
+	}
+
+	if err := s.logAction(tx, models.ModerationAction{
+		ActorID:      actorID,
+		Action:       "user_banned",
+		TargetUserID: &userID,
+		Reason:       reason,
+		CreatedAt:    now,
+	}); err != nil {
+		return nil, err
+	}
+
+	return created, nil
 }
 
 func (s *Service) LiftBan(actorID, banID uint) error {
@@ -436,56 +502,61 @@ func (s *Service) LiftBan(actorID, banID uint) error {
 	}
 
 	return s.DB.Transaction(func(tx *gorm.DB) error {
-		if err := s.can(tx, actorID, PermUsersBan, nil); err != nil {
-			return err
-		}
+		return s.liftBan(tx, actorID, banID)
+	})
+}
 
-		ban, err := repository.GetBan(tx, banID)
-		if err != nil {
-			return mapDBError(err)
-		}
+// liftBan lifts a ban inside a transaction.
+func (s *Service) liftBan(tx *gorm.DB, actorID, banID uint) error {
+	if err := s.can(tx, actorID, PermUsersBan, nil); err != nil {
+		return err
+	}
 
-		if err := repository.LockUserModeration(tx, ban.UserID); err != nil {
-			return mapDBError(err)
-		}
+	ban, err := repository.GetBan(tx, banID)
+	if err != nil {
+		return mapDBError(err)
+	}
 
-		ban, err = repository.GetBan(tx, banID)
-		if err != nil {
-			return mapDBError(err)
-		}
+	if err := repository.LockUserModeration(tx, ban.UserID); err != nil {
+		return mapDBError(err)
+	}
 
-		target, err := repository.GetBanTarget(tx, ban.UserID)
-		if err != nil {
-			return mapDBError(err)
-		}
-		actor, err := repository.GetUserByID(tx, actorID)
-		if err != nil {
-			return mapDBError(err)
-		}
-		if target.IsAdmin && (actor.IsOwner == nil || !*actor.IsOwner) {
-			return ErrNotAllowed
-		}
+	ban, err = repository.GetBan(tx, banID)
+	if err != nil {
+		return mapDBError(err)
+	}
 
-		now := s.Now()
-		if ban.LiftedAt != nil || (ban.EndsAt != nil && !ban.EndsAt.After(now)) {
-			return ErrConflict
-		}
+	target, err := repository.GetBanTarget(tx, ban.UserID)
+	if err != nil {
+		return mapDBError(err)
+	}
+	actor, err := repository.GetUserByID(tx, actorID)
+	if err != nil {
+		return mapDBError(err)
+	}
+	if target.IsAdmin && (actor.IsOwner == nil || !*actor.IsOwner) {
+		return ErrNotAllowed
+	}
 
-		if err := repository.SetBanLifted(tx, ban.ID, now); err != nil {
-			return mapDBError(err)
-		}
+	now := s.Now()
+	if ban.LiftedAt != nil || (ban.EndsAt != nil && !ban.EndsAt.After(now)) {
+		return ErrConflict
+	}
 
-		if err := s.RecalculateForUser(tx, ban.UserID); err != nil {
-			return err
-		}
+	if err := repository.SetBanLifted(tx, ban.ID, now); err != nil {
+		return mapDBError(err)
+	}
 
-		return s.logAction(tx, models.ModerationAction{
-			ActorID:      actorID,
-			Action:       "ban_lifted",
-			TargetUserID: &ban.UserID,
-			Reason:       "Ban lifted",
-			CreatedAt:    now,
-		})
+	if err := s.RecalculateForUser(tx, ban.UserID); err != nil {
+		return err
+	}
+
+	return s.logAction(tx, models.ModerationAction{
+		ActorID:      actorID,
+		Action:       "ban_lifted",
+		TargetUserID: &ban.UserID,
+		Reason:       "Ban lifted",
+		CreatedAt:    now,
 	})
 }
 

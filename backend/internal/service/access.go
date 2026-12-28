@@ -49,6 +49,18 @@ func allPermissionKeys() []string {
 	}
 }
 
+// roleOf returns the role of a known user. A removed admin is an ordinary user.
+func roleOf(user models.User) Role {
+	switch {
+	case user.IsOwner != nil && *user.IsOwner:
+		return RoleOwner
+	case user.IsAdmin && user.RemovedAt == nil:
+		return RoleAdmin
+	default:
+		return RoleUser
+	}
+}
+
 // Access returns the role and active permissions for a user, read from the
 // database on every call so revocations apply immediately. Owners have all
 // permissions. Banned or removed admins have none.
@@ -65,18 +77,7 @@ func (s *Service) Access(userID uint) (Access, error) {
 		return Access{}, mapDBError(err)
 	}
 
-	role := RoleUser
-	isOwner := user.IsOwner != nil && *user.IsOwner
-	isActiveAdmin := user.IsAdmin && user.RemovedAt == nil
-
-	switch {
-	case isOwner:
-		role = RoleOwner
-	case isActiveAdmin:
-		role = RoleAdmin
-	default:
-		role = RoleUser
-	}
+	role := roleOf(user)
 
 	// Reuse the repository's active-ban rule so access and actions agree.
 	banned, err := repository.HasActiveBan(s.DB, userID, s.Now())
