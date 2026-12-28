@@ -161,6 +161,10 @@ type adminUsersResponse struct {
 func (a *adminAPI) users(w http.ResponseWriter, r *http.Request) {
 	user, _ := currentUser(r.Context())
 	query := r.URL.Query()
+	if query.Has("status") && query.Get("status") == "" {
+		a.writeError(w, service.ErrInvalid)
+		return
+	}
 	limit, offset := parsePage(query)
 	items, total, err := a.service.AdminUsers(user.ID, query.Get("query"), query.Get("status"), limit, offset)
 	if err != nil {
