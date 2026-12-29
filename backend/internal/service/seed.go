@@ -135,6 +135,9 @@ func (s *Service) Seed(email, password string) (models.User, error) {
 		if err := createMissingDimensions(tx); err != nil {
 			return fmt.Errorf("safety dimensions: %w", err)
 		}
+		if err := createMissingCatPrices(tx); err != nil {
+			return fmt.Errorf("cat prices: %w", err)
+		}
 		return nil
 	})
 	if err != nil {
@@ -317,6 +320,42 @@ func createMissingDimensions(tx *gorm.DB) error {
 				SortOrder:   j + 1,
 			}); err != nil {
 				return err
+			}
+		}
+	}
+	return nil
+}
+
+// seedCatPrices holds the weekly price for one week, in toman, for each breed.
+// Existing prices are never overwritten.
+var seedCatPrices = []struct {
+	breed       string
+	weeklyPrice int64
+}{
+	{"lotus", 60000},
+	{"lion", 80000},
+	{"griffin", 90000},
+	{"immortal", 80000},
+	{"scribe", 50000},
+	{"ibex", 70000},
+	{"courier", 50000},
+	{"gardener", 60000},
+}
+
+// createMissingCatPrices inserts a cat price for each breed that is missing.
+// Existing rows are never updated or overwritten.
+func createMissingCatPrices(tx *gorm.DB) error {
+	for _, price := range seedCatPrices {
+		var existing models.CatPrice
+		if err := tx.Where("breed = ?", price.breed).First(&existing).Error; err != nil {
+			if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return mapDBError(err)
+			}
+			if err := tx.Create(&models.CatPrice{
+				Breed:       price.breed,
+				WeeklyPrice: price.weeklyPrice,
+			}).Error; err != nil {
+				return mapDBError(err)
 			}
 		}
 	}

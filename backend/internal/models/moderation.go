@@ -17,13 +17,14 @@ type Ban struct {
 	IssuedBy *User `gorm:"foreignKey:IssuedByID;constraint:OnDelete:RESTRICT" json:"-"`
 }
 
-// Report is what a user says is wrong with a content item or with a person.
-// constraints.sql makes sure that exactly one of ContentID and TargetUserID is set.
+// Report is what a user says is wrong with a content item, a person or a cat.
+// constraints.sql makes sure that exactly one of ContentID, TargetUserID and CatID is set.
 type Report struct {
 	ID           uint `gorm:"primaryKey"`
 	ReporterID   uint `gorm:"not null"`
 	ContentID    *uint
 	TargetUserID *uint  `gorm:"index"`
+	CatID        *uint  `gorm:"index"`
 	Reason       string `gorm:"size:100;not null"`
 	Details      string `gorm:"size:500;not null"`
 	Status       string `gorm:"type:text;not null;default:open;check:status IN ('open','upheld','dismissed')"`
@@ -35,6 +36,7 @@ type Report struct {
 	Reporter   User     `gorm:"foreignKey:ReporterID;constraint:OnDelete:RESTRICT" json:"-"`
 	Content    *Content `gorm:"foreignKey:ContentID;constraint:OnDelete:CASCADE" json:"-"`
 	TargetUser *User    `gorm:"foreignKey:TargetUserID;constraint:OnDelete:RESTRICT" json:"-"`
+	Cat        *Cat     `gorm:"foreignKey:CatID;constraint:OnDelete:CASCADE" json:"-"`
 	ResolvedBy *User    `gorm:"foreignKey:ResolvedByID;constraint:OnDelete:RESTRICT" json:"-"`
 }
 
