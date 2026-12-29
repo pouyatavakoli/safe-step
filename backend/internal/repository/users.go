@@ -235,6 +235,7 @@ func DeleteUser(tx *gorm.DB, userID uint, now time.Time) error {
 		{&models.UserToken{}, "user_id"},
 		{&models.UserCity{}, "user_id"},
 		{&models.Rating{}, "user_id"},
+		{&models.Cat{}, "owner_id"},
 		{&models.AdminApplication{}, "user_id"},
 		{&models.AdminGrant{}, "admin_id"},
 	} {

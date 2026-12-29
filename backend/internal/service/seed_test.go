@@ -216,6 +216,7 @@ var seededTables = []any{
 	&models.Neighborhood{},
 	&models.SafetyDimension{},
 	&models.SafetyOption{},
+	&models.CatPrice{},
 }
 
 func seedCounts(t *testing.T, tx *gorm.DB) []int64 {
@@ -233,7 +234,7 @@ func TestSeed_InitialData(t *testing.T) {
 	_, err := s.Seed("owner@example.test", "OwnerSeedPassword123!")
 	requireNoError(t, err)
 
-	if got, want := seedCounts(t, tx), []int64{1, 10, 7, 3, 3, 4, 15}; !slices.Equal(got, want) {
+	if got, want := seedCounts(t, tx), []int64{1, 10, 7, 3, 3, 4, 15, 8}; !slices.Equal(got, want) {
 		t.Fatalf("row counts = %v; want %v", got, want)
 	}
 

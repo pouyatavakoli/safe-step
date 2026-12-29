@@ -26,6 +26,10 @@ func contentModels() []any {
 		&SafetyDimension{},
 		&SafetyOption{},
 		&SafetyNoteValue{},
+		&Cat{},
+		&CatPrice{},
+		&CatEvent{},
+		&Donation{},
 	}
 }
 func adminModels() []any {
