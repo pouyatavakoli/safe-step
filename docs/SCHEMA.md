@@ -30,7 +30,7 @@ All `id` columns are auto-increment primary keys. `*_id` columns are foreign key
 | moderation_actions | id; actor_id; action(30); content_id null; target_user_id null; city_id null and neighborhood_id null (no foreign keys, so a place can still be deleted); reason(300); created_at |
 | scoring_settings | PK key(50); value float; description(200); updated_at |
 
-A deleted account keeps its row in `users`, with deleted_at set and without email, password, name, bio or avatar. Posts, votes, reports and the moderation log still point at it. Its sessions, tokens, city links, ratings, applications and grants are deleted. Its cats are deleted too, which removes their events and clears cat_id on its donations while the donation rows stay for the accounts.
+A deleted account keeps its row in `users`, with deleted_at set and without email, password, name, bio or avatar. Posts, votes, reports and the moderation log still point at it. Its received notifications, sessions, tokens, city links, ratings, applications and grants are deleted. Notifications received by other users remain; if their actor account is deleted, the actor is returned as null. Its cats are deleted too, which removes their events and clears cat_id on its donations while the donation rows stay for the accounts.
 
 There is no `admins` table: admin data is stored on `users`. An active admin has is_admin true and removed_at null.
 
