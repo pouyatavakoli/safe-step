@@ -1,7 +1,6 @@
 package service
 
 import (
-	"errors"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -43,7 +42,7 @@ func (s *Service) notify(tx *gorm.DB, notification models.Notification) error {
 		return ErrInvalid
 	}
 
-	if !utf8.ValidString(notification.Text) {
+	if !validText(notification.Text) {
 		return ErrInvalid
 	}
 
@@ -73,13 +72,11 @@ func (s *Service) notify(tx *gorm.DB, notification models.Notification) error {
 	}
 
 	var recipient models.User
-	err := tx.First(&recipient, notification.UserID).Error
-
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil
-	}
-	if err != nil {
+	if err := tx.Unscoped().First(&recipient, notification.UserID).Error; err != nil {
 		return mapDBError(err)
+	}
+	if recipient.DeletedAt.Valid {
+		return nil
 	}
 
 	notification.ID = 0

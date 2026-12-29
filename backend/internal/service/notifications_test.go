@@ -111,6 +111,40 @@ func TestNotify_DeletedAccount(t *testing.T) {
 		t.Fatalf("notifications for deleted account = %d; want 0", count)
 	}
 }
+func TestNotify_NonexistentUser(t *testing.T) {
+	db := testDB(t)
+	s := testService(db)
+
+	const userID uint = 987654
+
+	var userCount int64
+	requireNoError(t, db.Unscoped().Model(&models.User{}).
+		Where("id = ?", userID).
+		Count(&userCount).Error)
+
+	if userCount != 0 {
+		t.Fatal("test user must not exist")
+	}
+
+	err := db.Transaction(func(tx *gorm.DB) error {
+		return s.notify(tx, models.Notification{
+			UserID: userID,
+			Kind:   "reply",
+			Text:   "test",
+		})
+	})
+
+	requireErrorIs(t, err, ErrNotFound)
+
+	var count int64
+	requireNoError(t, db.Model(&models.Notification{}).
+		Where("user_id = ?", userID).
+		Count(&count).Error)
+
+	if count != 0 {
+		t.Fatalf("notifications for nonexistent user = %d; want 0", count)
+	}
+}
 
 func TestNotifications_NewestFirst(t *testing.T) {
 	db := testDB(t)
@@ -362,7 +396,7 @@ func TestDeleteAccount_DeletesNotifications(t *testing.T) {
 	s := testService(db)
 
 	password := "TestPassword123!"
-	user, err := s.Register("notifications-delete@example.com", password, "Delete Test")
+	user, err := s.Register("notifications-delete@example.test", password, "Delete Test")
 	requireNoError(t, err)
 
 	other := testutil.User(t, db)
@@ -484,6 +518,7 @@ func TestNotify_InvalidInput(t *testing.T) {
 		{"empty kind", "", "Valid text"},
 		{"text too long", "reply", strings.Repeat("x", 301)},
 		{"invalid UTF-8", "reply", string([]byte{0xff})},
+		{"NUL byte", "reply", "bad\x00text"},
 	}
 
 	for _, tc := range tests {
@@ -760,5 +795,37 @@ func TestNotify_PreservesText(t *testing.T) {
 
 	if items[0].Text != original {
 		t.Fatalf("text = %q; want %q", items[0].Text, original)
+	}
+}
+func TestNotify_NULDoesNotAbortTransaction(t *testing.T) {
+	db := testDB(t)
+	s := testService(db)
+	user := testutil.User(t, db)
+
+	err := db.Transaction(func(tx *gorm.DB) error {
+		err := s.notify(tx, models.Notification{
+			UserID: user.ID,
+			Kind:   "reply",
+			Text:   "bad\x00text",
+		})
+
+		requireErrorIs(t, err, ErrInvalid)
+
+		return s.notify(tx, models.Notification{
+			UserID: user.ID,
+			Kind:   "reply",
+			Text:   "Valid text",
+		})
+	})
+
+	requireNoError(t, err)
+
+	var count int64
+	requireNoError(t, db.Model(&models.Notification{}).
+		Where("user_id = ?", user.ID).
+		Count(&count).Error)
+
+	if count != 1 {
+		t.Fatalf("notifications = %d; want 1", count)
 	}
 }
