@@ -251,3 +251,33 @@ func LatestApplicationStatus(tx *gorm.DB, userID uint) (*string, error) {
 	}
 	return &statuses[0], nil
 }
+
+// ListActiveAdminIDs returns the owner and every active admin, by ID.
+func ListActiveAdminIDs(tx *gorm.DB) ([]uint, error) {
+	ids := []uint{}
+	err := tx.Model(&models.User{}).
+		Where("is_admin = ? AND removed_at IS NULL", true).
+		Order("id ASC").Pluck("id", &ids).Error
+	return ids, err
+}
+
+// HeldGrant is an active grant with its permission key and city slug.
+type HeldGrant struct {
+	ID       uint
+	AdminID  uint
+	Key      string
+	CityID   *uint
+	CitySlug *string
+}
+
+// ListHeldGrants returns the active grants of these admins, by ID.
+func ListHeldGrants(tx *gorm.DB, adminIDs []uint) ([]HeldGrant, error) {
+	grants := []HeldGrant{}
+	err := tx.Table("admin_grants AS g").
+		Select("g.id, g.admin_id, permissions.key, g.city_id, cities.slug AS city_slug").
+		Joins("JOIN permissions ON permissions.id = g.permission_id").
+		Joins("LEFT JOIN cities ON cities.id = g.city_id").
+		Where("g.admin_id IN ? AND g.revoked_at IS NULL", adminIDs).
+		Order("g.id ASC").Scan(&grants).Error
+	return grants, err
+}

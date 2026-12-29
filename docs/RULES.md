@@ -82,6 +82,7 @@ A guest can see the city list, the map and content in open cities without loggin
 
 ## Cities
 A locked city is listed but its neighbourhoods cannot be opened, rated or written in.
+A locked neighbourhood stays on the map without a score, and cannot be opened, rated or written in either.
 
 ## Permissions
 | Key | Can be limited to a city |

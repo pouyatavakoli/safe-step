@@ -60,16 +60,16 @@ type UserRating struct {
 	models.Rating
 	CitySlug         string
 	NeighborhoodSlug string
-	// Open is false while the city is locked.
+	// Open is false while the city or the neighborhood is locked.
 	Open bool
 }
 
-// ListRatingsByUser returns every rating of a user, in locked cities too.
+// ListRatingsByUser returns every rating of a user, in locked cities and locked neighborhoods too.
 func ListRatingsByUser(db *gorm.DB, userID uint) ([]UserRating, error) {
 	ratings := []UserRating{}
 
 	err := db.Table("ratings").
-		Select("ratings.*, cities.slug AS city_slug, neighborhoods.slug AS neighborhood_slug, cities.status = 'open' AS open").
+		Select("ratings.*, cities.slug AS city_slug, neighborhoods.slug AS neighborhood_slug, (cities.status = 'open' AND neighborhoods.status = 'open') AS open").
 		Joins("JOIN neighborhoods ON neighborhoods.id = ratings.neighborhood_id").
 		Joins("JOIN cities ON cities.id = neighborhoods.city_id").
 		Where("ratings.user_id = ?", userID).

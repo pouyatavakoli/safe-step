@@ -22,6 +22,7 @@ type Neighborhood struct {
 	CityID      uint            `gorm:"not null;uniqueIndex:idx_neighborhoods_city_name,priority:1;uniqueIndex:idx_neighborhoods_city_slug,priority:1"`
 	Name        string          `gorm:"size:100;not null;uniqueIndex:idx_neighborhoods_city_name,priority:2"`
 	Slug        string          `gorm:"size:100;not null;uniqueIndex:idx_neighborhoods_city_slug,priority:2"`
+	Status      string          `gorm:"type:text;not null;default:open;check:status IN ('open','locked')"`
 	Description string          `gorm:"type:text;not null"`
 	Boundary    json.RawMessage `gorm:"type:jsonb"`
 	CreatedAt   time.Time       `gorm:"not null"`

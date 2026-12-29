@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"math"
 	"sort"
 	"strconv"
@@ -145,6 +146,33 @@ func (s *Service) SaveDimension(actorID uint, d *models.SafetyDimension) error {
 	})
 }
 
+// UpdateDimension changes the given fields of a dimension. Nil keeps a field.
+func (s *Service) UpdateDimension(actorID, id uint, label *string, isActive, isRequired *bool) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		if err := s.can(tx, actorID, PermSafetyManage, nil); err != nil {
+			return err
+		}
+		dimension, err := repository.LockSafetyDimension(tx, id)
+		if err != nil {
+			return mapDBError(err)
+		}
+		if label != nil {
+			dimension.Label = strings.TrimSpace(*label)
+			if dimension.Label == "" || !validText(dimension.Label) ||
+				utf8.RuneCountInString(dimension.Label) > maxSafetyLabelLen {
+				return ErrInvalid
+			}
+		}
+		if isActive != nil {
+			dimension.IsActive = *isActive
+		}
+		if isRequired != nil {
+			dimension.IsRequired = *isRequired
+		}
+		return mapDBError(repository.UpdateSafetyDimension(tx, &dimension))
+	})
+}
+
 // SaveOption creates an option when ID is zero and updates it otherwise.
 // It requires the global safety.manage permission and never moves an option to
 // another dimension.
@@ -192,6 +220,65 @@ func (s *Service) SaveOption(actorID uint, o *models.SafetyOption) error {
 		}
 		*o = existing
 		return nil
+	})
+}
+
+// AddOption adds an active option at the end of a dimension.
+func (s *Service) AddOption(actorID, dimensionID uint, label string) error {
+	label = strings.TrimSpace(label)
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		if err := s.can(tx, actorID, PermSafetyManage, nil); err != nil {
+			return err
+		}
+		// The lock makes a second request wait, so it sees this new option.
+		if _, err := repository.LockSafetyDimension(tx, dimensionID); err != nil {
+			return mapDBError(err)
+		}
+		if label == "" || !validText(label) || utf8.RuneCountInString(label) > maxSafetyLabelLen {
+			return ErrInvalid
+		}
+		options, err := repository.ListSafetyOptions(tx)
+		if err != nil {
+			return mapDBError(err)
+		}
+		option := models.SafetyOption{DimensionID: dimensionID, Label: label, IsActive: true, SortOrder: 1}
+		var maxID uint
+		for _, other := range options {
+			maxID = max(maxID, other.ID)
+			if other.DimensionID != dimensionID {
+				continue
+			}
+			if other.Label == label {
+				return ErrConflict
+			}
+			option.SortOrder = max(option.SortOrder, other.SortOrder+1)
+		}
+		option.Key = fmt.Sprintf("option_%d", maxID+1)
+		return mapDBError(repository.CreateSafetyOption(tx, &option))
+	})
+}
+
+// UpdateOption changes the given fields of an option. Nil keeps a field.
+func (s *Service) UpdateOption(actorID, id uint, label *string, isActive *bool) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		if err := s.can(tx, actorID, PermSafetyManage, nil); err != nil {
+			return err
+		}
+		option, err := repository.LockSafetyOption(tx, id)
+		if err != nil {
+			return mapDBError(err)
+		}
+		if label != nil {
+			option.Label = strings.TrimSpace(*label)
+			if option.Label == "" || !validText(option.Label) ||
+				utf8.RuneCountInString(option.Label) > maxSafetyLabelLen {
+				return ErrInvalid
+			}
+		}
+		if isActive != nil {
+			option.IsActive = *isActive
+		}
+		return mapDBError(repository.UpdateSafetyOption(tx, &option))
 	})
 }
 

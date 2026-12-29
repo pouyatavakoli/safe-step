@@ -814,6 +814,15 @@ func knownSetting(key string) (wholeNumber bool, known bool) {
 	}
 }
 
+// Settings returns every scoring setting, by key. Requires settings.manage.
+func (s *Service) Settings(actorID uint) ([]models.ScoringSetting, error) {
+	if err := s.can(s.DB, actorID, PermSettingsManage, nil); err != nil {
+		return nil, err
+	}
+	settings, err := repository.ListScoringSettings(s.DB)
+	return settings, mapDBError(err)
+}
+
 func (s *Service) SaveSetting(actorID uint, key string, value float64) error {
 	wholeNumber, known := knownSetting(key)
 	if actorID == 0 || !known || math.IsNaN(value) || math.IsInf(value, 0) ||

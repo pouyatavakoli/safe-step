@@ -66,7 +66,7 @@ func (s *Service) ensureOpenCity(tx *gorm.DB, neighborhoodID uint) error {
 	if err != nil {
 		return mapDBError(err)
 	}
-	if city.Status != "open" {
+	if city.Status != "open" || neigh.Status != "open" {
 		return ErrNotAllowed
 	}
 	return nil
