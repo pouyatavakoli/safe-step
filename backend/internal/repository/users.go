@@ -230,6 +230,7 @@ func DeleteUser(tx *gorm.DB, userID uint, now time.Time) error {
 		model  any
 		column string
 	}{
+		{&models.Notification{}, "user_id"},
 		{&models.Session{}, "user_id"},
 		{&models.UserToken{}, "user_id"},
 		{&models.UserCity{}, "user_id"},
