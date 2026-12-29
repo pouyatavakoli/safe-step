@@ -9,6 +9,7 @@ All `id` columns are auto-increment primary keys. `*_id` columns are foreign key
 | user_cities | PK(user_id cascade, city_id cascade); relationship check `resident`,`frequent_visitor`,`tourist` |
 | user_tokens | id; user_id cascade; token_hash(64) unique; purpose check `password_reset`,`email_verify`; expires_at; used_at null; created_at |
 | sessions | id; user_id cascade; token_hash(64) unique; expires_at; created_at |
+| notifications | id PK; user_id NOT NULL (users.id, ON DELETE CASCADE); actor_id NULL (users.id, ON DELETE SET NULL); kind text NOT NULL check `reply`,`post_removed`,`report_upheld`,`report_dismissed`,`donation_deleted`,`cat_changed`,`cat_hidden`,`cat_leaving`,`application_approved`,`application_rejected`; is_read bool NOT NULL default false; content_id NULL (contents.id, ON DELETE SET NULL); neighborhood_id NULL (neighborhoods.id, ON DELETE SET NULL); text(300) NOT NULL; created_at NOT NULL; index(user_id, created_at DESC, id DESC); partial index(user_id) WHERE is_read = false |
 | neighborhoods | id; city_id; name(100); slug(100); status check `open`,`locked` default `open`; description text; boundary jsonb null; created_at; updated_at; unique(city_id,name); unique(city_id,slug) |
 | neighborhood_scores | PK neighborhood_id cascade; overall, day, night, theft_safety, solo_comfort float null; confidence float; rating_count int; computed_at |
 | ratings | PK(user_id, neighborhood_id); overall, day_safety, night_safety, theft_risk, solo_comfort smallint check 1..5; familiarity smallint check 1..3; created_at; updated_at |

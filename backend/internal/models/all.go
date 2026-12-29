@@ -15,6 +15,7 @@ func accountModels() []any {
 		&Session{},
 		&Neighborhood{},
 		&NeighborhoodScore{},
+		&Notification{},
 	}
 }
 func contentModels() []any {
