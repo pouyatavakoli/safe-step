@@ -113,6 +113,9 @@ func (s *Service) StartDonation(userID uint, request StartDonationRequest) (Dona
 	var result Donation
 
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
+		if err := repository.LockUserModeration(tx, userID); err != nil {
+			return mapDBError(err)
+		}
 		if err := s.ensureCanWrite(tx, userID); err != nil {
 			return err
 		}
@@ -312,6 +315,14 @@ func (s *Service) FinishPayment(donationID uint, result string) error {
 	}
 
 	return s.DB.Transaction(func(tx *gorm.DB) error {
+		var existing models.Donation
+		if err := tx.Select("user_id").First(&existing, donationID).Error; err != nil {
+			return mapDBError(err)
+		}
+		if err := repository.LockUserModeration(tx, existing.UserID); err != nil {
+			return mapDBError(err)
+		}
+
 		donation, err := repository.GetDonationForUpdate(tx, donationID)
 		if err != nil {
 			return mapDBError(err)

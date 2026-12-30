@@ -2,11 +2,13 @@ package service
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
+	"github.com/pouyatavakoli/safe-step/backend/internal/repository"
 	"github.com/pouyatavakoli/safe-step/backend/internal/testutil"
 	"gorm.io/gorm"
 )
@@ -435,6 +437,136 @@ func TestStartDonation_LastPlace(t *testing.T) {
 	}
 }
 
+func TestStartDonation_ConcurrentAccountDeletion(t *testing.T) {
+	db := testutil.NewDB(t)
+	s := testService(db)
+	sqlDB, err := db.DB()
+	requireNoError(t, err)
+	sqlDB.SetMaxOpenConns(4)
+
+	seedCatTestPrices(t, db)
+	city := testutil.City(t, db, "open")
+	place := testutil.Neighborhood(t, db, city)
+
+	cases := []struct {
+		name    string
+		request StartDonationRequest
+	}{
+		{name: "gift", request: StartDonationRequest{Kind: "gift", Amount: 20000}},
+		{name: "cat", request: catTestRequest(city.Slug, place.Slug)},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			user := testutil.User(t, db)
+
+			deleteTx := db.Begin()
+			requireNoError(t, deleteTx.Error)
+			requireNoError(t, repository.LockUserModeration(deleteTx, user.ID))
+
+			result := make(chan error, 1)
+			started := make(chan struct{})
+			go func() {
+				close(started)
+				_, err := s.StartDonation(user.ID, tc.request)
+				result <- err
+			}()
+			<-started
+
+			select {
+			case err := <-result:
+				_ = deleteTx.Rollback()
+				t.Fatalf("donation finished while deletion lock was held: %v", err)
+			case <-time.After(150 * time.Millisecond):
+			}
+
+			requireNoError(t, repository.DeleteUser(deleteTx, user.ID, time.Now()))
+			requireNoError(t, deleteTx.Commit().Error)
+
+			select {
+			case err := <-result:
+				requireErrorIs(t, err, ErrNotFound)
+			case <-time.After(5 * time.Second):
+				t.Fatal("donation transaction did not finish")
+			}
+
+			var cats, donations int64
+			requireNoError(t, db.Model(&models.Cat{}).
+				Where("owner_id = ?", user.ID).Count(&cats).Error)
+			requireNoError(t, db.Model(&models.Donation{}).
+				Where("user_id = ?", user.ID).Count(&donations).Error)
+			if cats != 0 || donations != 0 {
+				t.Fatalf("after concurrent deletion: cats=%d donations=%d; want 0 and 0", cats, donations)
+			}
+		})
+	}
+}
+
+func TestStartDonation_ConcurrentBan(t *testing.T) {
+	db := testutil.NewDB(t)
+	s := testService(db)
+	sqlDB, err := db.DB()
+	requireNoError(t, err)
+	sqlDB.SetMaxOpenConns(4)
+
+	seedCatTestPrices(t, db)
+	city := testutil.City(t, db, "open")
+	place := testutil.Neighborhood(t, db, city)
+
+	cases := []struct {
+		name    string
+		request StartDonationRequest
+	}{
+		{name: "gift", request: StartDonationRequest{Kind: "gift", Amount: 20000}},
+		{name: "cat", request: catTestRequest(city.Slug, place.Slug)},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			user := testutil.User(t, db)
+
+			banTx := db.Begin()
+			requireNoError(t, banTx.Error)
+			requireNoError(t, repository.LockUserModeration(banTx, user.ID))
+
+			result := make(chan error, 1)
+			started := make(chan struct{})
+			go func() {
+				close(started)
+				_, err := s.StartDonation(user.ID, tc.request)
+				result <- err
+			}()
+			<-started
+
+			select {
+			case err := <-result:
+				_ = banTx.Rollback()
+				t.Fatalf("donation finished while ban lock was held: %v", err)
+			case <-time.After(150 * time.Millisecond):
+			}
+
+			testutil.Ban(t, banTx, user, nil)
+			requireNoError(t, banTx.Commit().Error)
+
+			select {
+			case err := <-result:
+				requireErrorIs(t, err, ErrNotAllowed)
+			case <-time.After(5 * time.Second):
+				t.Fatal("donation transaction did not finish")
+			}
+
+			var cats, donations int64
+			requireNoError(t, db.Model(&models.Cat{}).
+				Where("owner_id = ?", user.ID).Count(&cats).Error)
+			requireNoError(t, db.Model(&models.Donation{}).
+				Where("user_id = ?", user.ID).Count(&donations).Error)
+			if cats != 0 || donations != 0 {
+				t.Fatalf("after concurrent ban: cats=%d donations=%d; want 0 and 0", cats, donations)
+			}
+		})
+	}
+}
+
 func TestStartDonation_ExtendOwnLiving(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
@@ -539,6 +671,83 @@ func TestFinishPayment_PaidTwice(t *testing.T) {
 	requireNoError(t, tx.First(&afterCat, started.Cat.ID).Error)
 	if afterCat.EndsAt == nil || !afterCat.EndsAt.Equal(wantEnd) {
 		t.Fatalf("second finish changed cat ends_at = %v; want %v", afterCat.EndsAt, wantEnd)
+	}
+}
+
+func TestFinishPayment_ConcurrentAccountDeletion(t *testing.T) {
+	db := testutil.NewDB(t)
+	s := testService(db)
+	sqlDB, err := db.DB()
+	requireNoError(t, err)
+	sqlDB.SetMaxOpenConns(4)
+
+	seedCatTestPrices(t, db)
+	city := testutil.City(t, db, "open")
+	place := testutil.Neighborhood(t, db, city)
+
+	const password = "ConcurrentFinishPassword123!"
+	for i := 0; i < 20; i++ {
+		user, err := s.Register(
+			fmt.Sprintf("finish-race-%d@example.test", i),
+			password,
+			fmt.Sprintf("Finish Race %d", i),
+		)
+		requireNoError(t, err)
+
+		donation, err := s.StartDonation(user.ID, catTestRequest(city.Slug, place.Slug))
+		requireNoError(t, err)
+
+		type result struct {
+			call string
+			err  error
+		}
+		start := make(chan struct{})
+		results := make(chan result, 2)
+
+		go func() {
+			<-start
+			results <- result{"FinishPayment", s.FinishPayment(donation.ID, "paid")}
+		}()
+		go func() {
+			<-start
+			results <- result{"DeleteAccount", s.DeleteAccount(user.ID, password)}
+		}()
+		close(start)
+
+		var finishErr, deleteErr error
+		timeout := time.After(15 * time.Second)
+		for received := 0; received < 2; received++ {
+			select {
+			case got := <-results:
+				if got.call == "FinishPayment" {
+					finishErr = got.err
+				} else {
+					deleteErr = got.err
+				}
+			case <-timeout:
+				t.Fatalf("user %d: concurrent calls did not finish; FinishPayment=%v DeleteAccount=%v",
+					i, finishErr, deleteErr)
+			}
+		}
+		if finishErr != nil {
+			t.Fatalf("user %d: FinishPayment returned %v; want nil", i, finishErr)
+		}
+		if deleteErr != nil {
+			t.Fatalf("user %d: DeleteAccount returned %v; want nil", i, deleteErr)
+		}
+
+		var cats int64
+		requireNoError(t, db.Model(&models.Cat{}).
+			Where("owner_id = ?", user.ID).Count(&cats).Error)
+		if cats != 0 {
+			t.Fatalf("user %d: cats after concurrent calls = %d; want 0", i, cats)
+		}
+
+		var stored models.Donation
+		requireNoError(t, db.First(&stored, donation.ID).Error)
+		if stored.Status != "paid" || stored.FinishedAt == nil {
+			t.Fatalf("user %d: donation after concurrent calls = %+v; want paid with finished_at", i, stored)
+		}
 	}
 }
 
@@ -688,6 +897,77 @@ func TestFinishPayment_LateOrDeleted(t *testing.T) {
 			t.Fatalf("cats left after account deletion = %d", cats)
 		}
 	})
+}
+
+func TestUpdateCat_ConcurrentBan(t *testing.T) {
+	db := testutil.NewDB(t)
+	s := testService(db)
+
+	user := testutil.User(t, db)
+	city := testutil.City(t, db, "open")
+	source := testutil.Neighborhood(t, db, city)
+	dest := testutil.Neighborhood(t, db, city)
+	endsAt := testNow.Add(24 * time.Hour)
+
+	cat := models.Cat{
+		OwnerID:        user.ID,
+		Breed:          "lion",
+		Name:           "Kitty",
+		NeighborhoodID: source.ID,
+		Activity:       "walk",
+		Anonymous:      false,
+		EndsAt:         &endsAt,
+		CreatedAt:      testNow,
+		UpdatedAt:      testNow,
+	}
+	requireNoError(t, db.Create(&cat).Error)
+
+	banTx := db.Begin()
+	requireNoError(t, banTx.Error)
+	requireNoError(t, repository.LockUserModeration(banTx, user.ID))
+
+	result := make(chan error, 1)
+	started := make(chan struct{})
+	go func() {
+		close(started)
+		_, err := s.UpdateCat(user.ID, cat.ID, UpdateCatRequest{
+			Name:             "Renamed",
+			CitySlug:         city.Slug,
+			NeighborhoodSlug: dest.Slug,
+			Activity:         "play",
+			Anonymous:        true,
+		})
+		result <- err
+	}()
+	<-started
+
+	select {
+	case err := <-result:
+		_ = banTx.Rollback()
+		t.Fatalf("update finished while ban lock was held: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	testutil.Ban(t, banTx, user, nil)
+	requireNoError(t, banTx.Commit().Error)
+
+	select {
+	case err := <-result:
+		requireErrorIs(t, err, ErrNotAllowed)
+	case <-time.After(5 * time.Second):
+		t.Fatal("update transaction did not finish")
+	}
+
+	var got models.Cat
+	requireNoError(t, db.First(&got, cat.ID).Error)
+	if got.Name != "Kitty" || got.Activity != "walk" ||
+		got.NeighborhoodID != source.ID || got.Anonymous {
+		t.Fatalf("cat changed after ban: name=%q activity=%q neighborhood=%d anonymous=%v; want Kitty, walk, %d, false",
+			got.Name, got.Activity, got.NeighborhoodID, got.Anonymous, source.ID)
+	}
+	if got.EndsAt == nil || !got.EndsAt.Equal(endsAt) {
+		t.Fatalf("cat ends_at = %v; want %v", got.EndsAt, endsAt)
+	}
 }
 
 func TestUpdateCat_Move(t *testing.T) {

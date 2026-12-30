@@ -219,6 +219,9 @@ func (s *Service) UpdateCat(userID, catID uint, changes UpdateCatRequest) (MyCat
 	var result MyCat
 
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
+		if err := repository.LockUserModeration(tx, userID); err != nil {
+			return mapDBError(err)
+		}
 		if err := s.ensureCanWrite(tx, userID); err != nil {
 			return err
 		}
