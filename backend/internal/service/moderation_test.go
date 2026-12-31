@@ -2875,3 +2875,552 @@ func TestResolve_ConcurrentSameTarget(t *testing.T) {
 		t.Fatalf("succeeded = %d, conflicts = %d; want 1 each", succeeded, conflicts)
 	}
 }
+func TestSetRemoved_NotifiesWriter(t *testing.T) {
+	db := testDB(t)
+	s := testService(db)
+
+	owner := testutil.Owner(t, db)
+	author := testutil.User(t, db)
+	city := testutil.City(t, db, "open")
+	area := testutil.Neighborhood(t, db, city)
+
+	post := models.Content{
+		Kind:           models.ContentKindPost,
+		NeighborhoodID: area.ID,
+		Title:          "Reported post",
+		Body:           "Post body",
+	}
+	requireNoError(t, s.CreateContent(author.ID, &post))
+
+	reason := "Violates content rules"
+	requireNoError(t, s.SetRemoved(owner.ID, post.ID, true, reason))
+
+	var notifications []models.Notification
+	requireNoError(t, db.Where("user_id = ?", author.ID).Find(&notifications).Error)
+
+	if len(notifications) != 1 {
+		t.Fatalf("notifications = %d, want 1", len(notifications))
+	}
+
+	n := notifications[0]
+	if n.Kind != "post_removed" ||
+		n.Text != reason ||
+		n.ActorID != nil ||
+		n.ContentID == nil ||
+		*n.ContentID != post.ID ||
+		n.NeighborhoodID == nil ||
+		*n.NeighborhoodID != area.ID {
+		t.Fatalf("invalid notification: %+v", n)
+	}
+
+	requireErrorIs(t,
+		s.SetRemoved(owner.ID, post.ID, true, "Duplicate removal"),
+		ErrConflict,
+	)
+
+	requireNoError(t, s.SetRemoved(owner.ID, post.ID, false, "Restored"))
+
+	var count int64
+	requireNoError(t, db.Model(&models.Notification{}).
+		Where("user_id = ?", author.ID).
+		Count(&count).Error)
+
+	if count != 1 {
+		t.Fatalf("notifications after restore = %d, want 1", count)
+	}
+}
+func TestSetRemoved_NotificationFailureRollsBack(t *testing.T) {
+	db := testDB(t)
+	s := testService(db)
+
+	owner := testutil.Owner(t, db)
+	author := testutil.User(t, db)
+	city := testutil.City(t, db, "open")
+	area := testutil.Neighborhood(t, db, city)
+
+	post := models.Content{
+		Kind:           models.ContentKindPost,
+		NeighborhoodID: area.ID,
+		Title:          "Test post",
+		Body:           "Test body",
+	}
+	requireNoError(t, s.CreateContent(author.ID, &post))
+
+	requireNoError(t, db.Exec(`
+		CREATE FUNCTION reject_removed_notification() RETURNS trigger AS $$
+		BEGIN
+			IF NEW.kind = 'post_removed' THEN
+				RAISE EXCEPTION 'notification insert rejected';
+			END IF;
+			RETURN NEW;
+		END;
+		$$ LANGUAGE plpgsql
+	`).Error)
+
+	requireNoError(t, db.Exec(`
+		CREATE TRIGGER reject_removed_notification
+		BEFORE INSERT ON notifications
+		FOR EACH ROW
+		EXECUTE FUNCTION reject_removed_notification()
+	`).Error)
+
+	err := s.SetRemoved(owner.ID, post.ID, true, "Test reason")
+	if err == nil {
+		t.Fatal("SetRemoved succeeded despite notification failure")
+	}
+
+	var updated models.Content
+	requireNoError(t, db.First(&updated, post.ID).Error)
+
+	if updated.Status != models.ContentStatusVisible {
+		t.Fatalf("content status = %q, want visible", updated.Status)
+	}
+
+	var actions int64
+	requireNoError(t, db.Model(&models.ModerationAction{}).
+		Where("content_id = ? AND action = ?", post.ID, "content_removed").
+		Count(&actions).Error)
+
+	if actions != 0 {
+		t.Fatalf("moderation actions = %d, want 0", actions)
+	}
+}
+func TestResolve_NotifiesEveryReporter(t *testing.T) {
+	db := testDB(t)
+	s := testService(db)
+
+	owner := testutil.Owner(t, db)
+	author, area := contentPlace(t, db, "open")
+	first := testutil.User(t, db)
+	second := testutil.User(t, db)
+	unrelated := testutil.User(t, db)
+
+	post := models.Content{
+		Kind:           models.ContentKindPost,
+		NeighborhoodID: area.ID,
+		Title:          "Reported post",
+		Body:           "Body",
+	}
+	otherPost := models.Content{
+		Kind:           models.ContentKindPost,
+		NeighborhoodID: area.ID,
+		Title:          "Other post",
+		Body:           "Body",
+	}
+
+	requireNoError(t, s.CreateContent(author.ID, &post))
+	requireNoError(t, s.CreateContent(author.ID, &otherPost))
+
+	requireNoError(t, s.Report(first.ID, post.ID, "Spam", ""))
+	requireNoError(t, s.Report(second.ID, post.ID, "Rude", ""))
+	requireNoError(t, s.Report(unrelated.ID, otherPost.ID, "Spam", ""))
+
+	var reports []models.Report
+	requireNoError(t, db.Where("content_id = ?", post.ID).
+		Order("id").Find(&reports).Error)
+
+	if len(reports) != 2 {
+		t.Fatalf("reports = %d, want 2", len(reports))
+	}
+
+	requireNoError(t, s.Resolve(owner.ID, reports[0].ID, true))
+
+	for _, user := range []models.User{first, second} {
+		var notifications []models.Notification
+		requireNoError(t, db.Where("user_id = ?", user.ID).
+			Find(&notifications).Error)
+
+		if len(notifications) != 1 {
+			t.Fatalf("user %d notifications = %d, want 1", user.ID, len(notifications))
+		}
+
+		n := notifications[0]
+		if n.Kind != "report_upheld" ||
+			n.UserID != user.ID ||
+			n.ActorID != nil ||
+			n.ContentID != nil ||
+			n.Text != post.Title ||
+			n.NeighborhoodID == nil ||
+			*n.NeighborhoodID != area.ID ||
+			n.IsRead {
+			t.Fatalf("user %d notification = %+v", user.ID, n)
+		}
+	}
+
+	var unrelatedCount int64
+	requireNoError(t, db.Model(&models.Notification{}).
+		Where("user_id = ?", unrelated.ID).
+		Count(&unrelatedCount).Error)
+
+	if unrelatedCount != 0 {
+		t.Fatalf("unrelated notifications = %d, want 0", unrelatedCount)
+	}
+
+	requireNoError(t, s.Resolve(owner.ID, reports[0].ID, false))
+
+	var firstNotifications []models.Notification
+	requireNoError(t, db.Where("user_id = ?", first.ID).
+		Order("id").Find(&firstNotifications).Error)
+
+	if len(firstNotifications) != 2 {
+		t.Fatalf("first reporter notifications = %+v", firstNotifications)
+	}
+
+	dismissed := firstNotifications[1]
+	if dismissed.Kind != "report_dismissed" ||
+		dismissed.ActorID != nil ||
+		dismissed.ContentID != nil ||
+		dismissed.Text != post.Title ||
+		dismissed.NeighborhoodID == nil ||
+		*dismissed.NeighborhoodID != area.ID {
+		t.Fatalf("dismissed notification = %+v", dismissed)
+	}
+
+	var secondCount int64
+	requireNoError(t, db.Model(&models.Notification{}).
+		Where("user_id = ?", second.ID).
+		Count(&secondCount).Error)
+
+	if secondCount != 1 {
+		t.Fatalf("second reporter notifications = %d, want 1", secondCount)
+	}
+
+	requireNoError(t, db.Model(&models.Notification{}).
+		Where("user_id = ?", unrelated.ID).
+		Count(&unrelatedCount).Error)
+
+	if unrelatedCount != 0 {
+		t.Fatalf("unrelated notifications after dismissal = %d, want 0", unrelatedCount)
+	}
+}
+func TestResolve_NotificationFailureRollsBack(t *testing.T) {
+	db := testDB(t)
+	s := testService(db)
+
+	owner := testutil.Owner(t, db)
+	author, area := contentPlace(t, db, "open")
+	reporter := testutil.User(t, db)
+
+	post := models.Content{
+		Kind:           models.ContentKindPost,
+		NeighborhoodID: area.ID,
+		Title:          "Reported post",
+		Body:           "Body",
+	}
+
+	requireNoError(t, s.CreateContent(author.ID, &post))
+	requireNoError(t, s.Report(reporter.ID, post.ID, "Spam", ""))
+
+	var report models.Report
+	requireNoError(t, db.Where("content_id = ?", post.ID).First(&report).Error)
+
+	requireNoError(t, db.Exec(`
+		CREATE FUNCTION reject_report_notification() RETURNS trigger AS $$
+		BEGIN
+			IF NEW.kind IN ('report_upheld', 'report_dismissed') THEN
+				RAISE EXCEPTION 'notification insert rejected';
+			END IF;
+			RETURN NEW;
+		END;
+		$$ LANGUAGE plpgsql
+	`).Error)
+
+	requireNoError(t, db.Exec(`
+		CREATE TRIGGER reject_report_notification
+		BEFORE INSERT ON notifications
+		FOR EACH ROW
+		EXECUTE FUNCTION reject_report_notification()
+	`).Error)
+
+	err := s.Resolve(owner.ID, report.ID, true)
+	if err == nil {
+		t.Fatal("Resolve succeeded despite notification failure")
+	}
+
+	var updatedReport models.Report
+	requireNoError(t, db.First(&updatedReport, report.ID).Error)
+
+	if updatedReport.Status != "open" {
+		t.Fatalf("report status = %q, want open", updatedReport.Status)
+	}
+
+	var updatedPost models.Content
+	requireNoError(t, db.First(&updatedPost, post.ID).Error)
+
+	if updatedPost.Status != models.ContentStatusVisible {
+		t.Fatalf("post status = %q, want visible", updatedPost.Status)
+	}
+
+	var actions int64
+	requireNoError(t, db.Model(&models.ModerationAction{}).
+		Where("action = ? AND content_id = ?", "report_upheld", post.ID).
+		Count(&actions).Error)
+
+	if actions != 0 {
+		t.Fatalf("moderation actions = %d, want 0", actions)
+	}
+}
+func TestResolve_DoesNotNotifyPreviouslyClosedReports(t *testing.T) {
+	db := testDB(t)
+	s := testService(db)
+
+	owner := testutil.Owner(t, db)
+	author, area := contentPlace(t, db, "open")
+	first := testutil.User(t, db)
+	second := testutil.User(t, db)
+
+	post := models.Content{
+		Kind:           models.ContentKindPost,
+		NeighborhoodID: area.ID,
+		Title:          "Reported post",
+		Body:           "Body",
+	}
+	requireNoError(t, s.CreateContent(author.ID, &post))
+
+	requireNoError(t, s.Report(first.ID, post.ID, "Spam", ""))
+	requireNoError(t, s.Report(second.ID, post.ID, "Rude", ""))
+
+	var reports []models.Report
+	requireNoError(t, db.Where("content_id = ?", post.ID).
+		Order("id").Find(&reports).Error)
+
+	if len(reports) != 2 {
+		t.Fatalf("reports = %d, want 2", len(reports))
+	}
+
+	requireNoError(t, s.Resolve(owner.ID, reports[0].ID, false))
+	requireNoError(t, s.Resolve(owner.ID, reports[1].ID, true))
+
+	var firstNotifications []models.Notification
+	requireNoError(t, db.Where("user_id = ?", first.ID).
+		Find(&firstNotifications).Error)
+
+	if len(firstNotifications) != 1 || firstNotifications[0].Kind != "report_dismissed" {
+		t.Fatalf("first reporter notifications = %+v", firstNotifications)
+	}
+
+	var secondNotifications []models.Notification
+	requireNoError(t, db.Where("user_id = ?", second.ID).
+		Find(&secondNotifications).Error)
+
+	if len(secondNotifications) != 1 || secondNotifications[0].Kind != "report_upheld" {
+		t.Fatalf("second reporter notifications = %+v", secondNotifications)
+	}
+}
+func TestResolve_NotifiesWriterOnRemoval(t *testing.T) {
+	db := testDB(t)
+	s := testService(db)
+
+	owner := testutil.Owner(t, db)
+	author, area := contentPlace(t, db, "open")
+	reporter := testutil.User(t, db)
+
+	post := models.Content{
+		Kind:           models.ContentKindPost,
+		NeighborhoodID: area.ID,
+		Title:          "Reported post",
+		Body:           "Body",
+	}
+	requireNoError(t, s.CreateContent(author.ID, &post))
+	requireNoError(t, s.Report(reporter.ID, post.ID, "Spam", ""))
+
+	var report models.Report
+	requireNoError(t, db.Where("content_id = ?", post.ID).First(&report).Error)
+
+	requireNoError(t, s.Resolve(owner.ID, report.ID, true))
+
+	var notifications []models.Notification
+	requireNoError(t, db.Where("user_id = ?", author.ID).
+		Find(&notifications).Error)
+
+	if len(notifications) != 1 {
+		t.Fatalf("writer notifications = %d, want 1", len(notifications))
+	}
+
+	n := notifications[0]
+	if n.Kind != "post_removed" ||
+		n.Text != report.Reason ||
+		n.ActorID != nil ||
+		n.ContentID == nil ||
+		*n.ContentID != post.ID ||
+		n.NeighborhoodID == nil ||
+		*n.NeighborhoodID != area.ID {
+		t.Fatalf("invalid removal notification: %+v", n)
+	}
+
+	requireNoError(t, s.Resolve(owner.ID, report.ID, false))
+	requireNoError(t, s.Resolve(owner.ID, report.ID, true))
+
+	var count int64
+	requireNoError(t, db.Model(&models.Notification{}).
+		Where("user_id = ? AND kind = ?", author.ID, "post_removed").
+		Count(&count).Error)
+
+	if count != 2 {
+		t.Fatalf("removal notifications = %d, want 2", count)
+	}
+}
+func TestResolve_NoRemovalNotificationForHiddenPost(t *testing.T) {
+	for _, status := range []string{
+		models.ContentStatusRemoved,
+		models.ContentStatusDeleted,
+	} {
+		t.Run(status, func(t *testing.T) {
+			db := testDB(t)
+			s := testService(db)
+
+			owner := testutil.Owner(t, db)
+			author, area := contentPlace(t, db, "open")
+			reporter := testutil.User(t, db)
+
+			post := models.Content{
+				Kind:           models.ContentKindPost,
+				NeighborhoodID: area.ID,
+				Title:          "Reported post",
+				Body:           "Body",
+			}
+			requireNoError(t, s.CreateContent(author.ID, &post))
+			requireNoError(t, s.Report(reporter.ID, post.ID, "Spam", ""))
+
+			if status == models.ContentStatusRemoved {
+				requireNoError(t, s.SetRemoved(owner.ID, post.ID, true, "Initial removal"))
+			} else {
+				requireNoError(t, s.Delete(author.ID, post.ID))
+			}
+
+			var before int64
+			requireNoError(t, db.Model(&models.Notification{}).
+				Where("user_id = ? AND kind = ?", author.ID, "post_removed").
+				Count(&before).Error)
+
+			var report models.Report
+			requireNoError(t, db.Where("content_id = ?", post.ID).First(&report).Error)
+
+			requireNoError(t, s.Resolve(owner.ID, report.ID, true))
+
+			var after int64
+			requireNoError(t, db.Model(&models.Notification{}).
+				Where("user_id = ? AND kind = ?", author.ID, "post_removed").
+				Count(&after).Error)
+
+			if after != before {
+				t.Fatalf("removal notifications: before=%d, after=%d", before, after)
+			}
+		})
+	}
+}
+func TestResolve_PersonReport(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		upheld bool
+		kind   string
+	}{
+		{"dismissed", false, "report_dismissed"},
+		{"upheld", true, "report_upheld"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := testDB(t)
+			s := testService(db)
+
+			owner := testutil.Owner(t, db)
+			target := testutil.User(t, db)
+			reporter := testutil.User(t, db)
+
+			requireNoError(t, s.ReportUser(reporter.ID, target.ID, "Spam", ""))
+
+			var report models.Report
+			requireNoError(t, db.Where("target_user_id = ?", target.ID).
+				First(&report).Error)
+
+			requireNoError(t, s.Resolve(owner.ID, report.ID, tc.upheld))
+
+			var notifications []models.Notification
+			requireNoError(t, db.Where("user_id = ?", reporter.ID).
+				Find(&notifications).Error)
+
+			if len(notifications) != 1 {
+				t.Fatalf("notifications = %d, want 1", len(notifications))
+			}
+
+			n := notifications[0]
+			if n.Kind != tc.kind ||
+				n.UserID != reporter.ID ||
+				n.ActorID != nil ||
+				n.ContentID != nil ||
+				n.NeighborhoodID != nil ||
+				n.Text != target.DisplayName ||
+				n.IsRead {
+				t.Fatalf("invalid notification: %+v", n)
+			}
+
+			var targetCount int64
+			requireNoError(t, db.Model(&models.Notification{}).
+				Where("user_id = ?", target.ID).
+				Count(&targetCount).Error)
+
+			if targetCount != 0 {
+				t.Fatalf("target notifications = %d, want 0", targetCount)
+			}
+		})
+	}
+}
+func TestResolve_ChangedDecision(t *testing.T) {
+	db := testDB(t)
+	s := testService(db)
+
+	owner := testutil.Owner(t, db)
+	author, area := contentPlace(t, db, "open")
+	first := testutil.User(t, db)
+	second := testutil.User(t, db)
+
+	post := models.Content{
+		Kind:           models.ContentKindPost,
+		NeighborhoodID: area.ID,
+		Title:          "Reported post",
+		Body:           "Body",
+	}
+	requireNoError(t, s.CreateContent(author.ID, &post))
+
+	requireNoError(t, s.Report(first.ID, post.ID, "Spam", ""))
+	requireNoError(t, s.Report(second.ID, post.ID, "Rude", ""))
+
+	var reports []models.Report
+	requireNoError(t, db.Where("content_id = ?", post.ID).
+		Order("id").Find(&reports).Error)
+
+	if len(reports) != 2 {
+		t.Fatalf("reports = %d, want 2", len(reports))
+	}
+
+	requireNoError(t, s.Resolve(owner.ID, reports[0].ID, false))
+	requireNoError(t, s.Resolve(owner.ID, reports[0].ID, true))
+
+	var firstReport, secondReport models.Report
+	requireNoError(t, db.First(&firstReport, reports[0].ID).Error)
+	requireNoError(t, db.First(&secondReport, reports[1].ID).Error)
+
+	if firstReport.Status != "upheld" {
+		t.Fatalf("first report status = %q, want upheld", firstReport.Status)
+	}
+
+	if secondReport.Status != "open" {
+		t.Fatalf("second report status = %q, want open", secondReport.Status)
+	}
+
+	var firstCount, secondCount int64
+	requireNoError(t, db.Model(&models.Notification{}).
+		Where("user_id = ? AND kind IN ?", first.ID, []string{"report_upheld", "report_dismissed"}).
+		Count(&firstCount).Error)
+
+	requireNoError(t, db.Model(&models.Notification{}).
+		Where("user_id = ? AND kind IN ?", second.ID, []string{"report_upheld", "report_dismissed"}).
+		Count(&secondCount).Error)
+
+	if firstCount != 2 {
+		t.Fatalf("first reporter notifications = %d, want 2", firstCount)
+	}
+
+	if secondCount != 0 {
+		t.Fatalf("second reporter notifications = %d, want 0", secondCount)
+	}
+}

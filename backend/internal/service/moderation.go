@@ -3,6 +3,7 @@ package service
 import (
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -242,7 +243,6 @@ func (s *Service) Resolve(actorID, reportID uint, upheld bool) error {
 		if report.Status == status {
 			return ErrConflict
 		}
-
 		if upheld || report.Status == "upheld" {
 			if report.ContentID != nil {
 				err = s.applyToContent(tx, content, upheld)
@@ -254,10 +254,79 @@ func (s *Service) Resolve(actorID, reportID uint, upheld bool) error {
 			}
 		}
 
+		if upheld &&
+			report.ContentID != nil &&
+			content.Status == models.ContentStatusVisible &&
+			content.Kind == models.ContentKindPost {
+
+			contentID := content.ID
+			neighborhoodID := content.NeighborhoodID
+
+			if err := s.notify(tx, models.Notification{
+				UserID:         content.AuthorID,
+				Kind:           "post_removed",
+				ContentID:      &contentID,
+				NeighborhoodID: &neighborhoodID,
+				Text:           report.Reason,
+			}); err != nil {
+				return err
+			}
+		}
+
 		now := s.Now()
 
-		if err := repository.DecideReports(tx, report, status, actorID, now); err != nil {
+		decidedReports, err := repository.DecideReports(tx, report, status, actorID, now)
+		if err != nil {
 			return mapDBError(err)
+		}
+
+		recipients := make(map[uint]struct{}, len(decidedReports))
+		for _, decided := range decidedReports {
+			recipients[decided.ReporterID] = struct{}{}
+		}
+
+		recipientIDs := make([]uint, 0, len(recipients))
+		for id := range recipients {
+			recipientIDs = append(recipientIDs, id)
+		}
+
+		sort.Slice(recipientIDs, func(i, j int) bool {
+			return recipientIDs[i] < recipientIDs[j]
+		})
+
+		var neighborhoodID *uint
+		var notificationText string
+
+		if report.ContentID != nil {
+			id := content.NeighborhoodID
+			neighborhoodID = &id
+
+			notificationText = content.Title
+			if notificationText == "" {
+				var neighborhood models.Neighborhood
+				if err := tx.First(&neighborhood, id).Error; err != nil {
+					return mapDBError(err)
+				}
+				notificationText = neighborhood.Name
+			}
+		} else if report.TargetUserID != nil {
+			var target models.User
+			if err := tx.Unscoped().First(&target, *report.TargetUserID).Error; err != nil {
+				return mapDBError(err)
+			}
+			notificationText = target.DisplayName
+		}
+
+		for _, recipientID := range recipientIDs {
+			if err := s.notify(tx, models.Notification{
+				UserID:         recipientID,
+				Kind:           action,
+				ContentID:      nil,
+				Text:           notificationText,
+				NeighborhoodID: neighborhoodID,
+			}); err != nil {
+				return err
+			}
 		}
 
 		return s.logAction(tx, models.ModerationAction{
@@ -360,10 +429,22 @@ func (s *Service) SetRemoved(actorID, contentID uint, removed bool, reason strin
 			return mapDBError(err)
 		}
 
-		// TODO(T111): turn the removal log into a notification for the author.
 		var targetUserID *uint
 		if removed {
 			targetUserID = &content.AuthorID
+
+			contentID := content.ID
+			neighborhoodID := content.NeighborhoodID
+
+			if err := s.notify(tx, models.Notification{
+				UserID:         content.AuthorID,
+				Kind:           "post_removed",
+				ContentID:      &contentID,
+				NeighborhoodID: &neighborhoodID,
+				Text:           reason,
+			}); err != nil {
+				return err
+			}
 		}
 
 		return s.logAction(tx, models.ModerationAction{

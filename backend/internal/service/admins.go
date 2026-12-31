@@ -200,7 +200,18 @@ func (s *Service) Decide(actorID, applicationID uint, approve bool) error {
 		}
 
 		targetID := application.UserID
+		notificationKind := "application_rejected"
+		if approve {
+			notificationKind = "application_approved"
+		}
 
+		if err := s.notify(tx, models.Notification{
+			UserID: application.UserID,
+			Kind:   notificationKind,
+			Text:   "",
+		}); err != nil {
+			return err
+		}
 		return s.logAction(tx, models.ModerationAction{
 			ActorID:      actorID,
 			Action:       action,

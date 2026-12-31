@@ -53,6 +53,7 @@ func (s *Service) CreateContent(authorID uint, c *models.Content) error {
 		if err := tx.Create(&content).Error; err != nil {
 			return mapDBError(err)
 		}
+
 		*c = content
 		return nil
 	})
@@ -113,6 +114,46 @@ func (s *Service) Reply(authorID, parentID uint, body string) (*models.Content, 
 		}
 		if err := tx.Create(content).Error; err != nil {
 			return mapDBError(err)
+		}
+		recipients := map[uint]struct{}{
+			parent.AuthorID: {},
+		}
+
+		if parent.Kind == models.ContentKindComment {
+			var root models.Content
+			if err := tx.First(&root, rootID).Error; err != nil {
+				return mapDBError(err)
+			}
+			recipients[root.AuthorID] = struct{}{}
+		}
+
+		recipientIDs := make([]uint, 0, len(recipients))
+		for id := range recipients {
+			if id != authorID {
+				recipientIDs = append(recipientIDs, id)
+			}
+		}
+
+		sort.Slice(recipientIDs, func(i, j int) bool {
+			return recipientIDs[i] < recipientIDs[j]
+		})
+
+		for _, recipientID := range recipientIDs {
+
+			actorID := authorID
+			contentID := rootID
+			neighborhoodID := parent.NeighborhoodID
+
+			if err := s.notify(tx, models.Notification{
+				UserID:         recipientID,
+				ActorID:        &actorID,
+				Kind:           "reply",
+				ContentID:      &contentID,
+				NeighborhoodID: &neighborhoodID,
+				Text:           string([]rune(body)[:min(140, utf8.RuneCountInString(body))]),
+			}); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
