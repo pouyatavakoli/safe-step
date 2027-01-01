@@ -76,8 +76,8 @@ export function Neighborhoods() {
 
 function CityPlaces({ slug, view }: { slug: string; view: "table" | "map" }) {
   const t = useMessages(placeAdminMessages);
-  const city = useCity(slug);
   const { data: areas, error, reload } = useApi<MapArea[]>(`/admin/cities/${slug}/neighborhoods`);
+  const city = useCity(slug, areas);
   const setStatus = useSetStatus(slug, reload);
   if (error) return <LoadError error={error} retry={reload} />;
   if (!areas) return <Loading />;
@@ -104,7 +104,7 @@ function PlaceTable({ city, areas, setStatus }: { city: CityMap; areas: MapArea[
   const format = useFormat();
   const locale = useLocale();
   const placeName = usePlaceName();
-  const nameOf = useCallback((slug: string) => placeName({ city_slug: city.slug, neighborhood_slug: slug }), [placeName, city]);
+  const nameOf = useCallback((slug: string) => placeName({ city_slug: city.slug, neighborhood_slug: slug, neighborhood_name: city.find(slug)?.en }), [placeName, city]);
   const [query, setQuery] = useFilter("q", "");
   const [status, setStatusFilter] = useFilter<PlaceStatus | "">("status", "");
   const [districtText, setDistrict] = useFilter("district", "");

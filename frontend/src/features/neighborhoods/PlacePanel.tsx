@@ -34,7 +34,7 @@ import { ScoreTable } from "./ScoreTable";
 type Props = { city: CityMap; place: Place; locked: boolean; /** Which score the map shows. */ time?: Time; onClose: () => void; /** Called when scores may have changed. */ onChanged: () => void; /** Every cat on the map. */ cats?: readonly Cat[]; onCat?: (cat: Cat) => void; /** The open neighbourhoods before and after this one. */ steps?: { previous: Step; next: Step } | null; /** Every neighbourhood with its status, to suggest open ones near a locked one. */ areas?: readonly MapArea[]; /** Above everything else, for admins. */ admin?: ReactNode };
 
 export function PlacePanel({ city, place, locked, time, onClose, onChanged, cats = [], onCat = () => {}, steps = null, areas = [], admin }: Props) {
-  const ref: PlaceRef = { city_slug: city.slug, neighborhood_slug: place.slug };
+  const ref: PlaceRef = { city_slug: city.slug, neighborhood_slug: place.slug, neighborhood_name: place.en };
   const landmarks = <Landmarks list={city.landmarksIn(place.slug)} />;
   return (
     <Frame place={place} onClose={onClose} steps={steps}>
@@ -60,7 +60,7 @@ function Frame({ place, onClose, steps, children }: { place: Place; onClose: () 
           <div className="min-w-0" aria-live="polite">
             <h2 className="text-xl">{name}</h2>
             <p className="text-sm text-muted">
-              <bdi lang={fa ? "en" : "fa"}>{fa ? place.en : place.fa}</bdi>
+              {place.fa !== place.en && <bdi lang={fa ? "en" : "fa"}>{fa ? place.en : place.fa}</bdi>}
               {place.district && ` · ${t.district(format.number(place.district))}`}
             </p>
           </div>

@@ -33,7 +33,7 @@ export function RateDialog({ place, onSaved, onClose }: Props) {
   const unsent = keys.some((key) => answers[key] !== first[key]);
   const [checked, setChecked] = useState(false);
   const [removing, setRemoving] = useState(false);
-  const ref = { city_slug: place.city_slug, neighborhood_slug: place.slug };
+  const ref = { city_slug: place.city_slug, neighborhood_slug: place.slug, neighborhood_name: place.name };
   const path = `${placeApi(ref)}/rating`;
 
   const { busy, error, submit } = useSubmit(async () => {

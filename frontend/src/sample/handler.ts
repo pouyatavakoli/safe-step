@@ -325,7 +325,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   }],
   ["GET", "/cities/:slug/map", (c) => {
     const city = openCity(c);
-    return ok(c.store.areas.filter((a) => a.city_slug === city.slug).map((a) => view.mapArea(c.store, a)));
+    return ok(c.store.areas.filter((a) => a.city_slug === city.slug).map((a) => ({ ...view.mapArea(c.store, a), name: a.name })));
   }],
   ["GET", "/cities/:city/neighborhoods/:slug", (c) => ok(view.detail(c.store, areaInPath(c), c.user))],
   ["PUT", "/cities/:city/neighborhoods/:slug/rating", (c) => {
@@ -527,7 +527,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   ["GET", "/admin/me", (c) => ok(view.me(c.store, admin(c)))],
   ["GET", "/admin/cities/:city/neighborhoods", (c) => {
     admin(c, "neighborhoods.manage", c.params[0]);
-    return ok(c.store.areas.filter((a) => a.city_slug === c.params[0]).map((a) => ({ id: a.id, slug: a.slug, status: a.status, score: a.base.count || a.ratings.size ? view.score(c.store, a) : null })));
+    return ok(c.store.areas.filter((a) => a.city_slug === c.params[0]).map((a) => ({ id: a.id, slug: a.slug, name: a.name, status: a.status, score: a.base.count || a.ratings.size ? view.score(c.store, a) : null })));
   }],
   ["PATCH", "/admin/cities/:city/neighborhoods", (c) => {
     const user = admin(c, "neighborhoods.manage", c.params[0]);
