@@ -1,0 +1,82 @@
+# The whole site. docs/DEPLOY.md explains how to use it. For development, use docker-compose.yml in the main folder.
+name: safestep-live
+
+x-service: &service
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+x-backend: &backend
+  build: ../backend
+  image: safestep-backend:${VERSION:-local}
+
+x-database-url: &database-url postgres://safestep:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}@db:5432/safestep?sslmode=disable
+
+services:
+  db:
+    <<: *service
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: safestep
+      POSTGRES_USER: safestep
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      # Over the network, because the first start also runs a private server that stops again.
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U safestep -d safestep"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # These two run once at every start, and change nothing when all is up to date.
+  migrate:
+    <<: [*backend]
+    command: ["migrate"]
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      db: { condition: service_healthy }
+
+  seed:
+    <<: [*backend]
+    command: ["seed"]
+    environment:
+      DATABASE_URL: *database-url
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in deploy/.env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in deploy/.env}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  api:
+    <<: [*service, *backend]
+    read_only: true
+    environment:
+      DATABASE_URL: *database-url
+      APP_URL: ${SITE_URL:?Set SITE_URL in deploy/.env}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      MAILER: ${MAILER:-log}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+    depends_on:
+      db: { condition: service_healthy }
+      seed: { condition: service_completed_successfully }
+
+  web:
+    <<: *service
+    build: ../frontend
+    image: safestep-web:${VERSION:-local}
+    environment:
+      SITE_URL: ${SITE_URL:?Set SITE_URL in deploy/.env}
+    ports:
+      - "${WEB_ADDRESS:-127.0.0.1:3000}:3000"
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  database:

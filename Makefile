@@ -2,7 +2,7 @@
 -include .env
 export DATABASE_URL TEST_DATABASE_URL ADMIN_EMAIL ADMIN_PASSWORD API_URL HTTP_ADDR COOKIE_SECURE APP_URL MAILER SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD MAIL_FROM
 
-.PHONY: db-up db-down db-reset psql migrate seed api lint test check web web-sample web-check web-e2e
+.PHONY: db-up db-down db-reset psql migrate seed api lint test check web web-sample web-check web-e2e deploy-up deploy-down deploy-logs
 
 db-up:
 	@docker compose up -d db
@@ -61,3 +61,20 @@ web-check:
 
 web-e2e:
 	@cd frontend && npm run e2e
+
+# The live site in Docker, see docs/DEPLOY.md. HTTPS=1 adds a server for HTTPS.
+# Settings for development in .env must not change it, so they are left out here.
+DEPLOY = env $(addprefix -u ,ADMIN_EMAIL ADMIN_PASSWORD COOKIE_SECURE MAILER SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD MAIL_FROM) \
+	docker compose --env-file deploy/.env -f deploy/compose.yaml $(if $(HTTPS),-f deploy/compose.https.yaml)
+
+deploy/.env:
+	@echo "Copy deploy/.env.example to deploy/.env and fill it in first. See docs/DEPLOY.md."; exit 1
+
+deploy-up: deploy/.env
+	@$(DEPLOY) up -d --build --wait --remove-orphans
+
+deploy-down: deploy/.env
+	@$(DEPLOY) down
+
+deploy-logs: deploy/.env
+	@$(DEPLOY) logs -f --tail 100
