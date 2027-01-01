@@ -15,32 +15,18 @@ afterEach(() => vi.unstubAllGlobals());
 describe("dashboard", () => {
   it("shows activity and the way to 100 karma", async () => {
     const { me } = signIn("neda");
-    const { user } = show(<Dashboard me={me} />, { me });
+    show(<Dashboard me={me} />, { me });
     expect((await screen.findAllByRole("article")).length).toBeGreaterThan(0);
     expect(screen.getByRole("progressbar", { name: "Karma" })).toHaveAttribute("aria-valuenow", "64");
     expect(screen.queryByRole("button", { name: "Send application" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: "Ratings" }));
-    expect(screen.getByText("You have not rated a neighbourhood yet.")).toBeInTheDocument();
+    expect(screen.queryByText("Ratings")).not.toBeInTheDocument();
   });
 
-  it("offers no change for a locked neighbourhood", async () => {
-    const { me, call } = signIn("owner");
-    for (const slug of ["bazaar", "tajrish"])
-      call("PUT", `/api/cities/tehran/neighborhoods/${slug}/rating`, { overall: 4, day_safety: 4, night_safety: 3, theft_risk: 2, solo_comfort: 4, familiarity: 3 });
-    const bazaar = (call("GET", "/api/admin/cities/tehran/neighborhoods").body as { id: number; slug: string }[]).find((area) => area.slug === "bazaar")!;
-    call("PATCH", "/api/admin/cities/tehran/neighborhoods", { ids: [bazaar.id], status: "locked" });
+  it("opens the reviews for an old link to the ratings", async () => {
+    const { me } = signIn("neda");
     show(<Dashboard me={me} first="ratings" />, { me });
-    const row = within((await screen.findByText(/^Bazaar/)).closest("li")!);
-    expect(row.getByText("Not open now")).toBeInTheDocument();
-    expect(row.getByText("4")).toBeInTheDocument();
-    expect(row.queryByRole("link")).not.toBeInTheDocument();
-    expect(within(screen.getByText(/^Tajrish/).closest("li")!).getByRole("link", { name: "Change" })).toBeInTheDocument();
-    expect(call("DELETE", "/api/cities/tehran/neighborhoods/bazaar/rating").status).toBe(404);
-
-    // A locked city closes all of its neighbourhoods.
-    const tehran = (call("GET", "/api/cities").body as City[]).find((city) => city.slug === "tehran")!;
-    call("PATCH", `/api/admin/cities/${tehran.id}`, { status: "locked" });
-    expect((call("GET", "/api/me/ratings").body as { open: boolean }[]).map((rated) => rated.open)).toEqual([false, false]);
+    expect(screen.getByRole("tab", { name: "Reviews", selected: true })).toBeInTheDocument();
+    expect((await screen.findAllByRole("article")).length).toBeGreaterThan(0);
   });
 
   it("lets somebody with enough karma apply", async () => {
@@ -95,13 +81,13 @@ describe("my replies", () => {
     const { me, call } = signIn("neda");
     const mine = reply(call, "The lamp works again.");
     show(<Dashboard me={me} first="replies" />, { me });
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Posts", "Replies", "Ratings", "Cats"]);
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Reviews", "Replies", "Cats"]);
     const first = within((await screen.findAllByRole("article"))[0]!);
     expect(first.getByText("The lamp works again.")).toBeInTheDocument();
     expect(first.getByRole("link", { name: /^Tajrish/ })).toHaveAttribute("href", "/tehran?place=tajrish");
     expect(first.getByRole("link", { name: "Open the conversation" })).toHaveAttribute("href", `/posts/${mine.root_id}`);
     expect(first.getByText("0 replies")).toBeInTheDocument();
-    expect(screen.getByText("Posts and replies")).toBeInTheDocument();
+    expect(screen.getByText("Reviews and replies")).toBeInTheDocument();
   });
 
   it("removes a deleted reply from the list", async () => {
@@ -133,7 +119,7 @@ describe("my replies", () => {
     const banned = { ...me, ban: { id: 1, reason: "", starts_at: "2026-12-20T00:00:00Z", ends_at: null } };
     const second = show(<Dashboard me={banned} first="replies" />, { me: banned });
     await second.user.click((await screen.findAllByRole("button", { name: "Edit" }))[0]!);
-    expect(screen.getByText(/You can read, but not write/)).toBeInTheDocument();
+    expect(screen.getByText(/You can read, but not review/)).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 

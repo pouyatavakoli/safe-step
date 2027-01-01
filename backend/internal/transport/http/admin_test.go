@@ -15,7 +15,7 @@ import (
 )
 
 var reportKeys = []string{
-	"id", "kind", "reason", "details", "status", "created_at", "decided_by", "decided_at",
+	"id", "kind", "reason", "details", "status", "open_reports", "created_at", "decided_by", "decided_at",
 	"reporter", "content", "cat", "user",
 }
 
@@ -189,6 +189,7 @@ func TestAdminStats_NoPermission(t *testing.T) {
 func TestAdminActivity_ReturnsRecent(t *testing.T) {
 	p := adminTest(t)
 	titled, untitled := p.post(t, p.ashford.ID, "Dark stairs"), p.post(t, p.briar.ID, "")
+	empty := rateAs(t, p.svc, p.writer.ID, p.briar.ID, 4)
 	log := func(action string, contentID, userID *uint, age time.Duration) {
 		t.Helper()
 		if err := p.svc.DB.Create(&models.ModerationAction{
@@ -218,6 +219,7 @@ func TestAdminActivity_ReturnsRecent(t *testing.T) {
 
 	log("content_removed", &titled.ID, nil, 1*time.Hour)
 	log("report_upheld", &untitled.ID, nil, 2*time.Hour)
+	log("content_restored", &empty.ID, nil, 150*time.Minute)
 	log("user_banned", nil, &p.writer.ID, 3*time.Hour)
 	// The site has no words for these, and the ban has its own entry.
 	log("report_upheld", nil, &p.writer.ID, 0)
@@ -225,7 +227,7 @@ func TestAdminActivity_ReturnsRecent(t *testing.T) {
 	log("admin_permission_granted", nil, &p.writer.ID, 0)
 
 	removed, banned := "removed Dark stairs ashford/market", "banned "+p.writer.DisplayName+" -"
-	want := []string{removed, "removed " + p.briar.Name + " briar/old-gate", banned}
+	want := []string{removed, "removed Body briar/old-gate", "restored " + p.briar.Name + " briar/old-gate", banned}
 	if got := list(p.ownerCookie); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("activity = %q, want %q", got, want)
 	}
@@ -253,6 +255,9 @@ func TestAdminReports_Open(t *testing.T) {
 	rows := assertReports(t, p.handler, "", p.ownerCookie, person, fresh, old)
 	user, _ := rows[0]["user"].(map[string]any)
 	assertKeys(t, user, "id", "display_name", "bio", "post_karma", "comment_karma", "contribution_count", "created_at", "role", "ban")
+	if rows[0]["open_reports"] != 1.0 {
+		t.Fatalf("open reports = %v, want 1", rows[0]["open_reports"])
+	}
 	if rows[0]["kind"] != "user" || rows[0]["content"] != nil || user["id"] != float64(p.writer.ID) ||
 		user["contribution_count"] != 2.0 || user["role"] != "user" || user["ban"] != nil {
 		t.Fatalf("report about a person = %v", rows[0])
@@ -372,7 +377,7 @@ func TestResolveReport_Dismiss(t *testing.T) {
 
 	// Dismissing an open report does not bring back what was removed for
 	// another reason.
-	removed := userTestPost(t, p.svc, p.writer.ID, p.ashford.ID, models.ContentKindPost, models.ContentStatusRemoved, testNow)
+	removed := userTestPost(t, p.svc, p.writer.ID, p.ashford.ID, models.ContentKindReview, models.ContentStatusRemoved, testNow)
 	p.resolve(t, p.report(t, &removed.ID, nil, "Spam", 0).ID, false, p.ownerCookie)
 	if got := p.contentStatus(t, removed.ID); got != models.ContentStatusRemoved {
 		t.Fatalf("content status = %s, want removed", got)
@@ -481,18 +486,21 @@ func TestAdminContents_FilterByKind(t *testing.T) {
 	p := adminTest(t)
 	post := p.post(t, p.ashford.ID, "Post")
 	review := userTestPost(t, p.svc, p.writer.ID, p.ashford.ID, models.ContentKindReview, models.ContentStatusVisible, testNow)
-	removed := userTestPost(t, p.svc, p.writer.ID, p.ashford.ID, models.ContentKindPost, models.ContentStatusRemoved, testNow)
+	removed := userTestPost(t, p.svc, p.writer.ID, p.ashford.ID, models.ContentKindReview, models.ContentStatusRemoved, testNow)
 	comment := userTestComment(t, p.svc, p.writer.ID, p.ashford.ID, post.ID, models.ContentStatusVisible, testNow)
 
-	assertAdminContents(t, p.handler, "?kind=post", p.ownerCookie, removed, post)
-	assertAdminContents(t, p.handler, "?kind=review", p.ownerCookie, review)
-	assertAdminContents(t, p.handler, "?kind=comment", p.ownerCookie, comment)
-	assertAdminContents(t, p.handler, "?status=visible", p.ownerCookie, comment, review, post)
-	assertAdminContents(t, p.handler, "?status=removed", p.ownerCookie, removed)
-	assertAdminContents(t, p.handler, "?status=visible&kind=post", p.ownerCookie, post)
-	assertAdminContents(t, p.handler, "", p.ownerCookie, comment, removed, review, post)
+	rated := rateAs(t, p.svc, p.writer.ID, p.ashford.ID, 0, 2)
 
-	for _, query := range []string{"?kind=invalid", "?status=deleted", "?status=invalid", "?query=%00", "?city=%00"} {
+	assertAdminContents(t, p.handler, "?kind=review", p.ownerCookie, *rated, removed, review, post)
+	assertAdminContents(t, p.handler, "?aspect=night", p.ownerCookie, *rated)
+	assertAdminContents(t, p.handler, "?aspect=day", p.ownerCookie)
+	assertAdminContents(t, p.handler, "?kind=comment", p.ownerCookie, comment)
+	assertAdminContents(t, p.handler, "?status=visible", p.ownerCookie, *rated, comment, review, post)
+	assertAdminContents(t, p.handler, "?status=removed", p.ownerCookie, removed)
+	assertAdminContents(t, p.handler, "?status=visible&kind=review", p.ownerCookie, *rated, review, post)
+	assertAdminContents(t, p.handler, "", p.ownerCookie, *rated, comment, removed, review, post)
+
+	for _, query := range []string{"?kind=post", "?aspect=%00", "?status=deleted", "?status=invalid", "?query=%00", "?city=%00"} {
 		assertError(t, send(p.handler, http.MethodGet, "/api/admin/contents"+query, "", p.ownerCookie),
 			http.StatusBadRequest, "invalid")
 	}
@@ -654,19 +662,19 @@ func TestAdminContents_SearchAndSort(t *testing.T) {
 	}
 
 	older := userTestContent(t, p.svc, models.Content{
-		Kind: models.ContentKindPost, AuthorID: p.writer.ID, NeighborhoodID: p.ashford.ID,
+		Kind: models.ContentKindReview, AuthorID: p.writer.ID, NeighborhoodID: p.ashford.ID,
 		Title: "Older stairs", Body: "Broken lamp", Status: models.ContentStatusVisible, CreatedAt: testNow.Add(-2 * time.Hour),
 	})
 	newer := userTestContent(t, p.svc, models.Content{
-		Kind: models.ContentKindPost, AuthorID: p.writer.ID, NeighborhoodID: p.ashford.ID,
+		Kind: models.ContentKindReview, AuthorID: p.writer.ID, NeighborhoodID: p.ashford.ID,
 		Title: "Quiet stairs", Body: "Late trains", Status: models.ContentStatusVisible, CreatedAt: testNow,
 	})
 	removed := userTestContent(t, p.svc, models.Content{
-		Kind: models.ContentKindPost, AuthorID: p.writer.ID, NeighborhoodID: p.ashford.ID,
+		Kind: models.ContentKindReview, AuthorID: p.writer.ID, NeighborhoodID: p.ashford.ID,
 		Title: "Hidden advert", Body: "100% real", Status: models.ContentStatusRemoved, CreatedAt: testNow,
 	})
 	userTestContent(t, p.svc, models.Content{
-		Kind: models.ContentKindPost, AuthorID: p.writer.ID, NeighborhoodID: p.ashford.ID,
+		Kind: models.ContentKindReview, AuthorID: p.writer.ID, NeighborhoodID: p.ashford.ID,
 		Title: "Gone forever", Body: "Nothing", Status: models.ContentStatusDeleted, CreatedAt: testNow,
 	})
 
@@ -698,7 +706,7 @@ func TestAdminContents_Pagination(t *testing.T) {
 	created := make([]models.Content, 105)
 	for i := range created {
 		created[i] = userTestContent(t, p.svc, models.Content{
-			Kind: models.ContentKindPost, AuthorID: p.writer.ID, NeighborhoodID: p.ashford.ID,
+			Kind: models.ContentKindReview, AuthorID: p.writer.ID, NeighborhoodID: p.ashford.ID,
 			Title: fmt.Sprintf("Post %d", i), Body: "Body", Status: models.ContentStatusVisible, CreatedAt: testNow,
 		})
 	}
@@ -741,7 +749,7 @@ func TestAdminContents_DeletedAuthor(t *testing.T) {
 func TestAdminRemoveContent_Validation(t *testing.T) {
 	p := adminTest(t)
 	post := p.post(t, p.ashford.ID, "Dark stairs")
-	deleted := userTestPost(t, p.svc, p.writer.ID, p.ashford.ID, models.ContentKindPost, models.ContentStatusDeleted, testNow)
+	deleted := userTestPost(t, p.svc, p.writer.ID, p.ashford.ID, models.ContentKindReview, models.ContentStatusDeleted, testNow)
 
 	cases := map[string]string{
 		"missing removed": `{"reason":"Spam"}`,

@@ -1,10 +1,10 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./site";
 
-const site = ["/tehran", "/tehran?place=bazaar", "/tehran?place=bazaar#posts", "/tehran?place=punak", "/neighborhoods", "/cities", "/cats", "/cats/give", "/cats/friends", "/posts/1000", "/users/4", "/help", "/about"];
+const site = ["/tehran", "/tehran?place=bazaar", "/tehran?place=bazaar#cats", "/tehran?place=punak", "/neighborhoods", "/cities", "/cats", "/cats/give", "/cats/friends", "/posts/1000", "/users/4", "/help", "/about"];
 const people = {
   guest: [...site, "/login", "/register", "/forgot-password", "/nothing-here", "/account"],
-  neda: [...site, "/account", "/account?tab=cats", "/account?tab=replies", "/account?tab=ratings", "/account/settings", "/notifications"],
+  neda: [...site, "/account", "/account?tab=cats", "/account?tab=replies", "/account/settings", "/notifications"],
   owner: [...["", "/neighborhoods", "/cities", "/reports", "/posts", "/users", "/team", "/safety", "/cats", "/cats?tab=donations", "/settings"].map((path) => `/admin${path}`), "/tehran?place=bazaar", "/tehran?place=punak"],
 };
 
@@ -52,9 +52,9 @@ for (const [person, paths] of Object.entries(people)) {
         await page.goto("about:blank");
         await page.goto(path);
         await page.waitForLoadState("networkidle");
-        if (path.endsWith("#posts")) {
-          await page.getByRole("tab", { name: "Reviews and posts" }).click();
-          await expect(page.getByRole("article").first()).toBeVisible();
+        if (path.endsWith("#cats")) {
+          await page.getByRole("tab", { name: "Cats and places" }).click();
+          await expect(page.getByRole("button", { name: /Anar/ }).first()).toBeVisible();
         }
       };
       await open();

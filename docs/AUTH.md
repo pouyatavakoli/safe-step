@@ -95,7 +95,7 @@ JWT in a cookie would need the same CSRF protection. Keeping a JWT in `localStor
 | `Path` | `/` | The whole site uses one login |
 | Lifetime | 7 or 30 days | Matches the session in the database |
 
-`SameSite` is not enough on its own, so the API also rejects cross-origin requests that change data, using Go's `http.CrossOriginProtection`. That check always allows `GET`, so **a `GET` request must never change data**.
+`SameSite` is not enough on its own, so the API also rejects cross-origin requests that change data, using Go's `http.CrossOriginProtection`. It trusts the address in `APP_URL`. That check always allows `GET`, so **a `GET` request must never change data**.
 
 The browser talks only to Next.js, which forwards `/api` requests to Go. Everything is on one origin, so the cookie needs no CORS setup.
 
@@ -124,7 +124,7 @@ Each role can do everything the role above it can, with two exceptions: only gue
 
 A role alone gives an admin no special powers. They also need a **permission**, such as `content.moderate`, given to them as a grant. Some permissions can be limited to one city. The owner has every permission.
 
-**Example:** Sara is an admin with `content.moderate` for one city. Sara can remove a post there, but not in another city, and cannot ban anyone.
+**Example:** Sara is an admin with `content.moderate` for one city. Sara can remove a review there, but not in another city, and cannot ban anyone.
 
 ### Options compared
 
@@ -157,11 +157,11 @@ A role alone gives an admin no special powers. They also need a **permission**, 
 |---|---|---|---|---|
 | See the city list, map, and content in open cities | Yes | Yes | Yes | Yes |
 | Register and log in | Yes | | | |
-| Post, reply, vote, rate and report | No | Yes | Yes | Yes |
+| Write reviews, add images, reply, vote and report | No | Yes | Yes | Yes |
 | Edit or delete own content | No | Yes | Yes | Yes |
 | Apply to become an admin | No | With enough karma | No | No |
 | Manage neighbourhoods, moderate content, review reports, view statistics | No | No | With the permission, possibly for one city | Yes |
-| Manage cities, users, bans, safety options, settings and admins | No | No | With the permission | Yes |
+| Manage cities, users, bans, review aspects, settings and admins | No | No | With the permission | Yes |
 | Decide admin applications | No | No | No | Yes |
 
 | Page | Guest | User | Admin | Owner |
@@ -172,8 +172,8 @@ A role alone gives an admin no special powers. They also need a **permission**, 
 
 Bans and locked cities apply on top of this table:
 
-- A banned user can log in, read and reset their password, but cannot write, vote, rate or report. A banned admin's permissions stop working.
-- Nobody can open, rate or write in a neighbourhood in a locked city.
+- A banned user can log in, read and reset their password, but cannot write, upload images, vote or report. A banned admin's permissions stop working.
+- Nobody can open or review a neighbourhood in a locked city.
 
 ### Where the checks happen
 
@@ -194,7 +194,7 @@ The API answers **401** when it does not know who you are, and **403** when it k
 | Rule | Reason |
 |---|---|
 | Registering also logs the user in, for 7 days | The user has just typed their password, so asking again adds nothing |
-| Users can log in before verifying their email | Email is only written to the development log for now |
+| Users can log in before verifying their email | Without `MAILER=smtp`, email is only written to the server log |
 | Login errors do not say whether the email or the password was wrong | Otherwise login would reveal who has an account |
 | The forgot password and resend pages always show the same message | Same reason |
 | Users and admins share one login page | It is one kind of account, and the role is checked after login |

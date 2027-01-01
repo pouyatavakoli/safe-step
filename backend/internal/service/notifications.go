@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -164,13 +165,9 @@ func (s *Service) Notifications(userID uint, limit, offset int) ([]NotificationI
 
 		if row.Kind == "post_removed" && row.ContentID != nil {
 			if content, ok := contents[*row.ContentID]; ok {
-				postText := content.Title
-				if postText == "" {
-					postText = notificationExcerpt(content.Body)
-				}
 				item.Post = &NotificationPost{
 					Kind: content.Kind,
-					Text: postText,
+					Text: contentLabel(content.Title, content.Body, content.Neighborhood.Name),
 				}
 			}
 		}
@@ -179,6 +176,18 @@ func (s *Service) Notifications(userID uint, limit, offset int) ([]NotificationI
 	}
 
 	return items, int(total), nil
+}
+
+// contentLabel names a content item: by its title, by the start of its text, or
+// by its neighborhood when it has only stars or images.
+func contentLabel(title, body, neighborhood string) string {
+	if title != "" {
+		return title
+	}
+	if body = strings.TrimSpace(body); body != "" {
+		return notificationExcerpt(body)
+	}
+	return neighborhood
 }
 
 func notificationExcerpt(value string) string {

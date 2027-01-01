@@ -19,7 +19,7 @@ func TestReports_OneOpenPerUserContent(t *testing.T) {
 	mustCreate(t, db, city)
 	neighborhood := &models.Neighborhood{CityID: city.ID, Name: "Report District", Slug: "report-district", Description: "Test area"}
 	mustCreate(t, db, neighborhood)
-	content := &models.Content{Kind: models.ContentKindPost, AuthorID: reporter.ID, NeighborhoodID: neighborhood.ID, Body: "Reported test content"}
+	content := &models.Content{Kind: models.ContentKindReview, AuthorID: reporter.ID, NeighborhoodID: neighborhood.ID, Body: "Reported test content"}
 	mustCreate(t, db, content)
 	first := &models.Report{ReporterID: reporter.ID, ContentID: &content.ID, Reason: "spam", Details: "First report", Status: "open", CreatedAt: time.Now()}
 	mustCreate(t, db, first)
@@ -60,9 +60,9 @@ func TestSchema_TableCount(t *testing.T) {
 		t.Fatalf("list public tables: %v", err)
 	}
 	expected := []string{
-		"admin_applications", "admin_grants", "bans", "cat_events", "cat_prices", "cats", "cities", "content_votes", "contents", "donations",
-		"moderation_actions", "neighborhood_scores", "neighborhoods", "notifications", "permissions", "ratings", "reports",
-		"safety_dimensions", "safety_note_values", "safety_options", "scoring_settings", "sessions", "user_cities", "user_tokens", "users",
+		"admin_applications", "admin_grants", "aspect_scores", "aspects", "bans", "cat_events", "cat_prices", "cats", "cities", "content_votes", "contents", "donations", "images",
+		"moderation_actions", "neighborhood_scores", "neighborhoods", "notifications", "permissions", "reports", "review_aspects",
+		"scoring_settings", "sessions", "user_cities", "user_tokens", "users",
 	}
 	if len(tables) != 25 {
 		t.Fatalf("expected exactly 25 public tables, got %d: %v", len(tables), tables)

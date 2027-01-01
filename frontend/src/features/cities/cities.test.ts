@@ -1,23 +1,67 @@
+import { readdirSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import CityPage from "@/app/(site)/[city]/page";
 import { handleSample, type SampleRequest } from "@/sample/handler";
 import { getStore } from "@/sample/store";
 import type { MapArea, Page, Report, Stats, Content } from "@/lib/types";
-import { cityOnMap, hasMap, loadCity, placeName } from "./cities";
+import { cityName, cityOnMap, hasMap, isCitySlug, loadCity, pages, placeName } from "./cities";
 import names from "./maps/names.json";
 
+const jar = vi.hoisted(() => ({ city: "" }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => (name === "city" && jar.city ? { value: jar.city } : undefined) }) }));
 vi.mock("next/navigation", () => ({
+  redirect: (path: string) => {
+    throw new Error(`to ${path}`);
+  },
   notFound: () => {
     throw new Error("not found");
   },
   useSearchParams: () => new URLSearchParams(),
 }));
 describe("addresses", () => {
+  const open = (city: string) => CityPage({ params: Promise.resolve({ city }), searchParams: Promise.resolve({}) });
+
   it("does not know other cities", async () => {
-    await expect(CityPage({ params: Promise.resolve({ city: "atlantis" }), searchParams: Promise.resolve({}) })).rejects.toThrow("not found");
+    vi.stubEnv("SAMPLE_API", "1");
+    await expect(open("atlantis")).rejects.toThrow("not found");
+    await expect(open("Not_A_City")).rejects.toThrow("not found");
     expect(hasMap("toString")).toBe(false);
     expect(cityOnMap("/tehran")).toBe("tehran");
     expect(cityOnMap("/cats")).toBeNull();
+    expect(cityOnMap("/new-city")).toBe("new-city");
+    expect(cityOnMap("/posts/1000")).toBeNull();
+    vi.unstubAllEnvs();
+  });
+
+  it("goes to the first city when the last one is gone", async () => {
+    vi.stubEnv("SAMPLE_API", "1");
+    jar.city = "atlantis";
+    await expect(open("atlantis")).rejects.toThrow("to /tehran");
+    jar.city = "";
+    vi.unstubAllEnvs();
+  });
+
+  it("knows every address that is a page of its own", () => {
+    const inside = (folder: string): string[] =>
+      readdirSync(`src/app/${folder}`, { withFileTypes: true }).flatMap((one) => (!one.isDirectory() || one.name.startsWith("[") || one.name.includes(".") ? [] : one.name.startsWith("(") ? inside(`${folder}/${one.name}`) : [one.name]));
+    const files = readdirSync("public", { withFileTypes: true }).flatMap((one) => (one.isDirectory() ? [one.name] : []));
+    expect([...inside("."), ...files].filter(isCitySlug)).toEqual([]);
+    expect(pages.filter((page) => ![...inside("."), ...files].includes(page))).toEqual([]);
+  });
+});
+
+describe("a city without shapes", () => {
+  it("gives an empty map instead of an error", async () => {
+    const city = await loadCity("new-city");
+    expect([city.slug, city.places, city.find("old-town")]).toEqual(["new-city", [], undefined]);
+  });
+
+  it("is named by the API, or by its address", () => {
+    expect(cityName("new-city", "en", "Newport")).toBe("Newport");
+    expect(cityName("new-city", "fa")).toBe("New City");
+    const place = { city_slug: "new-city", neighborhood_slug: "old-town" };
+    expect(placeName(place, "en")).toBe("Old Town");
+    expect(placeName({ ...place, neighborhood_name: "The Old Town" }, "fa")).toBe("The Old Town");
   });
 });
 
@@ -49,7 +93,7 @@ describe("two cities in the API", () => {
     const data = getStore(store);
     data.cities.find((city) => city.slug === "yazd")!.status = "open";
     const bazaar = data.areas.find((area) => area.slug === "bazaar")!;
-    data.areas.push({ ...bazaar, id: 9001, city_slug: "yazd", ratings: new Map() });
+    data.areas.push({ ...bazaar, id: 9001, city_slug: "yazd" });
     data.contents.push({ ...data.contents[0]!, id: 9002, title: "In Yazd", city_slug: "yazd", neighborhood_slug: "bazaar", votes: new Map() });
     data.reports.push({ ...data.reports[0]!, id: 9003, target_id: 9002, status: "open" });
   });

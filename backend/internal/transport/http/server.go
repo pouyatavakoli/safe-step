@@ -8,7 +8,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/mail"
@@ -34,7 +36,7 @@ func NewHandler(
 	appURL string,
 	providers ...payment.Provider,
 ) http.Handler {
-	a := &api{logger: logger}
+	a := &api{logger: logger, siteURL: appURL}
 	var pay payment.Provider
 	if len(providers) > 0 && providers[0] != nil {
 		pay = providers[0]
@@ -52,7 +54,8 @@ func NewHandler(
 	places := &placesAPI{api: a, service: svc}
 	users := &usersAPI{api: a, service: svc}
 	content := &contentAPI{api: a, service: svc}
-	safety := &safetyAPI{api: a, service: svc}
+	aspects := &aspectsAPI{api: a, service: svc}
+	images := &imagesAPI{api: a, service: svc}
 	cats := &catsAPI{api: a, service: svc}
 	donations := &donationsAPI{api: a, service: svc, payments: pay}
 
@@ -63,8 +66,6 @@ func NewHandler(
 	mux.HandleFunc("GET /api/cities", places.listCities)
 	mux.HandleFunc("GET /api/cities/{slug}/map", places.mapAreas)
 	mux.HandleFunc("GET /api/cities/{city}/neighborhoods/{slug}", places.neighborhood)
-	mux.Handle("PUT /api/cities/{city}/neighborhoods/{slug}/rating", auth.RequireLogin(http.HandlerFunc(places.saveRating)))
-	mux.Handle("DELETE /api/cities/{city}/neighborhoods/{slug}/rating", auth.RequireLogin(http.HandlerFunc(places.deleteRating)))
 	mux.HandleFunc("GET /api/cities/{city}/neighborhoods/{slug}/contents", content.list)
 	mux.Handle("POST /api/cities/{city}/neighborhoods/{slug}/contents", auth.RequireLogin(http.HandlerFunc(content.create)))
 	mux.HandleFunc("GET /api/contents/{id}", content.get)
@@ -90,7 +91,9 @@ func NewHandler(
 	}
 	mux.HandleFunc("GET /api/users/{id}", users.profile)
 	mux.HandleFunc("GET /api/users/{id}/contents", users.contents)
-	mux.HandleFunc("GET /api/safety/dimensions", safety.dimensions)
+	mux.HandleFunc("GET /api/aspects", aspects.list)
+	mux.Handle("POST /api/images", auth.RequireLogin(http.HandlerFunc(images.upload)))
+	mux.HandleFunc("GET /api/images/{id}", images.read)
 	mux.HandleFunc("POST /api/auth/register", auth.register)
 	mux.HandleFunc("POST /api/auth/login", auth.login)
 	mux.HandleFunc("POST /api/auth/logout", auth.logout)
@@ -102,13 +105,12 @@ func NewHandler(
 	mux.Handle("POST /api/me/delete", auth.RequireLogin(http.HandlerFunc(auth.deleteAccount)))
 	mux.Handle("PUT /api/me/cities/{id}", auth.RequireLogin(http.HandlerFunc(auth.linkCity)))
 	mux.Handle("DELETE /api/me/cities/{id}", auth.RequireLogin(http.HandlerFunc(auth.unlinkCity)))
-	mux.Handle("GET /api/me/ratings", auth.RequireLogin(http.HandlerFunc(auth.myRatings)))
 	mux.Handle("POST /api/me/application", auth.RequireLogin(http.HandlerFunc(auth.apply)))
 	mux.Handle("GET /api/admin/me", auth.RequireAdmin(http.HandlerFunc(auth.me)))
 	mux.Handle("GET /api/admin/stats", auth.RequireAdmin(http.HandlerFunc(admin.stats)))
-	mux.Handle("PATCH /api/admin/safety/dimensions/{id}", auth.RequireAdmin(http.HandlerFunc(admin.updateDimension)))
-	mux.Handle("POST /api/admin/safety/dimensions/{id}/options", auth.RequireAdmin(http.HandlerFunc(admin.addOption)))
-	mux.Handle("PATCH /api/admin/safety/options/{id}", auth.RequireAdmin(http.HandlerFunc(admin.updateOption)))
+	mux.Handle("GET /api/admin/aspects", auth.RequireAdmin(http.HandlerFunc(admin.aspects)))
+	mux.Handle("POST /api/admin/aspects", auth.RequireAdmin(http.HandlerFunc(admin.addAspect)))
+	mux.Handle("PATCH /api/admin/aspects/{id}", auth.RequireAdmin(http.HandlerFunc(admin.updateAspect)))
 	mux.Handle("GET /api/admin/settings", auth.RequireAdmin(http.HandlerFunc(admin.settings)))
 	mux.Handle("PUT /api/admin/settings/{key}", auth.RequireAdmin(http.HandlerFunc(admin.updateSetting)))
 	mux.Handle("GET /api/admin/activity", auth.RequireAdmin(http.HandlerFunc(admin.activity)))
@@ -119,8 +121,12 @@ func NewHandler(
 	mux.Handle("POST /api/admin/reports/{id}/resolve", auth.RequireAdmin(http.HandlerFunc(admin.resolveReport)))
 	mux.Handle("GET /api/admin/cities/{city}/neighborhoods", auth.RequireAdmin(http.HandlerFunc(admin.adminNeighborhoods)))
 	mux.Handle("PATCH /api/admin/cities/{city}/neighborhoods", auth.RequireAdmin(http.HandlerFunc(admin.setNeighborhoodsStatus)))
+	mux.Handle("POST /api/admin/cities/{city}/neighborhoods", auth.RequireAdmin(http.HandlerFunc(admin.addNeighborhoods)))
+	mux.Handle("PATCH /api/admin/cities/{city}/neighborhoods/{id}", auth.RequireAdmin(http.HandlerFunc(admin.renameNeighborhood)))
+	mux.Handle("DELETE /api/admin/cities/{city}/neighborhoods/{id}", auth.RequireAdmin(http.HandlerFunc(admin.deleteNeighborhood)))
 	mux.Handle("POST /api/admin/cities", auth.RequireAdmin(http.HandlerFunc(admin.createCity)))
-	mux.Handle("PATCH /api/admin/cities/{id}", auth.RequireAdmin(http.HandlerFunc(admin.setCityStatus)))
+	mux.Handle("PATCH /api/admin/cities/{id}", auth.RequireAdmin(http.HandlerFunc(admin.updateCity)))
+	mux.Handle("DELETE /api/admin/cities/{id}", auth.RequireAdmin(http.HandlerFunc(admin.deleteCity)))
 	mux.Handle("GET /api/admin/applications", auth.RequireAdmin(http.HandlerFunc(admin.applications)))
 	mux.Handle("POST /api/admin/applications/{id}/decide", auth.RequireAdmin(http.HandlerFunc(admin.decideApplication)))
 	mux.Handle("GET /api/admin/team", auth.RequireAdmin(http.HandlerFunc(admin.team)))
@@ -134,7 +140,10 @@ func NewHandler(
 	mux.HandleFunc("POST /api/auth/email/verify", auth.verifyEmail)
 	mux.HandleFunc("POST /api/auth/email/resend", auth.resendVerification)
 
-	return a.middleware(auth.loadUser(a.routes(mux)))
+	return backgroundHandler{
+		Handler: a.middleware(auth.loadUser(a.routes(mux))),
+		wait:    auth.wait,
+	}
 }
 
 // middleware wraps every request. Logging is outermost, so it also records
@@ -188,13 +197,37 @@ func (a *api) recoverPanics(next http.Handler) http.Handler {
 }
 
 // rejectCrossOrigin refuses state-changing requests sent by another origin.
-// GET, HEAD and OPTIONS always pass, so they must never change data.
+// GET, HEAD and OPTIONS always pass, so they must never change data. The front
+// end replaces Host with the address of the API. So without Sec-Fetch-Site, which
+// browsers leave out on plain HTTP, only its known address shows that a request
+// comes from the site.
 func (a *api) rejectCrossOrigin(next http.Handler) http.Handler {
 	protection := http.NewCrossOriginProtection()
+	if origin := originOf(a.siteURL); origin != "" {
+		if err := protection.AddTrustedOrigin(origin); err != nil {
+			a.logger.Error("address of the site is not trusted", "origin", origin, "error", err)
+		}
+	}
 	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		a.writeErrorStatus(w, http.StatusForbidden, "not_allowed", "cross-origin request not allowed")
 	}))
 	return protection.Handler(next)
+}
+
+// originOf returns the origin of an address as browsers send it: in lower case
+// and without the default port. It is empty for anything but http and https.
+func originOf(address string) string {
+	u, err := url.Parse(strings.ToLower(address))
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	switch u.Scheme {
+	case "http":
+		return "http://" + strings.TrimSuffix(u.Host, ":80")
+	case "https":
+		return "https://" + strings.TrimSuffix(u.Host, ":443")
+	}
+	return ""
 }
 
 // statusRecorder remembers the status of a response.
@@ -257,6 +290,28 @@ func (p *probeWriter) Header() http.Header         { return p.header }
 func (p *probeWriter) WriteHeader(status int)      { p.status = status }
 func (p *probeWriter) Write(b []byte) (int, error) { return len(b), nil }
 
+// backgroundHandler is a root handler that can wait for work started after a
+// response was sent, such as sending a recovery email.
+type backgroundHandler struct {
+	http.Handler
+	wait func()
+}
+
+func (h backgroundHandler) Wait() { h.wait() }
+
+// waitAtMost runs wait, but gives up after limit.
+func waitAtMost(wait func(), limit time.Duration) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		wait()
+	}()
+	select {
+	case <-done:
+	case <-time.After(limit):
+	}
+}
+
 // NewServer returns a server for handler with every timeout set.
 func NewServer(handler http.Handler, logger *slog.Logger) *http.Server {
 	return &http.Server{
@@ -271,7 +326,12 @@ func NewServer(handler http.Handler, logger *slog.Logger) *http.Server {
 
 // Serve serves on listener until ctx is cancelled, then stops accepting
 // connections and waits up to shutdownTimeout for open requests to finish.
+// It then waits up to shutdownTimeout for background work, so the database
+// stays open for it, but a stuck mail server cannot block the shutdown.
 func Serve(ctx context.Context, server *http.Server, listener net.Listener) error {
+	if worker, ok := server.Handler.(interface{ Wait() }); ok {
+		defer waitAtMost(worker.Wait, shutdownTimeout)
+	}
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(listener) }()
 

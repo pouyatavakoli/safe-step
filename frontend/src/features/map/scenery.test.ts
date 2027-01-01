@@ -45,7 +45,7 @@ describe("scenery", () => {
     }
   });
 
-  it("gives more dots to more ratings", () => expect([0, 1, 8, 20, 40, 65].map(confidenceDots)).toEqual([0, 1, 2, 3, 4, 5]));
+  it("gives more dots to more confidence", () => expect([0, 0.1, 0.5, 0.8, 0.95, 0.98].map(confidenceDots)).toEqual([0, 1, 2, 3, 4, 5]));
 });
 
 describe("camera", () => {

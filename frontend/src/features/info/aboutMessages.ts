@@ -11,17 +11,19 @@ export const aboutMessages = defineMessages<AboutMessages>(
       {
         title: "How scores work",
         points: [
-          "People rate a neighbourhood for daytime safety, night safety, theft and how comfortable it is to be there alone.",
-          "Newer ratings count for more than old ones. So do ratings from people who know the place well, or whom others trust.",
-          "A neighbourhood shows no score until enough people have rated it. We never guess.",
-          "More dots under a score mean more ratings.",
+          "People write reviews. A review can give 1 to 5 stars to the things somebody knows about, such as night safety, phone safety or street lighting. 5 is always best.",
+          "Votes give a review weight. Votes up make its stars count for more, and votes down make them count for less.",
+          "Newer reviews count for more than old ones. So do reviews from people whom others trust.",
+          "A score with only a few reviews is grey and stands under “Not rated enough yet”. We never guess.",
+          "More dots under a score mean that more reviews and votes stand behind it.",
         ],
       },
       {
-        title: "Safety notes",
+        title: "Reviews",
         points: [
-          "A safety note describes what somebody saw, such as light and crowds.",
-          "A note is confirmed when enough people agree with it. If you noticed the same thing, vote it up.",
+          "A review can have stars, a text and pictures. One of them is enough.",
+          "You can review the same place as often as you like, for example by day and again by night.",
+          "If you noticed the same thing as somebody else, vote their review up.",
         ],
       },
       {
@@ -29,8 +31,8 @@ export const aboutMessages = defineMessages<AboutMessages>(
         points: [
           "Write about what you saw yourself.",
           "Describe places, not groups of people.",
-          "Never share somebody's name, address or face without their permission.",
-          "Report posts that are unkind, false or dangerous. An admin will read your report.",
+          "Never share somebody's name, address or face without their permission, in words or in pictures.",
+          "Report reviews that are unkind, false or dangerous. An admin will read your report.",
           "People who break the rules can be banned from writing for some time.",
         ],
       },
@@ -50,19 +52,21 @@ export const aboutMessages = defineMessages<AboutMessages>(
       lead: "سیف‌استپ کمک می‌کند پیش از رفتن به یک محله، آن را بشناسید. همه‌چیز اینجا از کسانی است که آنجا بوده‌اند.",
       sections: [
         {
-          title: "امتیازها چطور حساب می‌شوند",
+          title: "نمره‌ها چطور حساب می‌شوند",
           points: [
-            "مردم به امنیت روز، امنیت شب، سرقت و راحتی تنها بودن در هر محله امتیاز می‌دهند.",
-            "امتیازهای تازه وزن بیشتری دارند. امتیاز کسانی که محله را خوب می‌شناسند یا دیگران به آن‌ها اعتماد دارند هم همین‌طور.",
-            "تا وقتی افراد کافی امتیاز نداده‌اند، امتیازی نشان نمی‌دهیم. هرگز حدس نمی‌زنیم.",
-            "نقطه‌های بیشتر زیر امتیاز یعنی افراد بیشتری امتیاز داده‌اند.",
+            "مردم نقد می‌نویسند. هر نقد می‌تواند به چیزهایی که نویسنده می‌شناسد، مانند امنیت در شب، امنیت تلفن همراه یا روشنایی خیابان، ۱ تا ۵ ستاره بدهد. ۵ همیشه بهترین است.",
+            "رأی‌ها به نقد وزن می‌دهند. رأی مثبت وزن ستاره‌هایش را بیشتر می‌کند و رأی منفی کمتر.",
+            "نقدهای تازه وزن بیشتری دارند. نقدهای کسانی که دیگران به آن‌ها اعتماد دارند هم همین‌طور.",
+            "نمره‌ای که نقدهای کمی دارد خاکستری است و زیر «هنوز امتیاز کافی ندارد» می‌آید. هرگز حدس نمی‌زنیم.",
+            "نقطه‌های بیشتر زیر نمره یعنی نقدها و رأی‌های بیشتری پشت آن است.",
           ],
         },
         {
-          title: "یادداشت‌های امنیتی",
+          title: "نقدها",
           points: [
-            "یادداشت امنیتی می‌گوید کسی چه دیده است، مانند نور و شلوغی.",
-            "وقتی افراد کافی با یادداشتی موافق باشند، تأیید می‌شود. اگر شما هم همان را دیده‌اید، رأی مثبت بدهید.",
+            "نقد می‌تواند ستاره، متن و عکس داشته باشد. یکی از این‌ها هم کافی است.",
+            "هر چند بار که بخواهید می‌توانید دربارهٔ یک جا نقد بنویسید، مثلاً یک بار برای روز و یک بار برای شب.",
+            "اگر شما هم همان چیزی را دیده‌اید که دیگری نوشته، به نقدش رأی مثبت بدهید.",
           ],
         },
         {
@@ -70,13 +74,13 @@ export const aboutMessages = defineMessages<AboutMessages>(
           points: [
             "دربارهٔ چیزی بنویسید که خودتان دیده‌اید.",
             "مکان‌ها را توصیف کنید، نه گروه‌های مردم را.",
-            "نام، نشانی یا چهرهٔ کسی را بدون اجازه منتشر نکنید.",
-            "مطالب نامهربان، نادرست یا خطرناک را گزارش کنید. یک مدیر گزارش شما را می‌خواند.",
+            "نام، نشانی یا چهرهٔ کسی را بدون اجازه منتشر نکنید، نه در متن و نه در عکس.",
+            "نقدهای نامهربان، نادرست یا خطرناک را گزارش کنید. یک مدیر گزارش شما را می‌خواند.",
             "کسانی که قوانین را زیر پا بگذارند ممکن است برای مدتی از نوشتن محروم شوند.",
           ],
         },
       ],
-      caution: "امتیازها نظر مردم‌اند و تضمین نیستند. در ایران، در شرایط اضطراری با پلیس ۱۱۰ یا اورژانس ۱۱۵ تماس بگیرید.",
+      caution: "نمره‌ها نظر مردم‌اند و تضمین نیستند. در ایران، در شرایط اضطراری با پلیس ۱۱۰ یا اورژانس ۱۱۵ تماس بگیرید.",
       mapTitle: "نقشه",
       map: "شکل محله‌ها از OpenStreetMap و مشارکت‌کنندگان آن، با مجوز Open Database Licence گرفته شده است.",
       notFound: "این صفحه راهش را گم کرده است",

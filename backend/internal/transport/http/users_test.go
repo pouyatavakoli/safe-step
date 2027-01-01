@@ -13,8 +13,8 @@ import (
 )
 
 var contentKeys = []string{
-	"id", "kind", "author", "city_slug", "neighborhood_slug", "parent_id", "root_id",
-	"depth", "title", "body", "url", "option_ids", "status", "score", "my_vote",
+	"id", "kind", "author", "anonymous", "city_slug", "neighborhood_slug", "parent_id", "root_id",
+	"depth", "title", "body", "aspects", "images", "status", "score", "my_vote",
 	"reply_count", "edited_at", "created_at",
 }
 
@@ -92,11 +92,11 @@ func TestUserProfile_Found(t *testing.T) {
 	openArea := userTestPlace(t, svc, "open", "ashford", "market")
 	lockedArea := userTestPlace(t, svc, "locked", "briar", "old-gate")
 
-	root := userTestPost(t, svc, user.ID, openArea.ID, models.ContentKindPost, models.ContentStatusVisible, testNow)
+	root := userTestPost(t, svc, user.ID, openArea.ID, models.ContentKindReview, models.ContentStatusVisible, testNow)
 	userTestComment(t, svc, user.ID, openArea.ID, root.ID, models.ContentStatusVisible, testNow)
-	userTestPost(t, svc, user.ID, openArea.ID, models.ContentKindPost, models.ContentStatusRemoved, testNow)
-	userTestPost(t, svc, user.ID, lockedArea.ID, models.ContentKindPost, models.ContentStatusVisible, testNow)
-	userTestPost(t, svc, other.ID, openArea.ID, models.ContentKindPost, models.ContentStatusVisible, testNow)
+	userTestPost(t, svc, user.ID, openArea.ID, models.ContentKindReview, models.ContentStatusRemoved, testNow)
+	userTestPost(t, svc, user.ID, lockedArea.ID, models.ContentKindReview, models.ContentStatusVisible, testNow)
+	userTestPost(t, svc, other.ID, openArea.ID, models.ContentKindReview, models.ContentStatusVisible, testNow)
 
 	rec := send(handler, http.MethodGet, fmt.Sprintf("/api/users/%d", user.ID), "", nil)
 	if rec.Code != http.StatusOK {
@@ -136,43 +136,24 @@ func TestUserContents_Posts(t *testing.T) {
 	viewer := testutil.User(t, svc.DB)
 	openArea := userTestPlace(t, svc, "open", "ashford", "market")
 	lockedArea := userTestPlace(t, svc, "locked", "briar", "old-gate")
-	if _, err := svc.Seed("owner@example.test", testPassword); err != nil {
-		t.Fatalf("Seed: %v", err)
+	aspects := reviewAspects(t, svc)
+	oldPost := userTestPost(t, svc, author.ID, openArea.ID, models.ContentKindReview, models.ContentStatusVisible, testNow.Add(-2*time.Hour))
+	rated := userTestPost(t, svc, author.ID, openArea.ID, models.ContentKindReview, models.ContentStatusVisible, testNow.Add(-time.Hour))
+	if err := svc.DB.Create(&[]models.ReviewAspect{
+		{ContentID: rated.ID, AspectID: aspects[1], Stars: 2},
+		{ContentID: rated.ID, AspectID: aspects[0], Stars: 5},
+	}).Error; err != nil {
+		t.Fatalf("create review aspects: %v", err)
 	}
-	var dimWhat, dimWhen models.SafetyDimension
-	if err := svc.DB.Where("key = ?", "what").First(&dimWhat).Error; err != nil {
-		t.Fatalf("find dimension what: %v", err)
-	}
-	if err := svc.DB.Where("key = ?", "when").First(&dimWhen).Error; err != nil {
-		t.Fatalf("find dimension when: %v", err)
-	}
-	var optA, optB models.SafetyOption
-	if err := svc.DB.Where("key = ?", "theft").First(&optA).Error; err != nil {
-		t.Fatalf("find option theft: %v", err)
-	}
-	if err := svc.DB.Where("key = ?", "day").First(&optB).Error; err != nil {
-		t.Fatalf("find option day: %v", err)
-	}
+	latest := userTestPost(t, svc, author.ID, openArea.ID, models.ContentKindReview, models.ContentStatusVisible, testNow)
+	userTestComment(t, svc, author.ID, openArea.ID, latest.ID, models.ContentStatusVisible, testNow)
+	userTestComment(t, svc, author.ID, openArea.ID, latest.ID, models.ContentStatusRemoved, testNow)
+	userTestPost(t, svc, author.ID, openArea.ID, models.ContentKindReview, models.ContentStatusRemoved, testNow)
+	userTestPost(t, svc, author.ID, openArea.ID, models.ContentKindReview, models.ContentStatusDeleted, testNow)
+	userTestPost(t, svc, author.ID, lockedArea.ID, models.ContentKindReview, models.ContentStatusVisible, testNow)
+	userTestPost(t, svc, viewer.ID, openArea.ID, models.ContentKindReview, models.ContentStatusVisible, testNow)
 
-	oldPost := userTestPost(t, svc, author.ID, openArea.ID, models.ContentKindPost, models.ContentStatusVisible, testNow.Add(-2*time.Hour))
-	note := userTestPost(t, svc, author.ID, openArea.ID, models.ContentKindNote, models.ContentStatusVisible, testNow.Add(-time.Hour))
-	for _, v := range []models.SafetyNoteValue{
-		{ContentID: note.ID, DimensionID: dimWhen.ID, OptionID: optB.ID},
-		{ContentID: note.ID, DimensionID: dimWhat.ID, OptionID: optA.ID},
-	} {
-		if err := svc.DB.Create(&v).Error; err != nil {
-			t.Fatalf("create safety note value: %v", err)
-		}
-	}
-	photo := userTestPost(t, svc, author.ID, openArea.ID, models.ContentKindPhoto, models.ContentStatusVisible, testNow)
-	userTestComment(t, svc, author.ID, openArea.ID, photo.ID, models.ContentStatusVisible, testNow)
-	userTestComment(t, svc, author.ID, openArea.ID, photo.ID, models.ContentStatusRemoved, testNow)
-	userTestPost(t, svc, author.ID, openArea.ID, models.ContentKindPost, models.ContentStatusRemoved, testNow)
-	userTestPost(t, svc, author.ID, openArea.ID, models.ContentKindTip, models.ContentStatusDeleted, testNow)
-	userTestPost(t, svc, author.ID, lockedArea.ID, models.ContentKindPost, models.ContentStatusVisible, testNow)
-	userTestPost(t, svc, viewer.ID, openArea.ID, models.ContentKindPost, models.ContentStatusVisible, testNow)
-
-	if err := svc.Vote(viewer.ID, photo.ID, 1); err != nil {
+	if err := svc.Vote(viewer.ID, latest.ID, 1); err != nil {
 		t.Fatalf("Vote +1: %v", err)
 	}
 	if err := svc.Vote(viewer.ID, oldPost.ID, -1); err != nil {
@@ -193,13 +174,12 @@ func TestUserContents_Posts(t *testing.T) {
 	if guest.Total != 3 || len(guest.Items) != 3 {
 		t.Fatalf("guest total = %d, items = %d; want 3: %v", guest.Total, len(guest.Items), guest.Items)
 	}
-	wantIDs := []float64{float64(photo.ID), float64(note.ID), float64(oldPost.ID)}
-	wantKinds := []string{models.ContentKindPhoto, models.ContentKindNote, models.ContentKindPost}
+	wantIDs := []float64{float64(latest.ID), float64(rated.ID), float64(oldPost.ID)}
 	wantScores := []float64{1, 0, -1}
 	for i, row := range guest.Items {
 		assertContentKeys(t, row)
-		if row["id"] != wantIDs[i] || row["kind"] != wantKinds[i] {
-			t.Fatalf("item %d = %v, want id %v kind %s", i, row, wantIDs[i], wantKinds[i])
+		if row["id"] != wantIDs[i] || row["kind"] != "review" {
+			t.Fatalf("item %d = %v, want review %v", i, row, wantIDs[i])
 		}
 		if row["city_slug"] != "ashford" || row["neighborhood_slug"] != "market" || row["status"] != "visible" ||
 			row["score"] != wantScores[i] || row["my_vote"] != float64(0) || row["depth"] != float64(0) ||
@@ -210,25 +190,22 @@ func TestUserContents_Posts(t *testing.T) {
 		if !ok || len(authorRow) != 2 || authorRow["id"] != float64(author.ID) || authorRow["display_name"] != "Mina" {
 			t.Fatalf("item %d author = %v", i, row["author"])
 		}
-		options, ok := row["option_ids"].([]any)
-		if !ok {
-			t.Fatalf("item %d option_ids = %v, want array", i, row["option_ids"])
+		wantStars, wantReplies := []float64{}, float64(0)
+		switch i {
+		case 0:
+			wantReplies = 1
+		case 1:
+			wantStars = []float64{5, 2}
 		}
-		if i == 1 {
-			if len(options) != 2 || options[0] != float64(optA.ID) || options[1] != float64(optB.ID) {
-				t.Fatalf("note option_ids = %v, want [%d,%d]", options, optA.ID, optB.ID)
+		stars, isList := []float64{}, false
+		if ratings, ok := row["aspects"].([]any); ok {
+			isList = true
+			for _, rating := range ratings {
+				stars = append(stars, rating.(map[string]any)["stars"].(float64))
 			}
-			if row["reply_count"] != float64(0) {
-				t.Fatalf("note reply_count = %v, want 0", row["reply_count"])
-			}
-		} else {
-			wantReplies := float64(0)
-			if i == 0 {
-				wantReplies = 1
-			}
-			if len(options) != 0 || row["reply_count"] != wantReplies {
-				t.Fatalf("item %d option_ids = %v reply_count = %v, want %v", i, options, row["reply_count"], wantReplies)
-			}
+		}
+		if !isList || fmt.Sprint(stars) != fmt.Sprint(wantStars) || row["reply_count"] != wantReplies {
+			t.Fatalf("item %d = %v, want stars %v and %v replies", i, row, wantStars, wantReplies)
 		}
 	}
 
@@ -256,10 +233,10 @@ func TestUserContents_Replies(t *testing.T) {
 	openArea := userTestPlace(t, svc, "open", "ashford", "market")
 	lockedArea := userTestPlace(t, svc, "locked", "briar", "old-gate")
 
-	root := userTestPost(t, svc, author.ID, openArea.ID, models.ContentKindPost, models.ContentStatusVisible, testNow.Add(-3*time.Hour))
-	removedRoot := userTestPost(t, svc, author.ID, openArea.ID, models.ContentKindPost, models.ContentStatusRemoved, testNow.Add(-3*time.Hour))
-	deletedRoot := userTestPost(t, svc, author.ID, openArea.ID, models.ContentKindPost, models.ContentStatusDeleted, testNow.Add(-3*time.Hour))
-	lockedRoot := userTestPost(t, svc, author.ID, lockedArea.ID, models.ContentKindPost, models.ContentStatusVisible, testNow.Add(-3*time.Hour))
+	root := userTestPost(t, svc, author.ID, openArea.ID, models.ContentKindReview, models.ContentStatusVisible, testNow.Add(-3*time.Hour))
+	removedRoot := userTestPost(t, svc, author.ID, openArea.ID, models.ContentKindReview, models.ContentStatusRemoved, testNow.Add(-3*time.Hour))
+	deletedRoot := userTestPost(t, svc, author.ID, openArea.ID, models.ContentKindReview, models.ContentStatusDeleted, testNow.Add(-3*time.Hour))
+	lockedRoot := userTestPost(t, svc, author.ID, lockedArea.ID, models.ContentKindReview, models.ContentStatusVisible, testNow.Add(-3*time.Hour))
 
 	older := userTestComment(t, svc, author.ID, openArea.ID, root.ID, models.ContentStatusVisible, testNow.Add(-2*time.Hour))
 	newer := userTestComment(t, svc, author.ID, openArea.ID, root.ID, models.ContentStatusVisible, testNow.Add(-time.Hour))
@@ -267,7 +244,7 @@ func TestUserContents_Replies(t *testing.T) {
 	userTestComment(t, svc, author.ID, openArea.ID, deletedRoot.ID, models.ContentStatusVisible, testNow)
 	userTestComment(t, svc, author.ID, openArea.ID, root.ID, models.ContentStatusRemoved, testNow)
 	userTestComment(t, svc, author.ID, lockedArea.ID, lockedRoot.ID, models.ContentStatusVisible, testNow)
-	userTestPost(t, svc, author.ID, openArea.ID, models.ContentKindPost, models.ContentStatusVisible, testNow)
+	userTestPost(t, svc, author.ID, openArea.ID, models.ContentKindReview, models.ContentStatusVisible, testNow)
 
 	rec := send(handler, http.MethodGet, fmt.Sprintf("/api/users/%d/contents?kind=replies", author.ID), "", nil)
 	if rec.Code != http.StatusOK {
@@ -308,7 +285,7 @@ func TestUserContents_Pagination(t *testing.T) {
 	posts := make([]models.Content, 101)
 	for i := range posts {
 		posts[i] = models.Content{
-			Kind: models.ContentKindPost, AuthorID: author.ID, NeighborhoodID: area.ID,
+			Kind: models.ContentKindReview, AuthorID: author.ID, NeighborhoodID: area.ID,
 			Title: fmt.Sprintf("Post %d", i), Body: "Body",
 			Status: models.ContentStatusVisible, CreatedAt: testNow.Add(-time.Duration(i) * time.Second),
 		}

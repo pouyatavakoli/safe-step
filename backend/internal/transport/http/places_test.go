@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"encoding/json"
-	"math"
 	"net/http"
 	"strings"
 	"testing"
@@ -29,23 +28,6 @@ func placesLockedArea(t *testing.T, svc *service.Service, city models.City, name
 		t.Fatalf("create neighbourhood in locked city: %v", err)
 	}
 	return n
-}
-
-func placesRate(t *testing.T, svc *service.Service, neighborhoodID uint, overall, day, night, theftRisk, solo int) {
-	t.Helper()
-	user := testutil.User(t, svc.DB)
-	// Keep the account age fixed relative to the service clock so trust is 1.
-	if err := svc.DB.Model(&user).Update("created_at", testNow).Error; err != nil {
-		t.Fatalf("set test user created_at: %v", err)
-	}
-	err := svc.SaveRating(models.Rating{
-		UserID: user.ID, NeighborhoodID: neighborhoodID,
-		Overall: overall, DaySafety: day, NightSafety: night,
-		TheftRisk: theftRisk, SoloComfort: solo, Familiarity: 2,
-	})
-	if err != nil {
-		t.Fatalf("SaveRating: %v", err)
-	}
 }
 
 func assertKeys(t *testing.T, row map[string]any, keys ...string) {
@@ -118,15 +100,20 @@ func TestMapAreas_OpenCity(t *testing.T) {
 	if err := svc.DB.Save(&river).Error; err != nil {
 		t.Fatalf("rename river: %v", err)
 	}
+	silent := testutil.Neighborhood(t, svc.DB, open)
+	silent.Name, silent.Slug = "Silent", "silent"
+	if err := svc.DB.Save(&silent).Error; err != nil {
+		t.Fatalf("rename silent: %v", err)
+	}
 	testutil.Neighborhood(t, svc.DB, other)
 	placesLockedArea(t, svc, locked, "Hidden", "hidden")
 
-	// Three ratings give a full score; two stay below min_ratings (3).
+	// Three reviews are enough, and two are not yet. The score is there anyway.
 	for i := 0; i < 3; i++ {
-		placesRate(t, svc, river.ID, 4, 5, 3, 2, 4)
+		placesRate(t, svc, river.ID, 5, 3)
 	}
 	for i := 0; i < 2; i++ {
-		placesRate(t, svc, quiet.ID, 2, 2, 2, 2, 2)
+		placesRate(t, svc, quiet.ID, 2)
 	}
 
 	rec := send(handler, http.MethodGet, "/api/cities/ashford/map", "", nil)
@@ -137,12 +124,12 @@ func TestMapAreas_OpenCity(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &rows); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if len(rows) != 2 {
-		t.Fatalf("got %d areas, want 2: %v", len(rows), rows)
+	if len(rows) != 3 {
+		t.Fatalf("got %d areas, want 3: %v", len(rows), rows)
 	}
 
-	for i, wantSlug := range []string{"quiet", "river"} {
-		assertKeys(t, rows[i], "id", "slug", "status", "score")
+	for i, wantSlug := range []string{"quiet", "river", "silent"} {
+		assertKeys(t, rows[i], "id", "slug", "name", "status", "score")
 		if rows[i]["slug"] != wantSlug || rows[i]["status"] != "open" {
 			t.Fatalf("area %d = %v, want slug %s status open", i, rows[i], wantSlug)
 		}
@@ -151,21 +138,10 @@ func TestMapAreas_OpenCity(t *testing.T) {
 		t.Fatalf("area ids = %v, %v; want %d, %d", rows[0]["id"], rows[1]["id"], quiet.ID, river.ID)
 	}
 
-	if rows[0]["score"] != nil {
-		t.Fatalf("below min_ratings score = %v, want null; response = %s", rows[0]["score"], rec.Body.String())
-	}
-	if !strings.Contains(rec.Body.String(), `"score":null`) {
-		t.Fatalf("response lacks \"score\":null: %s", rec.Body.String())
-	}
-
-	scoreKeys := []string{"overall", "day", "night", "theft_safety", "solo_comfort", "confidence", "rating_count"}
-	riverScore := rows[1]["score"].(map[string]any)
-	assertKeys(t, riverScore, scoreKeys...)
-	want := map[string]float64{"overall": 4, "day": 5, "night": 3, "theft_safety": 4, "solo_comfort": 4, "confidence": 3.0 / 13.0, "rating_count": 3}
-	for key, value := range want {
-		if got := riverScore[key].(float64); math.Abs(got-value) > 1e-9 {
-			t.Fatalf("river score %s = %v, want %v", key, got, value)
-		}
+	assertScore(t, rows[0]["score"], 2, 2, false, "day 2.00 2 false")
+	assertScore(t, rows[1]["score"], 4, 3, true, "day 5.00 3 true", "night 3.00 3 true")
+	if rows[2]["score"] != nil || !strings.Contains(rec.Body.String(), `"score":null`) {
+		t.Fatalf("score without reviews = %v, want null; response = %s", rows[2]["score"], rec.Body.String())
 	}
 }
 

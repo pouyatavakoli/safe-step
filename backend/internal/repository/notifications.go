@@ -76,6 +76,7 @@ func NotificationContents(tx *gorm.DB, ids []uint) (map[uint]models.Content, err
 
 	if err := tx.Where("id IN ?", ids).
 		Where("status <> ?", models.ContentStatusDeleted).
+		Preload("Neighborhood").
 		Find(&contents).Error; err != nil {
 		return nil, err
 	}

@@ -7,15 +7,16 @@ import { samplePassword } from "@/sample/data";
 export function connectSampleApi(name?: string) {
   const store = crypto.randomUUID();
   let session: string | undefined;
-  const call = (method: string, path: string, body?: Record<string, unknown>) => {
+  const call = (method: string, path: string, body?: Record<string, unknown>, file?: Uint8Array<ArrayBuffer>) => {
     const url = new URL(path, "http://localhost");
-    const answer = handleSample({ store, session, method, path: url.pathname.replace(/^\/api/, ""), query: url.searchParams, body });
+    const answer = handleSample({ store, session, method, path: url.pathname.replace(/^\/api/, ""), query: url.searchParams, body, file });
     if (answer.session !== undefined) session = answer.session?.id;
     return answer;
   };
   if (name) call("POST", "/api/auth/login", { email: `${name}@example.test`, password: samplePassword });
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {
-    const { status, body } = call(init?.method ?? "GET", path, init?.body ? JSON.parse(init.body as string) : undefined);
+    const upload = init?.body instanceof Blob ? new Uint8Array(await init.body.arrayBuffer()) : undefined;
+    const { status, body } = call(init?.method ?? "GET", path, init?.body && !upload ? JSON.parse(init.body as string) : undefined, upload);
     return new Response(body === undefined ? null : JSON.stringify(body), { status });
   });
   vi.stubGlobal("fetch", fetch);

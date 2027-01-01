@@ -12,7 +12,8 @@ import { contentMessages } from "./messages";
 
 type Vote = Pick<Content, "score" | "my_vote">;
 
-export function VoteBox({ content, onChange }: { content: Content; onChange: (vote: Vote) => void }) {
+/** Nobody can vote on what they wrote, so there it is only the score. */
+export function VoteBox({ content, mine = false, onChange, onSaved }: { content: Content; mine?: boolean; onChange: (vote: Vote) => void; /** The server has the vote. */ onSaved?: () => void }) {
   const t = useMessages(contentMessages);
   const format = useFormat();
   const gate = useGate();
@@ -28,6 +29,7 @@ export function VoteBox({ content, onChange }: { content: Content; onChange: (vo
     onChange({ score: score - my_vote + value, my_vote: value });
     try {
       onChange(await api.put<Vote>(`/contents/${content.id}/vote`, { value }));
+      onSaved?.();
     } catch (error) {
       onChange({ score, my_vote });
       toast(errorText(error));
@@ -37,15 +39,19 @@ export function VoteBox({ content, onChange }: { content: Content; onChange: (vo
   }
 
   const button = "grid h-9 w-10 place-items-center text-muted -outline-offset-2 hover:bg-wash hover:text-ink aria-pressed:text-white [&:active>svg]:scale-125 [&>svg]:transition-transform";
+  const total = (
+    <strong aria-live="polite" className="text-sm">
+      <span className="sr-only">{t.score} </span>
+      <bdi>{format.number(score)}</bdi>
+    </strong>
+  );
+  if (mine) return <div className="flex h-10 items-center justify-center rounded-lg border border-line bg-paper">{total}</div>;
   return (
     <div className="flex h-max flex-col items-center overflow-hidden rounded-lg border border-line bg-paper">
       <button type="button" aria-label={t.up} aria-pressed={my_vote === 1} onClick={() => gate(() => void vote(1))} className={`${button} aria-pressed:bg-ok`}>
         <ChevronUpIcon className="size-5" />
       </button>
-      <strong aria-live="polite" className="text-sm">
-        <span className="sr-only">{t.score} </span>
-        <bdi>{format.number(score)}</bdi>
-      </strong>
+      {total}
       <button type="button" aria-label={t.down} aria-pressed={my_vote === -1} onClick={() => gate(() => void vote(-1))} className={`${button} aria-pressed:bg-accent`}>
         <ChevronDownIcon className="size-5" />
       </button>

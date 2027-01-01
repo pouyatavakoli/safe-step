@@ -12,7 +12,10 @@ describe("the main address", () => {
   it("opens the last city, or Tehran", () => {
     expect(open("/")).toBe("/tehran");
     expect(open("/", "shiraz")).toBe("/shiraz");
-    expect(open("/", "atlantis")).toBe("/tehran");
+    // A city that an admin added. Its page says when it does not exist.
+    expect(open("/", "new-city")).toBe("/new-city");
+    expect(open("/", "admin")).toBe("/tehran");
+    expect(open("/", "//evil.example")).toBe("/tehran");
   });
   it("keeps old links to a place, and leads nowhere else", () => {
     expect(open("/?place=bazaar", "shiraz")).toBe("/tehran?place=bazaar");

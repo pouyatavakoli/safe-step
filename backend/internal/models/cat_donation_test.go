@@ -126,7 +126,7 @@ func TestReport_OneThing(t *testing.T) {
 	mustCreate(t, db, neighborhood)
 	cat := &models.Cat{OwnerID: target.ID, Breed: "lion", Name: "Pip", NeighborhoodID: neighborhood.ID, Activity: "walk"}
 	mustCreate(t, db, cat)
-	content := &models.Content{Kind: models.ContentKindPost, AuthorID: target.ID, NeighborhoodID: neighborhood.ID, Body: "Reported post"}
+	content := &models.Content{Kind: models.ContentKindReview, AuthorID: target.ID, NeighborhoodID: neighborhood.ID, Body: "Reported post"}
 	mustCreate(t, db, content)
 
 	base := func() models.Report {

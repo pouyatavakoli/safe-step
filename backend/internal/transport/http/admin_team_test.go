@@ -89,7 +89,7 @@ func TestApplications_OwnerOnly(t *testing.T) {
 	}).Error; err != nil {
 		t.Fatalf("update writer: %v", err)
 	}
-	userTestPost(t, p.svc, p.writer.ID, p.ashford.ID, models.ContentKindPost, models.ContentStatusVisible, testNow)
+	userTestPost(t, p.svc, p.writer.ID, p.ashford.ID, models.ContentKindReview, models.ContentStatusVisible, testNow)
 
 	first := createTeamApplication(t, p.svc, p.writer.ID, "Older application", 180, 2*time.Hour, "pending")
 	secondUser := testutil.User(t, p.svc.DB)
@@ -901,4 +901,12 @@ func TestRevoke_ScopeAndTargets(t *testing.T) {
 	assertError(t, send(p.handler, http.MethodDelete, revokeTeamGrantPath(globalStats.ID), "", nil), http.StatusUnauthorized, "unauthorized")
 	assertDone(t, p.handler, http.MethodDelete, revokeTeamGrantPath(globalStats.ID), "", p.ownerCookie)
 	assertError(t, send(p.handler, http.MethodDelete, revokeTeamGrantPath(globalStats.ID), "", p.ownerCookie), http.StatusConflict, "conflict")
+}
+
+func TestGrant_CityIDTooLarge(t *testing.T) {
+	p := adminTest(t)
+	ensureTeamPermission(t, p.svc, service.PermContentModerate)
+	target := testutil.Admin(t, p.svc.DB)
+	assertError(t, send(p.handler, http.MethodPost, grantTeamMemberPath(target.ID),
+		`{"key":"content.moderate","city_id":18446744073709551615}`, p.ownerCookie), http.StatusNotFound, "not_found")
 }

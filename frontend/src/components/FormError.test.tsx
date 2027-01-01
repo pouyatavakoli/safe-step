@@ -25,17 +25,17 @@ const comeBack = (state: DocumentVisibilityState = "visible") => {
   fireEvent(document, new Event("visibilitychange"));
 };
 
-/** Neda wrote a title, and her session ended in another tab before she pressed the button. */
+/** Neda wrote a text, and her session ended in another tab before she pressed the button. */
 async function sendTooLate(locale: "en" | "fa" = "en") {
   const { me, call, fetch } = signIn("neda");
-  const [onClose, onCreated] = [vi.fn(), vi.fn()];
-  const { user } = show(<WriteDialog place={place} onClose={onClose} onCreated={onCreated} />, { me, locale });
-  await user.type(screen.getByLabelText(locale === "en" ? "Title" : "عنوان"), "Quiet in the morning");
+  const [onClose, onSaved] = [vi.fn(), vi.fn()];
+  const { user } = show(<WriteDialog place={place} onClose={onClose} onSaved={onSaved} />, { me, locale });
+  await user.type(screen.getByLabelText(locale === "en" ? "Text" : "متن"), "Quiet in the morning");
   call("POST", "/api/auth/logout");
   const publish = () => user.click(screen.getByRole("button", { name: locale === "en" ? "Publish" : "انتشار" }));
   await publish();
   const alert = await screen.findByRole("alert");
-  return { user, call, fetch, publish, alert, onClose, onCreated };
+  return { user, call, fetch, publish, alert, onClose, onSaved };
 }
 
 it("offers login when the session has ended", async () => {
@@ -55,8 +55,8 @@ it("offers it in Persian too", async () => {
 });
 
 it("keeps the text and sends it after login", async () => {
-  const { call, fetch, publish, onCreated } = await sendTooLate();
-  expect(screen.getByLabelText("Title")).toHaveValue("Quiet in the morning");
+  const { call, fetch, publish, onSaved } = await sendTooLate();
+  expect(screen.getByLabelText("Text")).toHaveValue("Quiet in the morning");
   const sent = () => fetch.mock.calls.filter(([, init]) => init?.method === "POST").length;
   logIn(call, "mina");
   comeBack();
@@ -64,11 +64,11 @@ it("keeps the text and sends it after login", async () => {
   // Nothing is sent by itself.
   expect(sent()).toBe(1);
   await publish();
-  await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+  await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
   expect(sent()).toBe(2);
   const [newest] = (call("GET", "/api/cities/tehran/neighborhoods/bazaar/contents?sort=new").body as Page<Content>).items;
   // Whoever is logged in now is the writer.
-  expect(newest).toMatchObject({ title: "Quiet in the morning", author: { display_name: "Mina" } });
+  expect(newest).toMatchObject({ body: "Quiet in the morning", author: { display_name: "Mina" } });
 });
 
 it("keeps the text when the tab is visible again", async () => {
@@ -79,7 +79,7 @@ it("keeps the text when the tab is visible again", async () => {
   comeBack();
   await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
   expect(screen.getByRole("dialog")).toBeInTheDocument();
-  expect(screen.getByLabelText("Title")).toHaveValue("Quiet in the morning");
+  expect(screen.getByLabelText("Text")).toHaveValue("Quiet in the morning");
 });
 
 it("does not read the page again while nobody is logged in", async () => {
@@ -93,14 +93,14 @@ it("does not read the page again while nobody is logged in", async () => {
 
 it("does not read the page again without this message", async () => {
   const { me } = signIn("neda");
-  const { user } = show(<WriteDialog place={place} onClose={vi.fn()} onCreated={vi.fn()} />, { me });
+  const { user } = show(<WriteDialog place={place} onClose={vi.fn()} onSaved={vi.fn()} />, { me });
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
-  await user.type(screen.getByLabelText("Title"), "Quiet in the morning");
+  await user.type(screen.getByLabelText("Text"), "Quiet in the morning");
   await user.click(screen.getByRole("button", { name: "Publish" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong on our side.");
   comeBack();
   expect(router.refresh).not.toHaveBeenCalled();
-  expect(fetch).toHaveBeenCalledOnce();
+  expect(vi.mocked(fetch).mock.calls.filter(([path]) => path !== "/api/aspects")).toHaveLength(1);
 });
 
 it("does not change the message for a wrong password", async () => {

@@ -18,11 +18,10 @@
 
 ## Pick a place, see how it feels
 
-<img src="docs/images/neighbourhood.webp" alt="The map of Tehran with Tajrish open, showing its scores by day and night, a confirmed safety note and a cat that lives there." width="100%">
+<img src="docs/images/neighbourhood.webp" alt="The map of Tehran with Tajrish open, showing its overall score, the aspects that people rated in reviews and the button to write one." width="100%">
 
-- **Scores** for daytime, night, theft and being there alone. With too few ratings, a place shows no score.
-- **Safety notes** about what people saw, confirmed when enough others agree.
-- **Reviews and posts** from people who know the area.
+- **Scores** for daytime, night, phones, theft, being there alone and more. They come from reviews, and votes decide how much each review counts. A score from too few reviews is grey.
+- **Reviews** from people who know the area, with stars, text, pictures or all of them.
 - **Cats** that live on the map. Giving one a home helps to run SafeStep.
 
 ## Made for the phone in your hand
@@ -42,7 +41,7 @@ make web-sample
 
 Then open [localhost:3000](http://localhost:3000).
 
-The website uses Next.js, TypeScript and Tailwind CSS. The server uses Go and PostgreSQL, and is still being connected to the website.
+The website uses Next.js, TypeScript and Tailwind CSS. The server uses Go and PostgreSQL. To run all of it with Docker, see [Deploy SafeStep](docs/DEPLOY.md).
 
 <br>
 

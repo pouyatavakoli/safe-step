@@ -63,10 +63,10 @@ func TestMessages_ContainCorrectLinks(t *testing.T) {
 	}
 }
 
-func TestFromConfig_OnlyLogSupported(t *testing.T) {
+func TestFromConfig(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
 
-	mailer, err := FromConfig("log", logger)
+	mailer, err := FromConfig("log", SMTPConfig{}, logger)
 	if err != nil {
 		t.Fatalf("FromConfig(log) returned error: %v", err)
 	}
@@ -74,7 +74,14 @@ func TestFromConfig_OnlyLogSupported(t *testing.T) {
 		t.Fatalf("expected LogMailer, got %T", mailer)
 	}
 
-	if _, err := FromConfig("smtp", logger); err == nil {
+	server := SMTPConfig{Host: "mail.example.test", Port: "587", From: "no-reply@example.test"}
+	if mailer, err := FromConfig("smtp", server, logger); err != nil {
+		t.Fatalf("FromConfig(smtp) returned error: %v", err)
+	} else if _, ok := mailer.(SMTPMailer); !ok {
+		t.Fatalf("expected SMTPMailer, got %T", mailer)
+	}
+
+	if _, err := FromConfig("pigeon", server, logger); err == nil {
 		t.Fatal("expected error for unsupported mailer, got nil")
 	}
 }

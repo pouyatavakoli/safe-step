@@ -15,6 +15,11 @@ describe("open neighbourhoods near a locked one", () => {
     expect(found[0]!.kilometres).toBeLessThan(8);
   });
 
+  it("show a score only when enough reviews stand behind it", () => {
+    const rated = (slug: string, enough: boolean) => ({ ...area(slug), score: { overall: 4, enough, confidence: 0.1, review_count: 1, aspects: [] } });
+    expect(nearbyOpen(tehran, punak, [rated("vanak", false), rated("tajrish", true)]).map(({ score }) => score)).toEqual([null, 4]);
+  });
+
   it("are none in a city where everything is locked", () => {
     expect(nearbyOpen(tehran, punak, [area("bazaar", "locked")])).toEqual([]);
   });

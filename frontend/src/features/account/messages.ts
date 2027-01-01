@@ -3,10 +3,10 @@ import type { Relationship } from "@/lib/types";
 
 type AccountMessages = {
   replies: string; noReplies: string; contributions: string;
-  karma: string; trust: string; trustHint: string; posts: string; ratings: string; noPosts: string; noRatings: string; myThings: string;
-  settings: string; profile: string; toMap: string; since: (date: string) => string; bannedUntil: (date: string) => string; banned: string;
+  karma: string; trust: string; trustHint: string; posts: string; noPosts: string; myThings: string;
+  settings: string; profile: string; since: (date: string) => string; bannedUntil: (date: string) => string; banned: string;
   helpTitle: string; helpProgress: (karma: string, needed: string) => string; helpLead: string; applyLabel: string; applyHint: string; apply: string; applied: string;
-  pending: string; rejected: string; messageError: string; change: string; notOpen: string;
+  pending: string; rejected: string; messageError: string;
   profileEmpty: string; noUser: string;
   settingsTitle: string; publicPart: string; name: string; nameHint: string; nameError: string; bio: string; bioHint: string; bioError: string;
   tellCities: string; cities: string; citiesLead: string; relationship: Record<Relationship, string>; cityKept: (city: string, how: string) => string; cityForgotten: (city: string) => string;
@@ -17,25 +17,22 @@ export const accountMessages = defineMessages<AccountMessages>(
   {
     karma: "Karma",
     trust: "Trust",
-    trustHint: "Only you can see your trust. Your ratings count for more when it is higher.",
-    posts: "Posts",
+    trustHint: "Only you can see your trust. Your reviews count for more when it is higher.",
+    posts: "Reviews",
     replies: "Replies",
     noReplies: "You have not replied to anyone yet.",
-    contributions: "Posts and replies",
-    ratings: "Ratings",
-    noPosts: "You have not written anything yet. Pick a tile and tell us about it.",
-    noRatings: "You have not rated a neighbourhood yet.",
+    contributions: "Reviews and replies",
+    noPosts: "You have not written a review yet. Pick a tile and tell us about it.",
     myThings: "Your activity",
     settings: "Edit profile",
     profile: "See public profile",
-    toMap: "Go to the map",
     since: (date) => `Here since ${date}`,
     bannedUntil: (date) => `Your account is banned until ${date}. You can still read everything.`,
     banned: "Your account is banned. You can still read everything.",
     banReason: "Reason:",
     helpTitle: "Become an admin",
     helpProgress: (karma, needed) => `${karma} of ${needed} karma`,
-    helpLead: "With enough karma you can apply to help run the site. Votes on your posts give you karma.",
+    helpLead: "With enough karma you can apply to help run the site. Votes on your reviews give you karma.",
     applyLabel: "Why would you like to help?",
     applyHint: "Up to 1000 characters.",
     apply: "Send application",
@@ -43,8 +40,6 @@ export const accountMessages = defineMessages<AccountMessages>(
     pending: "The owner is reading your application.",
     rejected: "Your last application was not accepted. You can apply again.",
     messageError: "Write a message of 1 to 1000 characters.",
-    change: "Change",
-    notOpen: "Not open now",
     profileEmpty: "Nothing here yet.",
     noUser: "There is no one here with this address.",
     settingsTitle: "Settings",
@@ -66,25 +61,22 @@ export const accountMessages = defineMessages<AccountMessages>(
     fa: {
       karma: "کارما",
       trust: "اعتماد",
-      trustHint: "فقط شما میزان اعتماد خود را می‌بینید. هرچه بیشتر باشد، امتیازهای شما وزن بیشتری دارند.",
-      posts: "مطالب",
+      trustHint: "فقط شما میزان اعتماد خود را می‌بینید. هرچه بیشتر باشد، نقدهای شما وزن بیشتری دارند.",
+      posts: "نقدها",
       replies: "پاسخ‌ها",
       noReplies: "هنوز به کسی پاسخ نداده‌اید.",
-      contributions: "نوشته‌ها و پاسخ‌ها",
-      ratings: "امتیازها",
-      noPosts: "هنوز چیزی ننوشته‌اید. یک کاشی انتخاب کنید و دربارهٔ آن بگویید.",
-      noRatings: "هنوز به محله‌ای امتیاز نداده‌اید.",
+      contributions: "نقدها و پاسخ‌ها",
+      noPosts: "هنوز نقدی ننوشته‌اید. یک کاشی انتخاب کنید و دربارهٔ آن بگویید.",
       myThings: "فعالیت شما",
       settings: "ویرایش نمایه",
       profile: "دیدن نمایهٔ عمومی",
-      toMap: "رفتن به نقشه",
       since: (date) => `عضو از ${date}`,
       bannedUntil: (date) => `حساب شما تا ${date} مسدود است. همچنان می‌توانید همه‌چیز را بخوانید.`,
       banned: "حساب شما مسدود است. همچنان می‌توانید همه‌چیز را بخوانید.",
       banReason: "دلیل:",
       helpTitle: "مدیر شوید",
       helpProgress: (karma, needed) => `${karma} از ${needed} کارما`,
-      helpLead: "با کارمای کافی می‌توانید برای کمک به ادارهٔ سایت درخواست بدهید. رأی به مطالب شما کارما می‌دهد.",
+      helpLead: "با کارمای کافی می‌توانید برای کمک به ادارهٔ سایت درخواست بدهید. رأی به نقدهای شما کارما می‌دهد.",
       applyLabel: "چرا می‌خواهید کمک کنید؟",
       applyHint: "تا ۱۰۰۰ نویسه.",
       apply: "فرستادن درخواست",
@@ -92,8 +84,6 @@ export const accountMessages = defineMessages<AccountMessages>(
       pending: "مالک سایت در حال خواندن درخواست شماست.",
       rejected: "درخواست پیشین شما پذیرفته نشد. می‌توانید دوباره درخواست بدهید.",
       messageError: "پیامی بین ۱ تا ۱۰۰۰ نویسه بنویسید.",
-      change: "تغییر",
-      notOpen: "اکنون باز نیست",
       profileEmpty: "هنوز چیزی اینجا نیست.",
       noUser: "کسی با این نشانی پیدا نشد.",
       settingsTitle: "تنظیمات",

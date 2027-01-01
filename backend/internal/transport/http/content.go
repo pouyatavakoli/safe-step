@@ -9,7 +9,7 @@ import (
 	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 )
 
-// contentAPI serves posts, notes, photos and their replies.
+// contentAPI serves reviews and their replies.
 type contentAPI struct {
 	*api
 	service *service.Service
@@ -20,26 +20,35 @@ type contentAuthor struct {
 	DisplayName string `json:"display_name"`
 }
 
+// aspectRatingResponse matches the frontend AspectRating type.
+type aspectRatingResponse struct {
+	AspectID uint   `json:"aspect_id"`
+	Key      string `json:"key"`
+	Label    string `json:"label"`
+	Stars    int    `json:"stars"`
+}
+
 // contentResponse matches the frontend Content type.
 type contentResponse struct {
-	ID               uint           `json:"id"`
-	Kind             string         `json:"kind"`
-	Author           *contentAuthor `json:"author"`
-	CitySlug         string         `json:"city_slug"`
-	NeighborhoodSlug string         `json:"neighborhood_slug"`
-	ParentID         *uint          `json:"parent_id"`
-	RootID           *uint          `json:"root_id"`
-	Depth            int            `json:"depth"`
-	Title            string         `json:"title"`
-	Body             string         `json:"body"`
-	URL              string         `json:"url"`
-	OptionIDs        []uint         `json:"option_ids"`
-	Status           string         `json:"status"`
-	Score            int            `json:"score"`
-	MyVote           int            `json:"my_vote"`
-	ReplyCount       int            `json:"reply_count"`
-	EditedAt         *time.Time     `json:"edited_at"`
-	CreatedAt        time.Time      `json:"created_at"`
+	ID               uint                   `json:"id"`
+	Kind             string                 `json:"kind"`
+	Author           *contentAuthor         `json:"author"`
+	Anonymous        bool                   `json:"anonymous"`
+	CitySlug         string                 `json:"city_slug"`
+	NeighborhoodSlug string                 `json:"neighborhood_slug"`
+	ParentID         *uint                  `json:"parent_id"`
+	RootID           *uint                  `json:"root_id"`
+	Depth            int                    `json:"depth"`
+	Title            string                 `json:"title"`
+	Body             string                 `json:"body"`
+	Aspects          []aspectRatingResponse `json:"aspects"`
+	Images           []reviewImageResponse  `json:"images"`
+	Status           string                 `json:"status"`
+	Score            int                    `json:"score"`
+	MyVote           int                    `json:"my_vote"`
+	ReplyCount       int                    `json:"reply_count"`
+	EditedAt         *time.Time             `json:"edited_at"`
+	CreatedAt        time.Time              `json:"created_at"`
 }
 
 type contentsResponse struct {
@@ -53,10 +62,21 @@ func newContentResponse(item service.ContentItem) contentResponse {
 	if c.AuthorID != 0 {
 		author = &contentAuthor{ID: c.AuthorID, DisplayName: item.AuthorName}
 	}
+	aspects := make([]aspectRatingResponse, 0, len(item.Aspects))
+	for _, aspect := range item.Aspects {
+		aspects = append(aspects, aspectRatingResponse{
+			AspectID: aspect.AspectID, Key: aspect.Key, Label: aspect.Label, Stars: aspect.Stars,
+		})
+	}
+	images := make([]reviewImageResponse, 0, len(item.Images))
+	for _, image := range item.Images {
+		images = append(images, reviewImageResponse(image))
+	}
 	return contentResponse{
 		ID:               c.ID,
 		Kind:             c.Kind,
 		Author:           author,
+		Anonymous:        c.IsAnonymous,
 		CitySlug:         item.CitySlug,
 		NeighborhoodSlug: item.NeighborhoodSlug,
 		ParentID:         c.ParentID,
@@ -64,8 +84,8 @@ func newContentResponse(item service.ContentItem) contentResponse {
 		Depth:            c.Depth,
 		Title:            c.Title,
 		Body:             c.Body,
-		URL:              c.URL,
-		OptionIDs:        item.OptionIDs,
+		Aspects:          aspects,
+		Images:           images,
 		Status:           c.Status,
 		Score:            c.Score,
 		MyVote:           item.MyVote,
@@ -125,7 +145,7 @@ func (c *contentAPI) list(w http.ResponseWriter, r *http.Request) {
 	limit, offset := parsePage(query)
 	viewer, _ := currentUser(r.Context())
 	items, total, err := c.service.ListContent(neighborhood.ID, viewer.ID, service.ContentQuery{
-		Kind:   query.Get("kind"),
+		Aspect: query.Get("aspect"),
 		Sort:   query.Get("sort"),
 		Search: query.Get("query"),
 		Limit:  limit,
@@ -138,12 +158,22 @@ func (c *contentAPI) list(w http.ResponseWriter, r *http.Request) {
 	c.writeJSON(w, http.StatusOK, newContentsResponse(items, total))
 }
 
-type createContentRequest struct {
-	Kind      string `json:"kind"`
-	Title     string `json:"title"`
-	Body      string `json:"body"`
-	URL       string `json:"url"`
-	OptionIDs []uint `json:"option_ids"`
+// reviewRequest matches the frontend ReviewDraft type. A comment uses only Body.
+type reviewRequest struct {
+	Body    string `json:"body"`
+	Aspects []struct {
+		AspectID uint `json:"aspect_id"`
+		Stars    int  `json:"stars"`
+	} `json:"aspects"`
+	ImageIDs []uint `json:"image_ids"`
+}
+
+func (r reviewRequest) draft() service.ReviewDraft {
+	draft := service.ReviewDraft{Body: r.Body, ImageIDs: r.ImageIDs}
+	for _, aspect := range r.Aspects {
+		draft.Aspects = append(draft.Aspects, service.AspectStars(aspect))
+	}
+	return draft
 }
 
 func (c *contentAPI) create(w http.ResponseWriter, r *http.Request) {
@@ -153,41 +183,20 @@ func (c *contentAPI) create(w http.ResponseWriter, r *http.Request) {
 		c.writeError(w, err)
 		return
 	}
-	var req createContentRequest
+	var req reviewRequest
 	if err := readJSON(w, r, &req); err != nil {
 		c.writeError(w, err)
 		return
 	}
-
-	if req.Kind == models.ContentKindNote {
-		// A note has no title and no address.
-		note, err := c.service.CreateNote(user.ID, neighborhood.ID, req.OptionIDs, req.Body)
-		if err != nil {
-			c.writeError(w, err)
-			return
-		}
-		c.writeContent(w, r, http.StatusCreated, note.ID)
-		return
-	}
-
-	content := models.Content{
-		Kind:           req.Kind,
-		NeighborhoodID: neighborhood.ID,
-		Title:          req.Title,
-		Body:           req.Body,
-	}
-	// Only a photo has an address.
-	if req.Kind == models.ContentKindPhoto {
-		content.URL = req.URL
-	}
-	if err := c.service.CreateContent(user.ID, &content); err != nil {
+	review, err := c.service.CreateReview(user.ID, neighborhood.ID, req.draft())
+	if err != nil {
 		c.writeError(w, err)
 		return
 	}
-	c.writeContent(w, r, http.StatusCreated, content.ID)
+	c.writeContent(w, r, http.StatusCreated, review.ID)
 }
 
-// get sends one post. A comment has no page of its own.
+// get sends one review. A comment has no page of its own.
 func (c *contentAPI) get(w http.ResponseWriter, r *http.Request) {
 	item, ok := c.visibleContent(w, r)
 	if !ok {
@@ -246,20 +255,12 @@ func (c *contentAPI) reply(w http.ResponseWriter, r *http.Request) {
 type neighborResponse struct {
 	ID    uint   `json:"id"`
 	Title string `json:"title"`
-	Kind  string `json:"kind"`
 }
 
 // neighborsResponse matches the frontend PostNeighbors type.
 type neighborsResponse struct {
 	Previous *neighborResponse `json:"previous"`
 	Next     *neighborResponse `json:"next"`
-}
-
-func newNeighborResponse(post *models.Content) *neighborResponse {
-	if post == nil {
-		return nil
-	}
-	return &neighborResponse{ID: post.ID, Title: post.Title, Kind: post.Kind}
 }
 
 func (c *contentAPI) neighbors(w http.ResponseWriter, r *http.Request) {
@@ -274,14 +275,9 @@ func (c *contentAPI) neighbors(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.writeJSON(w, http.StatusOK, neighborsResponse{
-		Previous: newNeighborResponse(previous),
-		Next:     newNeighborResponse(next),
+		Previous: (*neighborResponse)(previous),
+		Next:     (*neighborResponse)(next),
 	})
-}
-
-type editContentRequest struct {
-	Title string `json:"title"`
-	Body  string `json:"body"`
 }
 
 func (c *contentAPI) edit(w http.ResponseWriter, r *http.Request) {
@@ -290,21 +286,23 @@ func (c *contentAPI) edit(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req editContentRequest
+	var req reviewRequest
 	if err := readJSON(w, r, &req); err != nil {
 		c.writeError(w, err)
 		return
 	}
-	content := item.Content
-	if content.Kind == models.ContentKindNote || content.Kind == models.ContentKindComment {
-		req.Title = ""
+	id := item.Content.ID
+	var err error
+	if item.Content.Kind == models.ContentKindComment {
+		err = c.service.EditComment(user.ID, id, req.Body)
+	} else {
+		err = c.service.EditReview(user.ID, id, req.draft())
 	}
-	// The address of a photo cannot change.
-	if err := c.service.Edit(user.ID, content.ID, req.Title, req.Body, content.URL); err != nil {
+	if err != nil {
 		c.writeError(w, err)
 		return
 	}
-	c.writeContent(w, r, http.StatusOK, content.ID)
+	c.writeContent(w, r, http.StatusOK, id)
 }
 
 func (c *contentAPI) remove(w http.ResponseWriter, r *http.Request) {

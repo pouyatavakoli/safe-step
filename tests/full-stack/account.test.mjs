@@ -16,7 +16,7 @@ function send(method, path, { body, cookie, headers } = {}) {
         headers: {
           "Sec-Fetch-Site": "same-origin",
           Origin: site,
-          ...(body && { "Content-Type": "application/json" }),
+          ...(body && { "Content-Type": Buffer.isBuffer(body) ? "image/png" : "application/json" }),
           ...(cookie && { Cookie: `session=${cookie}` }),
           ...headers,
         },
@@ -33,13 +33,13 @@ function send(method, path, { body, cookie, headers } = {}) {
           } catch {
             // Some answers have no body.
           }
-          resolve({ status: res.statusCode, json, text, setCookie, session: /^session=([^;]*)/.exec(setCookie)?.[1] });
+          resolve({ status: res.statusCode, type: res.headers["content-type"], json, text, setCookie, session: /^session=([^;]*)/.exec(setCookie)?.[1] });
         });
         res.on("error", reject);
       },
     );
     req.on("error", reject);
-    req.end(body && JSON.stringify(body));
+    req.end(Buffer.isBuffer(body) ? body : body && JSON.stringify(body));
   });
 }
 
@@ -130,6 +130,26 @@ test("another site cannot send requests for a person", async () => {
   const answer = await send("POST", "/api/auth/logout", { cookie: session, headers: { "Sec-Fetch-Site": "cross-site", Origin: "https://evil.example.test" } });
   assert.equal(answer.status, 403);
   assert.equal((await me(session)).status, 200);
+});
+
+test("a picture passes the site whole, and belongs to a review", async () => {
+  const { session } = await register();
+  const picture = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGPkzy1mwAaYsIoOWgkAv34A/7z06CYAAAAASUVORK5CYII=", "base64");
+  const sent = await send("POST", "/api/images", { cookie: session, body: picture });
+  assert.equal(sent.status, 201, sent.text);
+  assert.equal((await send("GET", sent.json.url)).status, 404);
+
+  const area = (await send("GET", "/api/cities/tehran/map")).json.find(({ status }) => status === "open");
+  const [aspect] = (await send("GET", "/api/aspects")).json;
+  const place = `/api/cities/tehran/neighborhoods/${area.slug}`;
+  const review = await send("POST", `${place}/contents`, { cookie: session, body: { body: "", aspects: [{ aspect_id: aspect.id, stars: 4 }], image_ids: [sent.json.id] } });
+  assert.equal(review.status, 201, review.text);
+  assert.deepEqual(review.json.images, [sent.json]);
+  const shown = await send("GET", sent.json.url);
+  assert.equal(shown.status, 200);
+  assert.equal(shown.type, "image/jpeg");
+  const { score } = (await send("GET", place)).json;
+  assert.ok(score.aspects.some(({ key }) => key === aspect.key));
 });
 
 test("only the seeded owner reaches the admin area", async () => {

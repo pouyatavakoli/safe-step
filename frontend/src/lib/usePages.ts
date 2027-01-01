@@ -51,6 +51,7 @@ export function usePages<T extends { id: number }>(path: string) {
   return {
     items: current.items,
     error: current.error,
+    total: current.total,
     hasMore: (current.items?.length ?? 0) < current.total,
     loadMore,
     loadingMore,

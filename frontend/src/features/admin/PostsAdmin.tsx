@@ -14,18 +14,20 @@ import { useCityName } from "@/features/cities/useCityName";
 import { ModerateDialog } from "@/features/content/dialogs";
 import { contentMessages } from "@/features/content/messages";
 import { useFullPlaceName } from "@/features/map/usePlaceName";
-import { useSafety } from "@/features/safety/useSafety";
+import { AspectChips } from "@/features/reviews/AspectChips";
+import { useAspectName, useAspects } from "@/features/reviews/useAspects";
 import { can } from "@/lib/access";
-import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
+import { useFormat, useMessages } from "@/lib/i18n/client";
 import { useSession } from "@/lib/session";
-import type { City, Content, Page } from "@/lib/types";
+import type { City, Content } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { useDelayed } from "@/lib/useDelayed";
 import { useFilter } from "@/lib/useFilter";
+import { usePage } from "@/lib/usePage";
 import { AdminPage } from "./AdminShell";
 import { moderationMessages } from "./moderationMessages";
-
-const pageSize = 20;
+import { SmallImages } from "./SmallImages";
+import { useReviewName } from "./useReviewName";
 
 export function PostsAdmin() {
   const t = useMessages(moderationMessages);
@@ -37,7 +39,7 @@ export function PostsAdmin() {
   );
 }
 
-/** Every post and reply in the cities of this admin, the newest first. */
+/** Every review and reply in the cities of this admin, the newest first. */
 function AllPosts() {
   const t = useMessages(moderationMessages);
   const c = useMessages(contentMessages);
@@ -45,42 +47,43 @@ function AllPosts() {
   const me = useSession();
   const cityName = useCityName();
   const nameOf = useFullPlaceName();
-  const { describe } = useSafety();
-  const list = new Intl.ListFormat(useLocale(), { type: "unit", style: "short" });
+  const titleOf = useReviewName();
+  const aspectName = useAspectName();
   const [query, setQuery] = useFilter("q", "");
   const [kind, setKind] = useFilter("kind", "");
   const [status, setStatus] = useFilter("status", "");
   const [city, setCity] = useFilter("city", "");
-  const [page, setPage] = useState(0);
+  const [aspect, setAspect] = useFilter("aspect", "");
   const [chosen, setChosen] = useState<Content | null>(null);
   const search = useDelayed(query.trim());
   const cities = useApi<City[]>("/cities").data?.filter((one) => one.total_count > 0 && can(me, "content.moderate", one.slug)) ?? [];
-  const { data, error, reload } = useApi<Page<Content>>(`/admin/contents?${new URLSearchParams({ query: search, kind, status, city, limit: String(pageSize), offset: String(page * pageSize) })}`);
-  const filter = (set: (value: string) => void) => (value: string) => {
-    set(value);
-    setPage(0);
-  };
-  const titleOf = (post: Content) => post.title || list.format(describe(post.option_ids)) || post.body || c.kinds.photo;
+  const { aspects = [] } = useAspects();
+  const { items, total, error, reload, page, pages, setPage, turning } = usePage<Content>(`/admin/contents?${new URLSearchParams({ query: search, kind, status, city, aspect })}`);
 
   return (
     <>
       <div className="mb-4 grid gap-2.5 min-[360px]:grid-cols-2 sm:flex sm:flex-wrap">
-        <SearchField label={t.searchPosts} value={query} onChange={filter(setQuery)} className="w-full min-[360px]:max-sm:col-span-2 sm:max-w-80" />
-        <Select aria-label={c.filter} value={kind} onChange={(event) => filter(setKind)(event.target.value)} className="min-[360px]:max-sm:col-span-2">
-          <option value="">{c.all}</option>
-          {Object.entries({ ...c.kinds, comment: t.reply }).map(([key, label]) => (
-            <option key={key} value={key}>
-              {label}
+        <SearchField label={t.searchPosts} value={query} onChange={setQuery} className="w-full min-[360px]:max-sm:col-span-2 sm:max-w-80" />
+        <Select aria-label={t.kindLabel} value={kind} onChange={(event) => setKind(event.target.value)}>
+          <option value="">{t.everyKind}</option>
+          <option value="review">{t.post}</option>
+          <option value="comment">{t.reply}</option>
+        </Select>
+        <Select aria-label={t.aspect} value={aspect} onChange={(event) => setAspect(event.target.value)}>
+          <option value="">{t.everyAspect}</option>
+          {aspects.map((one) => (
+            <option key={one.key} value={one.key}>
+              {aspectName(one)}
             </option>
           ))}
         </Select>
-        <Select aria-label={t.status} value={status} onChange={(event) => filter(setStatus)(event.target.value)} className={cities.length > 1 ? "" : "min-[360px]:max-sm:col-span-2"}>
+        <Select aria-label={t.status} value={status} onChange={(event) => setStatus(event.target.value)} className={cities.length > 1 ? "" : "min-[360px]:max-sm:col-span-2"}>
           <option value="">{t.everyStatus}</option>
           <option value="visible">{t.visible}</option>
           <option value="removed">{t.hiddenPost}</option>
         </Select>
         {cities.length > 1 && (
-          <Select aria-label={t.place} value={city} onChange={(event) => filter(setCity)(event.target.value)}>
+          <Select aria-label={t.place} value={city} onChange={(event) => setCity(event.target.value)}>
             <option value="">{t.everyCity}</option>
             {cities.map((one) => (
               <option key={one.slug} value={one.slug}>
@@ -92,19 +95,19 @@ function AllPosts() {
       </div>
       {error ? (
         <LoadError error={error} retry={reload} />
-      ) : !data ? (
+      ) : !items ? (
         <Loading />
-      ) : !data.items.length ? (
+      ) : !items.length ? (
         <div className="card">
           <EmptyState title={t.noPosts} />
         </div>
       ) : (
-        <>
+        <div aria-busy={turning} className={turning ? "opacity-60" : ""}>
           <Table
             label={t.allPosts}
             head={
               <>
-                {[t.post, t.writer, t.place, t.date, t.score, t.status].map((label) => (
+                {[t.post, t.writer, t.place, t.date, t.votes, t.status].map((label) => (
                   <th key={label} scope="col">
                     {label}
                   </th>
@@ -115,13 +118,13 @@ function AllPosts() {
               </>
             }
           >
-            {data.items.map((post) => {
+            {items.map((post) => {
               const title = titleOf(post);
               const visible = post.status === "visible";
               return (
                 <tr key={post.id}>
                   <th scope="row" className="[.data-table:not(.is-cards)_&]:min-w-56 [.data-table:not(.is-cards)_&]:max-w-96">
-                    <span className="block text-[13px] font-normal text-muted">{post.kind === "comment" ? t.reply : c.kinds[post.kind]}</span>
+                    <span className="block text-[13px] font-normal text-muted">{post.kind === "comment" ? t.reply : t.post}</span>
                     <span className="line-clamp-3 whitespace-normal">
                       {visible ? (
                         <Link href={`/posts/${post.root_id ?? post.id}`} className="block min-h-6 hover:underline">
@@ -135,19 +138,24 @@ function AllPosts() {
                         </bdi>
                       )}
                     </span>
+                    {/* Without words, the stars are already in the line above. */}
+                    {(post.title || post.body) && <AspectChips aspects={post.aspects} />}
+                    <SmallImages images={post.images} />
                   </th>
                   <td data-label={t.writer}>
                     {post.author ? (
                       <Link href={`/users/${post.author.id}`} className="link inline-flex min-h-6 items-center">
                         <bdi>{post.author.display_name}</bdi>
                       </Link>
+                    ) : post.anonymous ? (
+                      c.unnamed
                     ) : (
                       c.formerMember
                     )}
                   </td>
                   <td data-label={t.place}>{nameOf(post)}</td>
                   <td data-label={t.date}>{format.date(post.created_at)}</td>
-                  <td data-label={t.score}>{format.number(post.score)}</td>
+                  <td data-label={t.votes}>{format.number(post.score)}</td>
                   <td data-label={t.status}>
                     <Badge tone={visible ? "ok" : "bad"}>{visible ? t.visible : t.hiddenPost}</Badge>
                   </td>
@@ -160,8 +168,8 @@ function AllPosts() {
               );
             })}
           </Table>
-          <Pager page={page} pages={Math.max(1, Math.ceil(data.total / pageSize))} onPage={setPage} total={t.totalPosts(data.total, format.number(data.total))} />
-        </>
+          <Pager page={page} pages={pages} onPage={setPage} total={t.totalPosts(total, format.number(total))} />
+        </div>
       )}
       {chosen && <ModerateDialog content={chosen} onClose={() => setChosen(null)} onSaved={reload} />}
     </>

@@ -186,8 +186,8 @@ export function mountains({ places, ridge }: Pick<CityMap, "places" | "ridge">):
   return { peaks, ground: { top: outline([ring]), side: outline([[...upper, ...lower.map(([x, y]): Point => [x, y + 13])]]) } };
 }
 
-/** One to five dots under a score. More ratings give more dots. */
-export function confidenceDots(ratings: number): number {
-  if (ratings === 0) return 0;
-  return 1 + [8, 20, 40, 65].filter((step) => ratings >= step).length;
+/** One to five dots under a score. More reviews and votes give more confidence, from 0 to 1, and more dots. */
+export function confidenceDots(confidence: number): number {
+  if (confidence === 0) return 0;
+  return 1 + [0.5, 0.8, 0.95, 0.98].filter((step) => confidence >= step).length;
 }

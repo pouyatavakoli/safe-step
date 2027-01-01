@@ -1,13 +1,11 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"math"
 	"net/http"
 	"strconv"
 	"time"
 
-	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 )
 
@@ -58,16 +56,17 @@ func newAdminUserResponse(user service.AdminUser) adminUserResponse {
 
 // reportResponse matches the frontend Report type.
 type reportResponse struct {
-	ID        uint             `json:"id"`
-	Kind      string           `json:"kind"`
-	Reason    string           `json:"reason"`
-	Details   string           `json:"details"`
-	Status    string           `json:"status"`
-	CreatedAt time.Time        `json:"created_at"`
-	DecidedBy *string          `json:"decided_by"`
-	DecidedAt *time.Time       `json:"decided_at"`
-	Reporter  *contentAuthor   `json:"reporter"`
-	Content   *contentResponse `json:"content"`
+	ID          uint             `json:"id"`
+	Kind        string           `json:"kind"`
+	Reason      string           `json:"reason"`
+	Details     string           `json:"details"`
+	Status      string           `json:"status"`
+	OpenReports int              `json:"open_reports"`
+	CreatedAt   time.Time        `json:"created_at"`
+	DecidedBy   *string          `json:"decided_by"`
+	DecidedAt   *time.Time       `json:"decided_at"`
+	Reporter    *contentAuthor   `json:"reporter"`
+	Content     *contentResponse `json:"content"`
 	// Cat stays null until T113 adds cats.
 	Cat  any                `json:"cat"`
 	User *adminUserResponse `json:"user"`
@@ -81,14 +80,15 @@ type reportsResponse struct {
 func newReportResponse(item service.ReportItem) reportResponse {
 	report := item.Report
 	response := reportResponse{
-		ID:        report.ID,
-		Kind:      "post",
-		Reason:    report.Reason,
-		Details:   report.Details,
-		Status:    report.Status,
-		CreatedAt: report.CreatedAt,
-		DecidedBy: report.DecidedBy,
-		DecidedAt: report.ResolvedAt,
+		ID:          report.ID,
+		Kind:        "post",
+		Reason:      report.Reason,
+		Details:     report.Details,
+		Status:      report.Status,
+		OpenReports: item.OpenReports,
+		CreatedAt:   report.CreatedAt,
+		DecidedBy:   report.DecidedBy,
+		DecidedAt:   report.ResolvedAt,
 	}
 	if !report.ReporterDeleted {
 		response.Reporter = &contentAuthor{ID: report.ReporterID, DisplayName: report.ReporterName}
@@ -262,102 +262,6 @@ func (a *adminAPI) resolveReport(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-type updateDimensionRequest struct {
-	// RawMessage distinguishes an omitted label from an explicit null.
-	Label      json.RawMessage `json:"label"`
-	IsActive   *bool           `json:"is_active"`
-	IsRequired *bool           `json:"is_required"`
-}
-
-func (a *adminAPI) updateDimension(w http.ResponseWriter, r *http.Request) {
-	id, ok := userPathID(r)
-	if !ok {
-		a.writeError(w, service.ErrInvalid)
-		return
-	}
-	user, _ := currentUser(r.Context())
-	var req updateDimensionRequest
-	if err := readJSON(w, r, &req); err != nil {
-		a.writeError(w, err)
-		return
-	}
-	label, ok := optionalLabel(req.Label)
-	if !ok {
-		a.writeError(w, service.ErrInvalid)
-		return
-	}
-	if err := a.service.UpdateDimension(user.ID, id, label, req.IsActive, req.IsRequired); err != nil {
-		a.writeError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-type addOptionRequest struct {
-	Label string `json:"label"`
-}
-
-func (a *adminAPI) addOption(w http.ResponseWriter, r *http.Request) {
-	id, ok := userPathID(r)
-	if !ok {
-		a.writeError(w, service.ErrInvalid)
-		return
-	}
-	user, _ := currentUser(r.Context())
-	var req addOptionRequest
-	if err := readJSON(w, r, &req); err != nil {
-		a.writeError(w, err)
-		return
-	}
-	if err := a.service.AddOption(user.ID, id, req.Label); err != nil {
-		a.writeError(w, err)
-		return
-	}
-	a.writeJSON(w, http.StatusCreated, struct{}{})
-}
-
-type updateOptionRequest struct {
-	Label    json.RawMessage `json:"label"`
-	IsActive *bool           `json:"is_active"`
-}
-
-func (a *adminAPI) updateOption(w http.ResponseWriter, r *http.Request) {
-	id, ok := userPathID(r)
-	if !ok {
-		a.writeError(w, service.ErrInvalid)
-		return
-	}
-	user, _ := currentUser(r.Context())
-	var req updateOptionRequest
-	if err := readJSON(w, r, &req); err != nil {
-		a.writeError(w, err)
-		return
-	}
-	label, ok := optionalLabel(req.Label)
-	if !ok {
-		a.writeError(w, service.ErrInvalid)
-		return
-	}
-	if err := a.service.UpdateOption(user.ID, id, label, req.IsActive); err != nil {
-		a.writeError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// optionalLabel decodes a raw label field. An omitted field gives nil; an
-// explicit null gives an empty string, which the service rejects.
-func optionalLabel(raw json.RawMessage) (*string, bool) {
-	if raw == nil {
-		return nil, true
-	}
-	var value string
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return nil, false
-	}
-	return &value, true
-}
-
 // settingResponse matches the frontend Setting type.
 type settingResponse struct {
 	Key   string  `json:"key"`
@@ -389,7 +293,6 @@ var adminSettingRules = map[string]adminSettingRule{
 	"trust_max":          {min: 0.25},
 	"half_life_days":     {min: 1, whole: true},
 	"min_ratings":        {min: 1, whole: true},
-	"min_confirmations":  {min: 1, whole: true},
 	"ban_base_days":      {min: 1, whole: true},
 	"max_timed_bans":     {min: 1, whole: true},
 	"min_karma_to_apply": {min: 1, whole: true},
@@ -434,6 +337,7 @@ func (a *adminAPI) contents(w http.ResponseWriter, r *http.Request) {
 	limit, offset := parsePage(query)
 	items, total, err := a.service.AdminContents(user.ID, service.AdminContentQuery{
 		Kind:   query.Get("kind"),
+		Aspect: query.Get("aspect"),
 		Status: query.Get("status"),
 		City:   query.Get("city"),
 		Search: query.Get("query"),
@@ -634,31 +538,29 @@ type createCityRequest struct {
 	Slug string `json:"slug"`
 }
 
-type cityStatusRequest struct {
-	Status string `json:"status"`
+// cityChangeRequest changes what it names. A missing field stays nil.
+type cityChangeRequest struct {
+	Name   *string `json:"name"`
+	Status *string `json:"status"`
+}
+
+type newNeighborhoodRequest struct {
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+}
+
+type addNeighborhoodsRequest struct {
+	Neighborhoods []newNeighborhoodRequest `json:"neighborhoods"`
+	Status        string                   `json:"status"`
+}
+
+type renameRequest struct {
+	Name string `json:"name"`
 }
 
 type neighborhoodStatusRequest struct {
 	IDs    []uint `json:"ids"`
 	Status string `json:"status"`
-}
-
-// newAdminScoreResponse returns nil only when no ratings exist. Below
-// min_ratings the dimension pointers stay nil while confidence and rating_count
-// are still reported to admins.
-func newAdminScoreResponse(score *models.NeighborhoodScore) *scoreResponse {
-	if score == nil || score.RatingCount == 0 {
-		return nil
-	}
-	return &scoreResponse{
-		Overall:     score.Overall,
-		Day:         score.Day,
-		Night:       score.Night,
-		TheftSafety: score.TheftSafety,
-		SoloComfort: score.SoloComfort,
-		Confidence:  score.Confidence,
-		RatingCount: score.RatingCount,
-	}
 }
 
 func (a *adminAPI) adminNeighborhoods(w http.ResponseWriter, r *http.Request) {
@@ -673,8 +575,9 @@ func (a *adminAPI) adminNeighborhoods(w http.ResponseWriter, r *http.Request) {
 		response = append(response, mapAreaResponse{
 			ID:     area.Neighborhood.ID,
 			Slug:   area.Neighborhood.Slug,
+			Name:   area.Neighborhood.Name,
 			Status: area.Neighborhood.Status,
-			Score:  newAdminScoreResponse(area.Score),
+			Score:  newScoreResponse(area.Score),
 		})
 	}
 	a.writeJSON(w, http.StatusOK, response)
@@ -700,31 +603,82 @@ func (a *adminAPI) createCity(w http.ResponseWriter, r *http.Request) {
 		a.writeError(w, err)
 		return
 	}
-	city := models.City{Name: req.Name, Slug: req.Slug, Status: "locked"}
 	user, _ := currentUser(r.Context())
-	if err := a.service.SaveCity(user.ID, &city); err != nil {
+	if _, err := a.service.AddCity(user.ID, req.Name, req.Slug); err != nil {
 		a.writeError(w, err)
 		return
 	}
 	a.writeJSON(w, http.StatusCreated, struct{}{})
 }
 
-func (a *adminAPI) setCityStatus(w http.ResponseWriter, r *http.Request) {
-	var req cityStatusRequest
-	if err := readJSON(w, r, &req); err != nil {
-		a.writeError(w, err)
-		return
-	}
-	// A non-numeric, zero or overflowing ID names no city. Pass 0 so the service
-	// checks cities.manage before reporting not found.
+// placeID reads an ID from the path. One that is not a number names nothing, so
+// it becomes 0, and the service checks the permission before it says so.
+func placeID(r *http.Request) uint {
 	id, err := strconv.ParseUint(r.PathValue("id"), 10, 63)
 	if err != nil {
-		id = 0
+		return 0
 	}
-	user, _ := currentUser(r.Context())
-	if err := a.service.SetCityStatus(user.ID, uint(id), req.Status); err != nil {
+	return uint(id)
+}
+
+// done answers 204, or the error.
+func (a *adminAPI) done(w http.ResponseWriter, err error) {
+	if err != nil {
 		a.writeError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *adminAPI) updateCity(w http.ResponseWriter, r *http.Request) {
+	var req cityChangeRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	a.done(w, a.service.UpdateCity(user.ID, placeID(r), req.Name, req.Status))
+}
+
+func (a *adminAPI) deleteCity(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	a.done(w, a.service.DeleteCity(user.ID, placeID(r)))
+}
+
+func (a *adminAPI) addNeighborhoods(w http.ResponseWriter, r *http.Request) {
+	var req addNeighborhoodsRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	added := make([]service.NewNeighborhood, 0, len(req.Neighborhoods))
+	for _, one := range req.Neighborhoods {
+		added = append(added, service.NewNeighborhood(one))
+	}
+	user, _ := currentUser(r.Context())
+	rows, err := a.service.AddNeighborhoods(user.ID, r.PathValue("city"), added, req.Status)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	response := make([]mapAreaResponse, 0, len(rows))
+	for _, row := range rows {
+		response = append(response, mapAreaResponse{ID: row.ID, Slug: row.Slug, Name: row.Name, Status: row.Status})
+	}
+	a.writeJSON(w, http.StatusCreated, response)
+}
+
+func (a *adminAPI) renameNeighborhood(w http.ResponseWriter, r *http.Request) {
+	var req renameRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	a.done(w, a.service.RenameNeighborhood(user.ID, r.PathValue("city"), placeID(r), req.Name))
+}
+
+func (a *adminAPI) deleteNeighborhood(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	a.done(w, a.service.RemoveNeighborhood(user.ID, r.PathValue("city"), placeID(r)))
 }

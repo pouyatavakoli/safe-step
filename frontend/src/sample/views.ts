@@ -1,6 +1,6 @@
 import { samePlace } from "@/features/cities/cities";
-import type { AdminDonation, AdminDonationDetail, DonationEvent, Report, PlaceRef, AdminCat, AdminUser, CatFriends, Income, MyCat, Ban, Content, MapArea, Me, NeighborhoodDetail, Notification, Permission, PermissionKey, PublicUser, SafetyLine, Score, Cat, Donation } from "@/lib/types";
-import type { Store, StoredArea, StoredContent, StoredNotification, StoredUser, StoredCat, StoredDonation, StoredReport } from "./store";
+import type { AdminDonation, AdminDonationDetail, DonationEvent, Report, PlaceRef, AdminCat, AdminUser, CatFriends, Income, MyCat, Ban, Content, MapArea, Me, NeighborhoodDetail, Notification, Permission, PermissionKey, PublicUser, AspectScore, Score, Cat, Donation } from "@/lib/types";
+import type { Store, StoredArea, StoredContent, StoredImage, StoredNotification, StoredUser, StoredCat, StoredDonation, StoredReport } from "./store";
 
 export const everyPermission: PermissionKey[] = [
   "neighborhoods.manage", "content.moderate", "reports.review", "stats.view", "cities.manage",
@@ -33,14 +33,14 @@ export const refOf = (a: StoredArea): PlaceRef => ({ city_slug: a.city_slug, nei
 export const isOpen = (store: Store, a: StoredArea) => a.status === "open" && store.cities.some((city) => city.slug === a.city_slug && city.status === "open");
 export const openAreas = (store: Store) => store.areas.filter((a) => isOpen(store, a));
 
-export function publicUser(store: Store, u: StoredUser): PublicUser {
+export function publicUser(store: Store, u: StoredUser, viewer?: StoredUser): PublicUser {
   return {
     id: u.id,
     display_name: u.display_name,
     bio: u.bio,
     post_karma: u.post_karma,
     comment_karma: u.comment_karma,
-    contribution_count: store.contents.filter((c) => c.author_id === u.id && c.status === "visible").length,
+    contribution_count: store.contents.filter((c) => c.author_id === u.id && c.status === "visible" && (!c.anonymous || viewer?.id === u.id)).length,
     created_at: u.created_at,
   };
 }
@@ -62,7 +62,7 @@ function trust(store: Store, u: StoredUser): number {
 export function me(store: Store, u: StoredUser): Me {
   warnLeaving(store, u);
   return {
-    ...publicUser(store, u),
+    ...publicUser(store, u, u),
     email: u.email,
     is_verified: u.is_verified,
     role: u.role,
@@ -76,33 +76,58 @@ export function me(store: Store, u: StoredUser): Me {
   };
 }
 
-export function score(store: Store, area: StoredArea): Score {
-  const mine = [...area.ratings.values()];
-  const count = area.base.count + mine.length;
-  const mean = (key: keyof StoredArea["base"]["mean"]) => (area.base.mean[key] * area.base.count + mine.reduce((sum, r) => sum + r[key], 0)) / count;
-  const enough = count >= store.settings.min_ratings!;
-  return {
-    overall: enough ? round(mean("overall")) : null,
-    day: enough ? round(mean("day_safety")) : null,
-    night: enough ? round(mean("night_safety")) : null,
-    theft_safety: enough ? round(6 - mean("theft_risk")) : null,
-    solo_comfort: enough ? round(mean("solo_comfort")) : null,
-    confidence: round(count / (count + 10)),
-    rating_count: count,
-  };
+const day = 86_400_000;
+/** How much the votes of a review count, from docs/RULES.md. */
+const voteFactor = (net: number) => (net >= 0 ? 1 + net : 1 / (1 - net));
+type Weighed = { value: number; weight: number }[];
+const mean = (rows: Weighed) => rows.reduce((sum, r) => sum + r.value * r.weight, 0) / rows.reduce((sum, r) => sum + r.weight, 0);
+
+/** The scores of a neighbourhood from its reviews, or null when none of them rates anything. */
+export function score(store: Store, area: StoredArea): Score | null {
+  const active = store.aspects.filter((aspect) => aspect.is_active).sort((a, b) => a.sort_order - b.sort_order);
+  const overall: Weighed = [];
+  const perAspect = new Map<number, Weighed>(active.map(({ id }) => [id, []]));
+  for (const c of store.contents) {
+    if (c.status !== "visible" || c.neighborhood_slug !== area.slug || c.city_slug !== area.city_slug) continue;
+    const stars = c.aspects.filter(({ aspect_id }) => perAspect.has(aspect_id));
+    const author = store.users.find((u) => u.id === c.author_id);
+    if (!stars.length || (author && activeBan(author))) continue;
+    const age = (Date.now() - new Date(c.created_at).getTime()) / day;
+    const weight = (author ? trust(store, author) : 1) * 0.5 ** (age / store.settings.half_life_days!) * voteFactor(scoreOf(c));
+    overall.push({ value: stars.reduce((sum, r) => sum + r.stars, 0) / stars.length, weight });
+    for (const r of stars) perAspect.get(r.aspect_id)!.push({ value: r.stars, weight });
+  }
+  if (!overall.length) return null;
+  const total = overall.reduce((sum, r) => sum + r.weight, 0);
+  const enough = (rows: Weighed) => rows.length >= store.settings.min_ratings!;
+  const aspects = active.flatMap(({ id, key, label }): AspectScore[] => {
+    const rows = perAspect.get(id)!;
+    return rows.length ? [{ aspect_id: id, key, label, score: round(mean(rows)), review_count: rows.length, enough: enough(rows) }] : [];
+  });
+  return { overall: round(mean(overall)), enough: enough(overall), confidence: round(total / (total + 10)), review_count: overall.length, aspects };
 }
 
 export const mapArea = (store: Store, a: StoredArea): MapArea => ({ id: a.id, slug: a.slug, status: a.status, score: a.status === "open" ? score(store, a) : null });
 
 export const scoreOf = (c: StoredContent) => c.base_score + [...c.votes.values()].reduce<number>((sum, v) => sum + v, 0);
 
+const aspectsOf = (store: Store, c: StoredContent) =>
+  c.aspects
+    .map(({ aspect_id, stars }) => ({ aspect: store.aspects.find((aspect) => aspect.id === aspect_id)!, stars }))
+    .sort((a, b) => a.aspect.sort_order - b.aspect.sort_order)
+    .map(({ aspect, stars }) => ({ aspect_id: aspect.id, key: aspect.key, label: aspect.label, stars }));
+export const imageOf = ({ id, url }: StoredImage) => ({ id, url: url || `/api/images/${id}` });
+const imagesOf = (store: Store, c: StoredContent) => store.images.filter((image) => image.content_id === c.id).sort((a, b) => a.position - b.position).map(imageOf);
+/** The writer, unless they stay unnamed for this viewer. */
+const authorOf = (store: Store, c: StoredContent, viewer?: StoredUser) => (c.anonymous && viewer?.id !== c.author_id ? null : person(store, c.author_id));
+
 export function content(store: Store, c: StoredContent, viewer?: StoredUser): Content {
   const hidden = c.status !== "visible";
-  const author = store.users.find((u) => u.id === c.author_id);
   return {
     id: c.id,
     kind: c.kind,
-    author: hidden || !author ? null : { id: author.id, display_name: author.display_name },
+    author: hidden ? null : authorOf(store, c, viewer),
+    anonymous: c.anonymous,
     city_slug: c.city_slug,
     neighborhood_slug: c.neighborhood_slug,
     parent_id: c.parent_id,
@@ -110,8 +135,8 @@ export function content(store: Store, c: StoredContent, viewer?: StoredUser): Co
     depth: c.depth,
     title: hidden ? "" : c.title,
     body: hidden ? "" : c.body,
-    url: hidden ? "" : c.url,
-    option_ids: hidden ? [] : c.option_ids,
+    aspects: hidden ? [] : aspectsOf(store, c),
+    images: hidden ? [] : imagesOf(store, c),
     status: c.status,
     score: scoreOf(c),
     my_vote: (viewer && c.votes.get(viewer.id)) || 0,
@@ -124,35 +149,13 @@ export function content(store: Store, c: StoredContent, viewer?: StoredUser): Co
 /** For admins, who also read what they removed. What the writer deleted is gone. */
 export function fullContent(store: Store, c: StoredContent, viewer?: StoredUser): Content {
   const row = content(store, c, viewer);
-  return c.status === "removed" ? { ...row, title: c.title, body: c.body, url: c.url, option_ids: c.option_ids, author: person(store, c.author_id) } : row;
+  return c.status === "removed" ? { ...row, title: c.title, body: c.body, aspects: aspectsOf(store, c), images: imagesOf(store, c), author: authorOf(store, c, viewer) } : row;
 }
 
-/** Groups notes by their exact choices, as docs/RULES.md describes. */
-function safety(store: Store, place: PlaceRef): SafetyLine[] {
-  const groups = new Map<string, StoredContent[]>();
-  for (const c of store.contents) {
-    if (!samePlace(c, place) || c.kind !== "note" || c.status !== "visible") continue;
-    const key = [...c.option_ids].sort((a, b) => a - b).join();
-    groups.set(key, [...(groups.get(key) ?? []), c]);
-  }
-  return [...groups.values()]
-    .map((notes) => {
-      const supporters = notes.reduce((n, c) => n + 1 + Math.max(0, Math.round(c.base_score / 4)) + [...c.votes.values()].filter((v) => v === 1).length, 0);
-      const opposers = notes.reduce((n, c) => n + [...c.votes.values()].filter((v) => v === -1).length, 0);
-      return { option_ids: notes[0]!.option_ids, supporters, opposers, confirmed: supporters - opposers >= store.settings.min_confirmations! };
-    })
-    .sort((a, b) => Number(b.confirmed) - Number(a.confirmed) || b.supporters - a.supporters);
-}
-
-export const detail = (store: Store, a: StoredArea, viewer?: StoredUser): NeighborhoodDetail => ({
-  ...mapArea(store, a),
-  city_slug: a.city_slug,
-  safety: safety(store, refOf(a)),
-  my_rating: (viewer && a.ratings.get(viewer.id)) || null,
-});
+export const detail = (store: Store, a: StoredArea): NeighborhoodDetail => ({ ...mapArea(store, a), name: a.name, city_slug: a.city_slug });
 
 /** The first 80 characters, cut at a whole word. Only a single word that is longer than that is cut inside. */
-function startOf(body: string): string {
+export function startOf(body: string): string {
   const letters = [...body];
   if (letters.length <= 80) return body;
   const words = letters.slice(0, 81).join("").replace(/\s+\S*$/, "");
@@ -239,14 +242,16 @@ export function adminDonationDetail(store: Store, row: StoredDonation): AdminDon
   return { ...adminDonation(store, row), events: [{ at: row.created_at, what: "started", by: null, text: "" }, ...paid, ...cat, ...deleted] };
 }
 
-export function report(store: Store, r: StoredReport): Report {
+export function report(store: Store, r: StoredReport, viewer?: StoredUser): Report {
   const row = r.kind === "post" ? store.contents.find((x) => x.id === r.target_id) : undefined;
   const found = r.kind === "cat" ? store.cats.find((x) => x.id === r.target_id) : undefined;
   const user = r.kind === "user" ? store.users.find((x) => x.id === r.target_id) : undefined;
   const { id, kind, reason, details, status, created_at, decided_by, decided_at } = r;
   return {
-    id, kind, reason, details, status, created_at, decided_by, decided_at, reporter: person(store, r.reporter_id),
-    content: row ? fullContent(store, row) : null, cat: found ? adminCat(store, found) : null, user: user ? adminUser(store, user) : null,
+    id, kind, reason, details, status, created_at, decided_by, decided_at,
+    open_reports: store.reports.filter((one) => one.kind === kind && one.target_id === r.target_id && one.status === "open").length,
+    reporter: person(store, r.reporter_id),
+    content: row ? fullContent(store, row, viewer) : null, cat: found ? adminCat(store, found) : null, user: user ? adminUser(store, user) : null,
   };
 }
 

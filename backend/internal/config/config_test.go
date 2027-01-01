@@ -214,7 +214,7 @@ func TestConfig_UnknownMailer(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/safestep_test?sslmode=disable")
 
 	for _, tc := range []struct{ name, value string }{
-		{"unknown provider", "smtp"},
+		{"unknown provider", "pigeon"},
 		{"case mismatch", "LOG"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -239,6 +239,29 @@ func TestConfig_UnknownMailer(t *testing.T) {
 			t.Fatalf("expected Mailer %q, got %q", "log", cfg.Mailer)
 		}
 	})
+}
+
+func TestConfig_AppURL(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/safestep_test?sslmode=disable")
+	t.Setenv("MAILER", "log")
+	for value, valid := range map[string]bool{
+		"https://safestep.example.test": true,
+		"http://192.168.1.10:3000/":     true,
+		"localhost:3000":                false,
+		"safestep.example.test":         false,
+		"ftp://example.test":            false,
+		"https://":                      false,
+		"http://a b":                    false,
+	} {
+		t.Setenv("APP_URL", value)
+		_, err := Load()
+		if valid && err != nil {
+			t.Errorf("APP_URL=%q: %v", value, err)
+		}
+		if !valid && (err == nil || !strings.Contains(err.Error(), "APP_URL")) {
+			t.Errorf("APP_URL=%q: error = %v; want one about APP_URL", value, err)
+		}
+	}
 }
 
 func TestConfig_AppURLDefault(t *testing.T) {
@@ -294,4 +317,43 @@ func TestLoad_Payments(t *testing.T) {
 			t.Fatalf("Load() error = %v, want a clear PAYMENTS error", err)
 		}
 	})
+}
+
+func TestConfig_SMTP(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/safestep_test?sslmode=disable")
+	t.Setenv("MAILER", "smtp")
+	complete := map[string]string{
+		"SMTP_HOST": "mail.example.test", "SMTP_PORT": "", "SMTP_USERNAME": "user",
+		"SMTP_PASSWORD": "sample-secret", "MAIL_FROM": "SafeStep <no-reply@example.test>",
+	}
+	load := func(t *testing.T, key, value string) (Config, error) {
+		t.Helper()
+		for name, set := range complete {
+			if name == key {
+				set = value
+			}
+			t.Setenv(name, set)
+		}
+		return Load()
+	}
+
+	cfg, err := load(t, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SMTP.Host != "mail.example.test" || cfg.SMTP.Port != "587" || cfg.SMTP.Password != "sample-secret" {
+		t.Fatalf("host %q, port %q", cfg.SMTP.Host, cfg.SMTP.Port)
+	}
+	if cfg, err := load(t, "SMTP_PORT", "465"); err != nil || cfg.SMTP.Port != "465" {
+		t.Fatalf("port = %q, %v", cfg.SMTP.Port, err)
+	}
+	for _, tc := range []struct{ key, value string }{
+		{"SMTP_HOST", ""}, {"MAIL_FROM", ""}, {"MAIL_FROM", "nobody"},
+		{"SMTP_USERNAME", ""}, {"SMTP_PASSWORD", ""}, {"SMTP_PORT", "mail"}, {"SMTP_PORT", "70000"},
+	} {
+		_, err := load(t, tc.key, tc.value)
+		if err == nil || !strings.Contains(err.Error(), tc.key) || strings.Contains(err.Error(), "sample-secret") {
+			t.Errorf("%s=%q: error = %v; want one that names the setting", tc.key, tc.value, err)
+		}
+	}
 }

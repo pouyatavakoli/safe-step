@@ -42,7 +42,7 @@ func bannedCookie(t *testing.T, svc *service.Service) *http.Cookie {
 func scorePost(t *testing.T, svc *service.Service, authorID, areaID uint, title string, score int, age time.Duration) models.Content {
 	t.Helper()
 	return userTestContent(t, svc, models.Content{
-		Kind: models.ContentKindPost, AuthorID: authorID, NeighborhoodID: areaID,
+		Kind: models.ContentKindReview, AuthorID: authorID, NeighborhoodID: areaID,
 		Title: title, Body: "Body", Score: score, CreatedAt: testNow.Add(-age),
 	})
 }
@@ -106,18 +106,18 @@ func decodeList(t *testing.T, rec *httptest.ResponseRecorder) []map[string]any {
 	return rows
 }
 
-func TestListContent_ByKind(t *testing.T) {
+func TestListContent_HiddenAndPaging(t *testing.T) {
 	handler, svc, area, user, _ := contentTest(t)
 	other := userTestPlace(t, svc, "open", "briar", "market")
 	visible, removed := models.ContentStatusVisible, models.ContentStatusRemoved
 
-	post := userTestPost(t, svc, user.ID, area.ID, models.ContentKindPost, visible, testNow)
-	tip := userTestPost(t, svc, user.ID, area.ID, models.ContentKindTip, visible, testNow.Add(-time.Hour))
+	post := userTestPost(t, svc, user.ID, area.ID, models.ContentKindReview, visible, testNow)
+	tip := userTestPost(t, svc, user.ID, area.ID, models.ContentKindReview, visible, testNow.Add(-time.Hour))
 	userTestComment(t, svc, user.ID, area.ID, tip.ID, visible, testNow)
-	userTestPost(t, svc, user.ID, other.ID, models.ContentKindPost, visible, testNow)
+	userTestPost(t, svc, user.ID, other.ID, models.ContentKindReview, visible, testNow)
 	// A hidden post stays only while it has a visible reply.
-	userTestPost(t, svc, user.ID, area.ID, models.ContentKindPost, removed, testNow)
-	answered := userTestPost(t, svc, user.ID, area.ID, models.ContentKindPost, removed, testNow.Add(-2*time.Hour))
+	userTestPost(t, svc, user.ID, area.ID, models.ContentKindReview, removed, testNow)
+	answered := userTestPost(t, svc, user.ID, area.ID, models.ContentKindReview, removed, testNow.Add(-2*time.Hour))
 	userTestComment(t, svc, user.ID, area.ID, answered.ID, visible, testNow)
 
 	rows := listed(t, handler, "?sort=new", 3)
@@ -129,11 +129,9 @@ func TestListContent_ByKind(t *testing.T) {
 	if hidden["author"] != nil || hidden["title"] != "" || hidden["body"] != "" || hidden["status"] != "removed" {
 		t.Fatalf("hidden post shows its text or author: %v", hidden)
 	}
-	assertIDs(t, listed(t, handler, "?kind=tip", 1), tip.ID)
-	assertIDs(t, listed(t, handler, "?kind=review", 0))
 	assertIDs(t, listed(t, handler, "?sort=new&limit=1&offset=1", 3), tip.ID)
 
-	for _, query := range []string{"?kind=comment", "?kind=poll", "?sort=best", "?query=%00"} {
+	for _, query := range []string{"?sort=best", "?query=%00", "?aspect=%00"} {
 		assertError(t, send(handler, http.MethodGet, marketContents+query, "", nil), http.StatusBadRequest, "invalid")
 	}
 	if err := svc.DB.Model(&models.City{}).Where("id = ?", area.CityID).Update("status", "locked").Error; err != nil {
@@ -162,7 +160,7 @@ func TestListContent_Search(t *testing.T) {
 	mina := userTestUser(t, svc)
 	post := func(authorID uint, title, body, status string) models.Content {
 		return userTestContent(t, svc, models.Content{
-			Kind: models.ContentKindPost, AuthorID: authorID, NeighborhoodID: area.ID,
+			Kind: models.ContentKindReview, AuthorID: authorID, NeighborhoodID: area.ID,
 			Title: title, Body: body, Status: status, CreatedAt: testNow,
 		})
 	}
@@ -179,87 +177,15 @@ func TestListContent_Search(t *testing.T) {
 	assertIDs(t, listed(t, handler, "?query=t_e", 0))
 }
 
-func TestCreatePost_Valid(t *testing.T) {
-	handler, _, _, user, cookie := contentTest(t)
-
-	row := decodeObject(t, send(handler, http.MethodPost, marketContents,
-		`{"kind":"post","title":" Watch out ","body":"","url":"","option_ids":[]}`, cookie), http.StatusCreated)
-	assertContentKeys(t, row)
-	author, _ := row["author"].(map[string]any)
-	if row["kind"] != "post" || row["title"] != "Watch out" || row["status"] != "visible" || row["score"] != float64(0) ||
-		row["neighborhood_slug"] != "market" || author["id"] != float64(user.ID) {
-		t.Fatalf("created = %v", row)
-	}
-	row = decodeObject(t, send(handler, http.MethodPost, marketContents,
-		`{"kind":"photo","title":"","body":"","url":"https://example.test/p.jpg","option_ids":[]}`, cookie), http.StatusCreated)
-	if row["kind"] != "photo" || row["url"] != "https://example.test/p.jpg" {
-		t.Fatalf("created photo = %v", row)
-	}
-
-	for name, body := range map[string]string{
-		"no title":      `{"kind":"post","title":" ","body":"x"}`,
-		"title length":  `{"kind":"tip","title":"` + strings.Repeat("س", 201) + `"}`,
-		"body length":   `{"kind":"post","title":"x","body":"` + strings.Repeat("x", 10001) + `"}`,
-		"comment":       `{"kind":"comment","title":"x","body":"x"}`,
-		"unknown kind":  `{"kind":"poll","title":"x"}`,
-		"photo address": `{"kind":"photo","url":"javascript:alert(1)"}`,
-		"no address":    `{"kind":"photo","title":"x"}`,
-		"NUL":           `{"kind":"post","title":"x","body":"\u0000"}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			assertError(t, send(handler, http.MethodPost, marketContents, body, cookie), http.StatusBadRequest, "invalid")
-		})
-	}
-	assertError(t, send(handler, http.MethodPost, "/api/cities/ashford/neighborhoods/unknown/contents",
-		`{"kind":"post","title":"x"}`, cookie), http.StatusNotFound, "not_found")
-}
-
-func TestCreateNote_ValidOptions(t *testing.T) {
-	handler, svc, _, _, cookie := contentTest(t)
-	options := seededOptionIDs(t, svc, "theft", "night", "high")
-	body := fmt.Sprintf(`{"kind":"note","title":"ignored","body":"Near the gate","url":"","option_ids":[%d,%d,%d]}`, options[2], options[0], options[1])
-
-	row := decodeObject(t, send(handler, http.MethodPost, marketContents, body, cookie), http.StatusCreated)
-	assertContentKeys(t, row)
-	if row["kind"] != "note" || row["title"] != "" || row["body"] != "Near the gate" || fmt.Sprint(row["option_ids"]) != fmt.Sprint(options) {
-		t.Fatalf("created note = %v, want options %v", row, options)
-	}
-}
-
-func TestCreateNote_InvalidOptions(t *testing.T) {
-	handler, svc, _, _, cookie := contentTest(t)
-	ids := seededOptionIDs(t, svc, "theft", "robbery", "low", "high")
-	theft, robbery, low, high := ids[0], ids[1], ids[2], ids[3]
-	if err := svc.DB.Model(&models.SafetyOption{}).Where("id = ?", low).Update("is_active", false).Error; err != nil {
-		t.Fatalf("switch option off: %v", err)
-	}
-
-	for name, options := range map[string]string{
-		"none":             `[]`,
-		"required missing": fmt.Sprintf(`[%d]`, theft),
-		"two of one":       fmt.Sprintf(`[%d,%d,%d]`, theft, robbery, high),
-		"repeated":         fmt.Sprintf(`[%d,%d,%d]`, theft, theft, high),
-		"inactive":         fmt.Sprintf(`[%d,%d]`, theft, low),
-		"unknown":          fmt.Sprintf(`[%d,%d,999999]`, theft, high),
-		"too large":        fmt.Sprintf(`[%d,%d,9223372036854775808]`, theft, high),
-		"negative":         `[-1]`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			assertError(t, send(handler, http.MethodPost, marketContents, `{"kind":"note","option_ids":`+options+`}`, cookie),
-				http.StatusBadRequest, "invalid")
-		})
-	}
-}
-
-func TestCreatePost_Banned(t *testing.T) {
+func TestContent_Banned(t *testing.T) {
 	handler, svc, area, user, _ := contentTest(t)
 	post := scorePost(t, svc, user.ID, area.ID, "post", 0, 0)
 	banned := bannedCookie(t, svc)
 
 	for _, tc := range []struct{ method, path, body string }{
-		{http.MethodPost, marketContents, `{"kind":"post","title":"x"}`},
+		{http.MethodPost, marketContents, `{"body":"x"}`},
 		{http.MethodPost, contentPath(post.ID, "/replies"), `{"body":"x"}`},
-		{http.MethodPatch, contentPath(post.ID, ""), `{"title":"x","body":"x"}`},
+		{http.MethodPatch, contentPath(post.ID, ""), `{"body":"x"}`},
 		{http.MethodDelete, contentPath(post.ID, ""), ""},
 	} {
 		assertError(t, send(handler, tc.method, tc.path, tc.body, banned), http.StatusForbidden, "not_allowed")
@@ -290,12 +216,12 @@ func TestGetContent_Removed(t *testing.T) {
 	handler, svc, area, user, _ := contentTest(t)
 	locked := userTestPlace(t, svc, "locked", "briar", "old-gate")
 	visible := models.ContentStatusVisible
-	post := userTestPost(t, svc, user.ID, area.ID, models.ContentKindPost, visible, testNow)
+	post := userTestPost(t, svc, user.ID, area.ID, models.ContentKindReview, visible, testNow)
 
 	for name, id := range map[string]uint{
-		"removed": userTestPost(t, svc, user.ID, area.ID, models.ContentKindPost, models.ContentStatusRemoved, testNow).ID,
-		"deleted": userTestPost(t, svc, user.ID, area.ID, models.ContentKindPost, models.ContentStatusDeleted, testNow).ID,
-		"locked":  userTestPost(t, svc, user.ID, locked.ID, models.ContentKindPost, visible, testNow).ID,
+		"removed": userTestPost(t, svc, user.ID, area.ID, models.ContentKindReview, models.ContentStatusRemoved, testNow).ID,
+		"deleted": userTestPost(t, svc, user.ID, area.ID, models.ContentKindReview, models.ContentStatusDeleted, testNow).ID,
+		"locked":  userTestPost(t, svc, user.ID, locked.ID, models.ContentKindReview, visible, testNow).ID,
 		"comment": userTestComment(t, svc, user.ID, area.ID, post.ID, visible, testNow).ID,
 		"unknown": 999999,
 	} {
@@ -362,40 +288,34 @@ func TestReply_Valid(t *testing.T) {
 	for _, body := range []string{`{"body":" "}`, `{}`, `{"body":"` + strings.Repeat("x", 10001) + `"}`} {
 		assertError(t, send(handler, http.MethodPost, contentPath(post.ID, "/replies"), body, cookie), http.StatusBadRequest, "invalid")
 	}
-	removed := userTestPost(t, svc, user.ID, area.ID, models.ContentKindPost, models.ContentStatusRemoved, testNow)
+	removed := userTestPost(t, svc, user.ID, area.ID, models.ContentKindReview, models.ContentStatusRemoved, testNow)
 	assertError(t, send(handler, http.MethodPost, contentPath(removed.ID, "/replies"), `{"body":"x"}`, cookie), http.StatusNotFound, "not_found")
 }
 
 func TestEditContent_Author(t *testing.T) {
 	handler, svc, area, user, cookie := contentTest(t)
 	post := scorePost(t, svc, user.ID, area.ID, "post", 0, 0)
-	photo := userTestContent(t, svc, models.Content{
-		Kind: models.ContentKindPhoto, AuthorID: user.ID, NeighborhoodID: area.ID, URL: "https://example.test/p.jpg",
-	})
 	comment := userTestComment(t, svc, user.ID, area.ID, post.ID, models.ContentStatusVisible, testNow)
 
-	row := decodeObject(t, send(handler, http.MethodPatch, contentPath(post.ID, ""), `{"title":"New","body":""}`, cookie), http.StatusOK)
+	row := decodeObject(t, send(handler, http.MethodPatch, contentPath(post.ID, ""), `{"body":"New","aspects":[],"image_ids":[]}`, cookie), http.StatusOK)
 	assertContentKeys(t, row)
-	if row["title"] != "New" || row["body"] != "" || row["edited_at"] == nil {
+	// Only older reviews have a title, and it stays as it was.
+	if row["title"] != "post" || row["body"] != "New" || row["edited_at"] == nil {
 		t.Fatalf("edited = %v", row)
 	}
-	row = decodeObject(t, send(handler, http.MethodPatch, contentPath(photo.ID, ""), `{"title":"","body":"Gate"}`, cookie), http.StatusOK)
-	if row["url"] != photo.URL || row["body"] != "Gate" {
-		t.Fatalf("edited photo = %v", row)
-	}
-	row = decodeObject(t, send(handler, http.MethodPatch, contentPath(comment.ID, ""), `{"title":"ignored","body":"Changed"}`, cookie), http.StatusOK)
+	row = decodeObject(t, send(handler, http.MethodPatch, contentPath(comment.ID, ""), `{"body":"Changed"}`, cookie), http.StatusOK)
 	if row["title"] != "" || row["body"] != "Changed" {
 		t.Fatalf("edited comment = %v", row)
 	}
-	assertError(t, send(handler, http.MethodPatch, contentPath(post.ID, ""), `{"title":" ","body":"x"}`, cookie), http.StatusBadRequest, "invalid")
-	assertError(t, send(handler, http.MethodPatch, contentPath(comment.ID, ""), `{"title":"","body":" "}`, cookie), http.StatusBadRequest, "invalid")
+	assertError(t, send(handler, http.MethodPatch, contentPath(post.ID, ""), `{"title":"x","body":"x"}`, cookie), http.StatusBadRequest, "invalid")
+	assertError(t, send(handler, http.MethodPatch, contentPath(comment.ID, ""), `{"body":" "}`, cookie), http.StatusBadRequest, "invalid")
 }
 
 func TestEditContent_NotAuthor(t *testing.T) {
 	handler, svc, area, _, cookie := contentTest(t)
 	post := scorePost(t, svc, testutil.User(t, svc.DB).ID, area.ID, "post", 0, 0)
 
-	assertError(t, send(handler, http.MethodPatch, contentPath(post.ID, ""), `{"title":"x","body":"x"}`, cookie), http.StatusForbidden, "not_allowed")
+	assertError(t, send(handler, http.MethodPatch, contentPath(post.ID, ""), `{"body":"x"}`, cookie), http.StatusForbidden, "not_allowed")
 	assertError(t, send(handler, http.MethodDelete, contentPath(post.ID, ""), "", cookie), http.StatusForbidden, "not_allowed")
 }
 
@@ -425,7 +345,7 @@ func TestNeighbors_MiddlePost(t *testing.T) {
 	// Two posts of the same moment: the higher ID counts as newer.
 	newer := scorePost(t, svc, user.ID, area.ID, "newer", 0, time.Hour)
 	scorePost(t, svc, user.ID, other.ID, "elsewhere", 0, time.Hour)
-	userTestPost(t, svc, user.ID, area.ID, models.ContentKindPost, models.ContentStatusRemoved, testNow.Add(-90*time.Minute))
+	userTestPost(t, svc, user.ID, area.ID, models.ContentKindReview, models.ContentStatusRemoved, testNow.Add(-90*time.Minute))
 	userTestComment(t, svc, user.ID, area.ID, middle.ID, models.ContentStatusVisible, testNow.Add(-90*time.Minute))
 
 	around := func(id uint) map[string]any {
@@ -436,8 +356,8 @@ func TestNeighbors_MiddlePost(t *testing.T) {
 	body := around(middle.ID)
 	previous, _ := body["previous"].(map[string]any)
 	next, _ := body["next"].(map[string]any)
-	assertKeys(t, previous, "id", "title", "kind")
-	if previous["id"] != float64(newer.ID) || previous["title"] != "newer" || previous["kind"] != "post" || next["id"] != float64(oldest.ID) {
+	assertKeys(t, previous, "id", "title")
+	if previous["id"] != float64(newer.ID) || previous["title"] != "newer" || next["id"] != float64(oldest.ID) {
 		t.Fatalf("neighbours = %v", body)
 	}
 	if body := around(newer.ID); body["previous"] != nil {
