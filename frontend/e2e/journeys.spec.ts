@@ -107,6 +107,34 @@ test("an admin opens a neighbourhood and visitors can see it", async ({ page, lo
   await expect(panel.getByRole("button", { name: "Rate it" })).toBeVisible();
 });
 
+test("the owner adds a city with neighbourhoods, and visitors can explore it", async ({ page, logIn }) => {
+  await logIn("owner");
+  await page.goto("/admin/cities");
+  await page.getByRole("button", { name: "Add a city" }).click();
+  await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Bandar Abbas");
+  await page.getByRole("dialog").getByRole("button", { name: "Add a city" }).click();
+
+  await expect(page).toHaveURL(/\/admin\/neighborhoods\?city=bandar-abbas$/);
+  await page.getByRole("button", { name: "Add neighbourhoods" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Names, one on each line").fill("Old Town\nBeach Road\nبندر | harbour");
+  await dialog.getByLabel("They start").selectOption("open");
+  await dialog.getByRole("button", { name: "Add 3 neighbourhoods" }).click();
+  await expect(page.getByRole("rowheader")).toHaveCount(3);
+
+  await page.getByRole("link", { name: "Go to cities" }).click();
+  await page.getByRole("button", { name: "Open Bandar Abbas" }).click();
+  await expect(page.getByRole("button", { name: "Lock Bandar Abbas" })).toBeVisible();
+
+  await page.request.post("/api/auth/logout");
+  await page.goto("/bandar-abbas");
+  const panel = await findPlace(page, "Beach Road");
+  await expect(panel.getByRole("button", { name: "Rate it" })).toBeVisible();
+  await page.goto("/bandar-abbas?place=harbour");
+  await expect(page).toHaveTitle(/بندر/);
+  await expect(page.getByRole("region", { name: "بندر", exact: true })).toBeVisible();
+});
+
 test("an admin opens a neighbourhood on the map itself, and undoes it", async ({ page, logIn }) => {
   await logIn("admin");
   await page.goto("/tehran");

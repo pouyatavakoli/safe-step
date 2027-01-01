@@ -96,7 +96,7 @@ function LatestActions() {
   function targetOf(item: Activity) {
     if (item.action !== "opened" && item.action !== "locked" && item.action !== "added") return item.target;
     if (/^\d+$/.test(item.target)) return t.group(format.number(Number(item.target)));
-    return item.place ? nameOf(item.place) : item.target;
+    return item.place ? nameOf({ ...item.place, neighborhood_name: item.target }) : item.target;
   }
 
   return (
@@ -136,18 +136,18 @@ function CityProgress() {
         <Loading />
       ) : (
         <Suspense fallback={<Loading />}>
-          <Districts key={city} slug={city} />
+          <Districts key={city.slug} slug={city.slug} name={city.name} />
         </Suspense>
       )}
     </Card>
   );
 }
 
-function Districts({ slug }: { slug: string }) {
+function Districts({ slug, name }: { slug: string; name: string }) {
   const t = useMessages(moderationMessages);
   const format = useFormat();
   const city = useCity(slug);
-  const cityName = useCityName()({ slug });
+  const cityName = useCityName()({ slug, name });
   const { data, error, reload } = useApi<MapArea[]>(`/admin/cities/${slug}/neighborhoods`);
   const rows = useMemo(() => {
     const counts = new Map<number, { open: number; all: number }>();
@@ -160,6 +160,7 @@ function Districts({ slug }: { slug: string }) {
   }, [data, city]);
   if (error) return <LoadError error={error} retry={reload} />;
   if (!data) return <Loading />;
+  if (!data.length) return <p className="text-muted">{t.noPlaces}</p>;
   return (
     <ul className="grid gap-x-8 sm:grid-cols-2">
       {rows.map(([district, { open, all }]) => {

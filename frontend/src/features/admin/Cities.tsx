@@ -1,8 +1,9 @@
 "use client";
 
 import { PlusIcon } from "@heroicons/react/24/outline";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button } from "@/components/Button";
+import { Button, ButtonLink } from "@/components/Button";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Dialog } from "@/components/Dialog";
 import { TextField } from "@/components/Field";
@@ -13,9 +14,12 @@ import { Loading, LoadError } from "@/components/Status";
 import { Table } from "@/components/Table";
 import { useToast } from "@/components/Toast";
 import { useErrorText } from "@/components/useErrorText";
+import { hasOwnName } from "@/features/cities/cities";
 import { useCityName } from "@/features/cities/useCityName";
+import { can } from "@/lib/access";
 import { api, ApiError } from "@/lib/api";
 import { useFormat, useMessages } from "@/lib/i18n/client";
+import { useSession } from "@/lib/session";
 import type { City } from "@/lib/types";
 import { matches } from "@/lib/text";
 import { useApi } from "@/lib/useApi";
@@ -23,9 +27,15 @@ import { useFilter } from "@/lib/useFilter";
 import { useSubmit } from "@/lib/useSubmit";
 import { AdminPage } from "./AdminShell";
 import { placeAdminMessages } from "./placeMessages";
+import { isName, isSlug, slugFrom } from "./placeNames";
+import { RenameDialog } from "./RenameDialog";
 import { StatusBadge } from "./StatusBadge";
 
+/** Where the neighbourhoods of a city are managed. */
+const placesPath = (city: string) => `/admin/neighborhoods?city=${city}`;
+
 export function Cities() {
+  const me = useSession();
   const t = useMessages(placeAdminMessages);
   const format = useFormat();
   const nameOf = useCityName();
@@ -36,6 +46,8 @@ export function Cities() {
   const found = cities?.filter((city) => matches(query, city.name, city.slug, nameOf(city)));
   const [adding, setAdding] = useState(false);
   const [locking, setLocking] = useState<City | null>(null);
+  const [renaming, setRenaming] = useState<City | null>(null);
+  const [deleting, setDeleting] = useState<City | null>(null);
 
   async function open(city: City) {
     try {
@@ -89,7 +101,7 @@ export function Cities() {
               <td data-label={t.statusLabel}>
                 <StatusBadge status={city.status} />
               </td>
-              <td data-label={t.openCount}>{city.total_count ? t.openOf(format.number(city.open_count), format.number(city.total_count)) : t.noMap}</td>
+              <td data-label={t.openCount}>{city.total_count ? t.openOf(format.number(city.open_count), format.number(city.total_count)) : t.noPlacesYet}</td>
               <td className="actions">
                 {city.status === "open" ? (
                   <Button size="sm" variant="plain" aria-label={t.lockPlace(nameOf(city))} onClick={() => setLocking(city)}>
@@ -98,6 +110,21 @@ export function Cities() {
                 ) : (
                   <Button size="sm" variant="plain" disabled={!city.total_count} aria-label={t.openPlace(nameOf(city))} onClick={() => void open(city)}>
                     {t.open}
+                  </Button>
+                )}
+                {can(me, "neighborhoods.manage", city.slug) && (
+                  <ButtonLink size="sm" variant="plain" href={placesPath(city.slug)} aria-label={t.placesOf(nameOf(city))}>
+                    {t.neighborhoods}
+                  </ButtonLink>
+                )}
+                {!hasOwnName(city.slug) && (
+                  <Button size="sm" variant="plain" aria-label={t.renamePlace(nameOf(city))} onClick={() => setRenaming(city)}>
+                    {t.rename}
+                  </Button>
+                )}
+                {!city.total_count && (
+                  <Button size="sm" variant="plain" aria-label={t.deletePlace(nameOf(city))} onClick={() => setDeleting(city)}>
+                    {t.delete}
                   </Button>
                 )}
               </td>
@@ -120,27 +147,48 @@ export function Cities() {
           {t.lockCityLead}
         </ConfirmDialog>
       )}
+      {renaming && (
+        <RenameDialog
+          name={renaming.name}
+          exists={t.cityNameExists}
+          onClose={() => setRenaming(null)}
+          onSave={async (name) => {
+            await api.patch(`/admin/cities/${renaming.id}`, { name });
+            toast(t.renamed(name));
+            reload();
+          }}
+        />
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title={t.deleteTitle(nameOf(deleting))}
+          action={t.delete}
+          conflict={t.cityInUse}
+          onClose={() => setDeleting(null)}
+          onConfirm={async () => {
+            await api.delete(`/admin/cities/${deleting.id}`);
+            toast(t.deleted(nameOf(deleting)));
+            reload();
+          }}
+        >
+          {t.deleteLead}
+        </ConfirmDialog>
+      )}
     </AdminPage>
   );
 }
 
-const isSlug = (slug: string) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length <= 100;
-/** Suggests an address name. Names in other alphabets give nothing, and the admin types one. */
-const slugFrom = (name: string) =>
-  name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-
 function AddCity({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
   const t = useMessages(placeAdminMessages);
+  const me = useSession();
+  const router = useRouter();
   const toast = useToast();
   const errorText = useErrorText();
   const [name, setName] = useState("");
   const [typedSlug, setTypedSlug] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   const slug = typedSlug ?? slugFrom(name);
-  const nameWrong = !name.trim() || [...name.trim()].length > 100;
+  const nameWrong = !isName(name);
   const { busy, error, submit } = useSubmit(async () => {
     setChecked(true);
     if (nameWrong || !isSlug(slug)) return;
@@ -148,6 +196,8 @@ function AddCity({ onClose, onAdded }: { onClose: () => void; onAdded: () => voi
     toast(t.cityAdded);
     onAdded();
     onClose();
+    // A city opens only with neighbourhoods, so they are the next step.
+    if (can(me, "neighborhoods.manage", slug)) router.push(placesPath(slug));
   });
   const exists = error instanceof ApiError && error.code === "conflict";
   return (

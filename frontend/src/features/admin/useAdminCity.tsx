@@ -17,8 +17,8 @@ export function useAdminCity(key: PermissionKey) {
   const nameOf = useCityName();
   const { data, error, reload } = useApi<City[]>("/cities");
   const [wanted, setWanted] = useFilter("city", "");
-  const cities = data?.filter((city) => city.total_count > 0 && can(me, key, city.slug));
-  const city = cities?.find((one) => one.slug === wanted) ?? cities?.[0];
+  const cities = data?.filter((city) => can(me, key, city.slug));
+  const city = cities?.find((one) => one.slug === wanted) ?? cities?.find((one) => one.total_count > 0) ?? cities?.[0];
   const picker =
     city && cities!.length > 1 ? (
       <Select aria-label={t.city} value={city.slug} onChange={(event) => setWanted(event.target.value)} className="w-auto">
@@ -29,5 +29,5 @@ export function useAdminCity(key: PermissionKey) {
         ))}
       </Select>
     ) : null;
-  return { city: city?.slug ?? null, picker, error, reload };
+  return { city: city ?? null, picker, error, reload };
 }

@@ -11,7 +11,13 @@ type PlaceAdminMessages = {
   opened: (what: string) => string; locked: (what: string) => string; many: (n: string) => string; undo: string;
   editing: string; done: string; onlyAdmins: string;
   addCity: string; cityName: string; slug: string; slugHint: string; slugError: string; nameError: string; cityExists: string; cityAdded: string;
-  openCount: string; openOf: (open: string, all: string) => string; noMap: string; lockCity: (name: string) => string; lockCityLead: string;
+  openCount: string; openOf: (open: string, all: string) => string; lockCity: (name: string) => string; lockCityLead: string;
+  noPlacesYet: string; noPlacesLead: string; cityLocked: string; toCities: string; placesOf: (city: string) => string; selectAll: (n: string) => string;
+  addPlaces: string; placeLines: string; placeLinesHint: string; noLines: string; tooMany: (n: string) => string; wrongLines: string;
+  lineProblem: (line: string, name: string, problem: string) => string; moreProblems: (n: string) => string; problems: Record<"name" | "slug" | "twice" | "exists", string>;
+  startsAs: string; addCount: (n: number, text: string) => string; placesAdded: (n: number, text: string) => string; placeExists: string;
+  rename: string; renamePlace: (name: string) => string; renameHint: string; saveName: string; renamed: (name: string) => string; cityNameExists: string; placeNameExists: string;
+  delete: string; deletePlace: (name: string) => string; deleteTitle: (name: string) => string; deleteLead: string; deleted: (name: string) => string; cityInUse: string; placeInUse: string;
 };
 
 export const placeAdminMessages = defineMessages<PlaceAdminMessages>(
@@ -61,9 +67,46 @@ export const placeAdminMessages = defineMessages<PlaceAdminMessages>(
     cityAdded: "The city is added. It stays locked until you open it.",
     openCount: "Open neighbourhoods",
     openOf: (open, all) => `${open} of ${all}`,
-    noMap: "No map yet",
     lockCity: (name) => `Lock ${name}?`,
     lockCityLead: "Visitors will not see any of its neighbourhoods until you open the city again. Nothing is deleted.",
+    noPlacesYet: "No neighbourhoods yet",
+    noPlacesLead: "Add the neighbourhoods of this city. After that, the city can be opened.",
+    cityLocked: "This city is locked. Visitors see its neighbourhoods only after the city is opened.",
+    toCities: "Go to cities",
+    placesOf: (city) => `Neighbourhoods of ${city}`,
+    selectAll: (n) => `Select all ${n} that match`,
+    addPlaces: "Add neighbourhoods",
+    placeLines: "Names, one on each line",
+    placeLinesHint: "The address name comes from the name. To choose it yourself, or for names in other alphabets, write: Name | address-name",
+    noLines: "Write at least one name.",
+    tooMany: (n) => `Add at most ${n} at a time.`,
+    wrongLines: "These lines need a change:",
+    lineProblem: (line, name, problem) => `Line ${line}${name && ` (${name})`}: ${problem}`,
+    moreProblems: (n) => `And ${n} more.`,
+    problems: {
+      name: "the name must have 1 to 100 characters.",
+      slug: "add an address name after |, with small English letters, numbers and single hyphens.",
+      twice: "this name or address name is in the list twice.",
+      exists: "the city already has this name or address name.",
+    },
+    startsAs: "They start",
+    addCount: (n, text) => (n === 1 ? "Add 1 neighbourhood" : `Add ${text} neighbourhoods`),
+    placesAdded: (n, text) => (n === 1 ? "1 neighbourhood is added." : `${text} neighbourhoods are added.`),
+    placeExists: "The city already has one of these names or address names. Nothing was added.",
+    rename: "Rename",
+    renamePlace: (name) => `Rename ${name}`,
+    renameHint: "The address stays the same, so shared links keep working.",
+    saveName: "Save",
+    renamed: (name) => `The name is now ${name}.`,
+    cityNameExists: "There is already a city with this name.",
+    placeNameExists: "This city already has a neighbourhood with this name.",
+    delete: "Delete",
+    deletePlace: (name) => `Delete ${name}`,
+    deleteTitle: (name) => `Delete ${name}?`,
+    deleteLead: "This cannot be undone.",
+    deleted: (name) => `${name} is deleted.`,
+    cityInUse: "This city has neighbourhoods, or admins have had permissions for it. Keep it locked instead.",
+    placeInUse: "This neighbourhood has ratings, posts or cats. Lock it instead.",
   },
   {
     fa: {
@@ -112,9 +155,46 @@ export const placeAdminMessages = defineMessages<PlaceAdminMessages>(
       cityAdded: "شهر افزوده شد. تا وقتی بازش نکنید قفل می‌ماند.",
       openCount: "محله‌های باز",
       openOf: (open, all) => `${open} از ${all}`,
-      noMap: "هنوز نقشه ندارد",
       lockCity: (name) => `${name} قفل شود؟`,
       lockCityLead: "تا وقتی شهر را دوباره باز نکنید، بازدیدکنندگان هیچ‌یک از محله‌هایش را نمی‌بینند. چیزی حذف نمی‌شود.",
+      noPlacesYet: "هنوز محله‌ای ندارد",
+      noPlacesLead: "محله‌های این شهر را اضافه کنید. بعد از آن می‌توان شهر را باز کرد.",
+      cityLocked: "این شهر قفل است. بازدیدکنندگان محله‌هایش را فقط پس از باز شدن شهر می‌بینند.",
+      toCities: "رفتن به شهرها",
+      placesOf: (city) => `محله‌های ${city}`,
+      selectAll: (n) => `انتخاب همهٔ ${n} محلهٔ پیداشده`,
+      addPlaces: "افزودن محله",
+      placeLines: "نام‌ها، هر کدام در یک خط",
+      placeLinesHint: "نام در نشانی از روی نام ساخته می‌شود. برای نام‌های فارسی یا انتخاب نشانی بنویسید: نام | address-name",
+      noLines: "دست‌کم یک نام بنویسید.",
+      tooMany: (n) => `هر بار حداکثر ${n} محله اضافه کنید.`,
+      wrongLines: "این خط‌ها باید اصلاح شوند:",
+      lineProblem: (line, name, problem) => `خط ${line}${name && ` (${name})`}: ${problem}`,
+      moreProblems: (n) => `و ${n} خط دیگر.`,
+      problems: {
+        name: "نام باید ۱ تا ۱۰۰ نویسه داشته باشد.",
+        slug: "پس از | نام در نشانی را با حروف کوچک انگلیسی، عدد و خط تیرهٔ تکی بنویسید.",
+        twice: "این نام یا نشانی دو بار در فهرست آمده است.",
+        exists: "این شهر از پیش چنین نام یا نشانی‌ای دارد.",
+      },
+      startsAs: "وضعیت آغازین",
+      addCount: (_, text) => `افزودن ${text} محله`,
+      placesAdded: (_, text) => `${text} محله اضافه شد.`,
+      placeExists: "این شهر از پیش یکی از این نام‌ها یا نشانی‌ها را دارد. چیزی اضافه نشد.",
+      rename: "تغییر نام",
+      renamePlace: (name) => `تغییر نام ${name}`,
+      renameHint: "نشانی همان می‌ماند، پس پیوندهای قبلی کار می‌کنند.",
+      saveName: "ذخیره",
+      renamed: (name) => `نام به ${name} تغییر کرد.`,
+      cityNameExists: "شهری با این نام وجود دارد.",
+      placeNameExists: "این شهر از پیش محله‌ای با این نام دارد.",
+      delete: "حذف",
+      deletePlace: (name) => `حذف ${name}`,
+      deleteTitle: (name) => `${name} حذف شود؟`,
+      deleteLead: "این کار برگشت‌پذیر نیست.",
+      deleted: (name) => `${name} حذف شد.`,
+      cityInUse: "این شهر محله دارد، یا مدیرانی برای آن دسترسی داشته‌اند. به جای حذف، آن را قفل نگه دارید.",
+      placeInUse: "این محله امتیاز، نوشته یا گربه دارد. به جای حذف، آن را قفل کنید.",
     },
   },
 );

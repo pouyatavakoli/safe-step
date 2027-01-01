@@ -4,7 +4,7 @@ import { matches } from "@/lib/text";
 import { settingAllows, settingRules } from "@/lib/settings";
 import { catNamePattern, maxCatName } from "@/features/cats/rules";
 import { catStays, sampleToken } from "./data";
-import { getStore, type Store, type StoredCat, type StoredContent, type StoredDonation, type StoredNotification, type StoredReport, type StoredUser } from "./store";
+import { getStore, type Store, type StoredArea, type StoredCat, type StoredContent, type StoredDonation, type StoredNotification, type StoredReport, type StoredUser } from "./store";
 import * as view from "./views";
 
 export type SampleRequest = { method: string; path: string; query?: URLSearchParams; body?: Record<string, unknown>; session?: string; store?: string };
@@ -72,6 +72,13 @@ const owns = (c: Context, password: unknown): StoredUser => {
 const endOthers = (c: Context, user: StoredUser) => {
   for (const [id, session] of c.store.sessions) if (session.userId === user.id && id !== c.session) c.store.sessions.delete(id);
 };
+const slugOf = (value: unknown): string => {
+  const slug = text(value, 100);
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw invalid();
+  return slug;
+};
+/** The neighbourhood with this number, when it is in the city of the address. */
+const ownArea = (c: Context) => found(c.store.areas.find((a) => a.city_slug === c.params[0] && a.id === Number(c.params[1])));
 const openArea = (c: Context, place: PlaceRef) => found(c.store.areas.find((a) => samePlace(view.refOf(a), place) && view.isOpen(c.store, a)));
 const person = (store: Store, id: number) => {
   const user = store.users.find((x) => x.id === id);
@@ -538,22 +545,65 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     log(c.store, user, status === "open" ? "opened" : "locked", rows.length === 1 ? rows[0]!.name : `${rows.length}`, rows.length === 1 ? view.refOf(rows[0]!) : null);
     return done;
   }],
-  ["POST", "/admin/cities", (c) => {
-    admin(c, "cities.manage");
+  ["POST", "/admin/cities/:city/neighborhoods", (c) => {
+    const user = admin(c, "neighborhoods.manage", c.params[0]);
+    const city = found(c.store.cities.find((x) => x.slug === c.params[0]));
+    const status = oneOf<PlaceStatus>(c.body.status || "locked", ["open", "locked"]);
+    const wanted = Array.isArray(c.body.neighborhoods) ? (c.body.neighborhoods as Record<string, unknown>[]) : [];
+    if (!wanted.length || wanted.length > 500) throw invalid();
+    const rows = wanted.map((one) => ({ name: text(one.name, 100), slug: slugOf(one.slug) }));
+    const before = c.store.areas.filter((a) => a.city_slug === city.slug);
+    const twice = (key: "name" | "slug") => new Set(rows.map((row) => row[key])).size < rows.length || rows.some((row) => before.some((a) => a[key] === row[key]));
+    if (twice("name") || twice("slug")) throw conflict();
+    const added = rows.map((row): StoredArea => ({ id: c.store.nextId++, city_slug: city.slug, ...row, status, base: { count: 0, mean: { overall: 0, day_safety: 0, night_safety: 0, theft_risk: 0, solo_comfort: 0, familiarity: 0 } }, ratings: new Map() }));
+    c.store.areas.push(...added);
+    log(c.store, user, "added", added.length === 1 ? added[0]!.name : `${added.length}`, added.length === 1 ? view.refOf(added[0]!) : null);
+    return ok(added.map((a) => ({ id: a.id, slug: a.slug, name: a.name, status, score: null })), 201);
+  }],
+  ["PATCH", "/admin/cities/:city/neighborhoods/:id", (c) => {
+    const [user, area] = [admin(c, "neighborhoods.manage", c.params[0]), ownArea(c)];
     const name = text(c.body.name, 100);
-    const slug = text(c.body.slug, 100);
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw invalid();
+    if (c.store.areas.some((a) => a !== area && a.city_slug === area.city_slug && a.name === name)) throw conflict();
+    area.name = name;
+    log(c.store, user, "renamed_place", name, view.refOf(area));
+    return done;
+  }],
+  ["DELETE", "/admin/cities/:city/neighborhoods/:id", (c) => {
+    const [user, area] = [admin(c, "neighborhoods.manage", c.params[0]), ownArea(c)];
+    const here = (place: PlaceRef) => samePlace(place, view.refOf(area));
+    if (area.base.count || area.ratings.size || c.store.contents.some(here) || c.store.cats.some(here)) throw conflict();
+    c.store.areas.splice(c.store.areas.indexOf(area), 1);
+    log(c.store, user, "deleted", area.name);
+    return done;
+  }],
+  ["POST", "/admin/cities", (c) => {
+    const user = admin(c, "cities.manage");
+    const name = text(c.body.name, 100);
+    const slug = slugOf(c.body.slug);
     if (c.store.cities.some((x) => x.slug === slug || x.name === name)) throw conflict();
     c.store.cities.push({ id: c.store.nextId++, name, slug, status: "locked" });
+    log(c.store, user, "added", name);
     return { status: 201, body: {} };
   }],
   ["PATCH", "/admin/cities/:id", (c) => {
     const user = admin(c, "cities.manage");
     const city = found(c.store.cities.find((x) => x.id === Number(c.params[0])));
-    const status = oneOf<PlaceStatus>(c.body.status, ["open", "locked"]);
-    if (status === "open" && !c.store.areas.some((a) => a.city_slug === city.slug)) throw conflict();
-    city.status = status;
-    log(c.store, user, city.status === "open" ? "opened" : "locked", city.name);
+    if (c.body.name === undefined && c.body.status === undefined) throw invalid();
+    const name = c.body.name === undefined ? city.name : text(c.body.name, 100);
+    const status = oneOf<PlaceStatus>(c.body.status ?? city.status, ["open", "locked"]);
+    if (c.body.status === "open" && !c.store.areas.some((a) => a.city_slug === city.slug)) throw conflict();
+    if (c.store.cities.some((x) => x !== city && x.name === name)) throw conflict();
+    Object.assign(city, { name, status });
+    if (c.body.name !== undefined) log(c.store, user, "renamed_place", name);
+    if (c.body.status !== undefined) log(c.store, user, status === "open" ? "opened" : "locked", name);
+    return done;
+  }],
+  ["DELETE", "/admin/cities/:id", (c) => {
+    const user = admin(c, "cities.manage");
+    const city = found(c.store.cities.find((x) => x.id === Number(c.params[0])));
+    if (c.store.areas.some((a) => a.city_slug === city.slug) || c.store.grants.some((grant) => grant.city_id === city.id)) throw conflict();
+    c.store.cities.splice(c.store.cities.indexOf(city), 1);
+    log(c.store, user, "deleted", city.name);
     return done;
   }],
 

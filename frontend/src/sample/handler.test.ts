@@ -220,3 +220,31 @@ describe("route", () => {
     expect(await response.json()).toEqual({ status: "ok" });
   });
 });
+
+describe("managing places", () => {
+  const add = (session: string | undefined, neighborhoods: unknown, city = "isfahan") => call("POST", `/admin/cities/${city}/neighborhoods`, { session, body: { neighborhoods } });
+
+  it("adds all neighbourhoods or none", () => {
+    const owner = login("owner");
+    const added = add(owner, [{ name: "Old Town", slug: "old-town" }, { name: "Port", slug: "port" }]);
+    expect([added.status, (added.body as { status: string }[]).map((area) => area.status)]).toEqual([201, ["locked", "locked"]]);
+    for (const [body, status] of [[[], 400], ["x", 400], [[{ name: "", slug: "x" }], 400], [[{ name: "X", slug: "Not Good" }], 400], [[{ name: "New", slug: "new" }, { name: "Port", slug: "other" }], 409], [[{ name: "A", slug: "a" }, { name: "B", slug: "a" }], 409]] as const) expect(add(owner, body).status).toBe(status);
+    expect(call("GET", "/admin/cities/isfahan/neighborhoods", { session: owner }).body).toHaveLength(2);
+  });
+
+  it("is only for admins of that city", () => {
+    const one = [{ name: "New", slug: "new" }];
+    expect([add(undefined, one).status, add(login("neda"), one).status, add(login("admin"), one).status, add(login("admin"), one, "tehran").status]).toEqual([401, 403, 403, 201]);
+    expect(call("DELETE", "/admin/cities/2", { session: login("admin") }).status).toBe(403);
+  });
+
+  it("deletes only what nobody uses", () => {
+    const owner = login("owner");
+    const tehran = call("GET", "/admin/cities/tehran/neighborhoods", { session: owner }).body as { id: number; slug: string }[];
+    const bazaar = tehran.find((area) => area.slug === "bazaar")!.id;
+    expect(call("DELETE", `/admin/cities/tehran/neighborhoods/${bazaar}`, { session: owner }).status).toBe(409);
+    expect(call("DELETE", `/admin/cities/shiraz/neighborhoods/${bazaar}`, { session: owner }).status).toBe(404);
+    expect(call("DELETE", "/admin/cities/1", { session: owner }).status).toBe(409);
+    expect(call("DELETE", "/admin/cities/2", { session: owner }).status).toBe(204);
+  });
+});
