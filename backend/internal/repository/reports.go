@@ -22,6 +22,9 @@ type ReportFilter struct {
 	// Kind is post, cat or user. Empty means every kind.
 	Kind   string
 	Search string
+	// HideAbout leaves out the reports about this person and what they wrote.
+	// Zero leaves out nothing.
+	HideAbout uint
 }
 
 // ReportRow is a report with the names of the people who sent and decided it.
@@ -46,6 +49,10 @@ func reportScope(tx *gorm.DB, filter ReportFilter) *gorm.DB {
 		Where("(reports.target_user_id IS NULL OR targets.deleted_at IS NULL)")
 	if !filter.Scope.All {
 		query = query.Where("neighborhoods.city_id IN ?", filter.Scope.IDs)
+	}
+	if filter.HideAbout != 0 {
+		query = query.Where("reports.target_user_id IS DISTINCT FROM ? AND contents.author_id IS DISTINCT FROM ?",
+			filter.HideAbout, filter.HideAbout)
 	}
 	if filter.Decided {
 		query = query.Where("reports.status != ?", "open")
