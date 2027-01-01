@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -66,6 +67,9 @@ func Load() (Config, error) {
 	}
 	if cfg.AppURL == "" {
 		cfg.AppURL = defaultAppURL
+	}
+	if site, err := url.Parse(cfg.AppURL); err != nil || site.Hostname() == "" || (site.Scheme != "http" && site.Scheme != "https") {
+		return Config{}, fmt.Errorf("APP_URL must be a full address such as https://example.com, got %q", cfg.AppURL)
 	}
 	if cfg.Mailer == "" {
 		cfg.Mailer = defaultMailer

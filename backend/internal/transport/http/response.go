@@ -18,6 +18,8 @@ const maxBodyBytes = 1 << 20
 // api holds what the handlers and middleware share.
 type api struct {
 	logger *slog.Logger
+	// siteURL is the address of the front end. Its requests are trusted.
+	siteURL string
 }
 
 // errorBody is the one error shape of the API.

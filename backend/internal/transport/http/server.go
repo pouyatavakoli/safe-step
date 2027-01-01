@@ -8,7 +8,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/mail"
@@ -31,7 +33,7 @@ func NewHandler(
 	mailer mail.Mailer,
 	appURL string,
 ) http.Handler {
-	a := &api{logger: logger}
+	a := &api{logger: logger, siteURL: appURL}
 	auth := &authAPI{
 		api:          a,
 		service:      svc,
@@ -172,13 +174,37 @@ func (a *api) recoverPanics(next http.Handler) http.Handler {
 }
 
 // rejectCrossOrigin refuses state-changing requests sent by another origin.
-// GET, HEAD and OPTIONS always pass, so they must never change data.
+// GET, HEAD and OPTIONS always pass, so they must never change data. The front
+// end replaces Host with the address of the API. So without Sec-Fetch-Site, which
+// browsers leave out on plain HTTP, only its known address shows that a request
+// comes from the site.
 func (a *api) rejectCrossOrigin(next http.Handler) http.Handler {
 	protection := http.NewCrossOriginProtection()
+	if origin := originOf(a.siteURL); origin != "" {
+		if err := protection.AddTrustedOrigin(origin); err != nil {
+			a.logger.Error("address of the site is not trusted", "origin", origin, "error", err)
+		}
+	}
 	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		a.writeErrorStatus(w, http.StatusForbidden, "not_allowed", "cross-origin request not allowed")
 	}))
 	return protection.Handler(next)
+}
+
+// originOf returns the origin of an address as browsers send it: in lower case
+// and without the default port. It is empty for anything but http and https.
+func originOf(address string) string {
+	u, err := url.Parse(strings.ToLower(address))
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	switch u.Scheme {
+	case "http":
+		return "http://" + strings.TrimSuffix(u.Host, ":80")
+	case "https":
+		return "https://" + strings.TrimSuffix(u.Host, ":443")
+	}
+	return ""
 }
 
 // statusRecorder remembers the status of a response.
