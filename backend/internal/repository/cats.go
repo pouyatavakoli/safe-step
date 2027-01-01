@@ -150,6 +150,16 @@ func ListMyCats(tx *gorm.DB, ownerID uint) ([]CatRow, error) {
 	return rows, err
 }
 
+// ListLeavingCats returns the living cats that leave by deadline and whose owner
+// has not been told.
+func ListLeavingCats(tx *gorm.DB, now, deadline time.Time) ([]models.Cat, error) {
+	cats := []models.Cat{}
+	err := tx.Where("ends_at > ? AND ends_at <= ? AND NOT warned", now, deadline).
+		Order("owner_id ASC, id ASC").
+		Find(&cats).Error
+	return cats, err
+}
+
 // GetCatForUpdate locks and returns one cat.
 func GetCatForUpdate(tx *gorm.DB, catID uint) (models.Cat, error) {
 	var cat models.Cat

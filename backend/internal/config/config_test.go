@@ -294,6 +294,31 @@ func TestConfig_AppURLDefault(t *testing.T) {
 	}
 }
 
+func TestLoad_Payments(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/safestep_test?sslmode=disable")
+	for _, tc := range []struct{ name, value, want string }{
+		{"empty disables payments", "", ""},
+		{"test enables test provider", "test", "test"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("PAYMENTS", tc.value)
+			cfg, err := Load()
+			if err != nil {
+				t.Fatalf("Load(): %v", err)
+			}
+			if cfg.Payments != tc.want {
+				t.Fatalf("Payments = %q, want %q", cfg.Payments, tc.want)
+			}
+		})
+	}
+	t.Run("unknown provider", func(t *testing.T) {
+		t.Setenv("PAYMENTS", "live-ish")
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "PAYMENTS") {
+			t.Fatalf("Load() error = %v, want a clear PAYMENTS error", err)
+		}
+	})
+}
+
 func TestConfig_SMTP(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/safestep_test?sslmode=disable")
 	t.Setenv("MAILER", "smtp")

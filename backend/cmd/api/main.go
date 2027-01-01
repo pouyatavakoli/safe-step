@@ -14,6 +14,7 @@ import (
 	"github.com/pouyatavakoli/safe-step/backend/internal/config"
 	"github.com/pouyatavakoli/safe-step/backend/internal/database"
 	"github.com/pouyatavakoli/safe-step/backend/internal/mail"
+	"github.com/pouyatavakoli/safe-step/backend/internal/payment"
 	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 	httpapi "github.com/pouyatavakoli/safe-step/backend/internal/transport/http"
 )
@@ -59,6 +60,14 @@ func run(logger *slog.Logger) error {
 	defer sqlDB.Close()
 	svc := service.New(db)
 
+	provider, err := payment.FromConfig(cfg.Payments)
+	if err != nil {
+		return fmt.Errorf("payments: %w", err)
+	}
+	if cfg.Payments == "test" {
+		logger.Warn("test payments are on: no real money is moved, use /api/sample/payments to finish a donation")
+	}
+
 	listener, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
@@ -89,7 +98,20 @@ func run(logger *slog.Logger) error {
 		<-cleanupDone
 	}()
 
-	handler := httpapi.NewHandler(logger, svc, cfg.CookieSecure, mailer, cfg.AppURL)
+	// Leaving-cat warnings run once at start and then every hour, and the
+	// goroutine is waited for before the database closes.
+	warnCtx, stopWarn := context.WithCancel(ctx)
+	warnDone := make(chan struct{})
+	go func() {
+		defer close(warnDone)
+		warnLeavingCats(warnCtx, svc, time.Hour, logger)
+	}()
+	defer func() {
+		stopWarn()
+		<-warnDone
+	}()
+
+	handler := httpapi.NewHandler(logger, svc, cfg.CookieSecure, mailer, cfg.AppURL, provider)
 	server := httpapi.NewServer(handler, logger)
 	return httpapi.Serve(ctx, server, listener)
 }
@@ -137,6 +159,24 @@ func cleanUp(ctx context.Context, svc *service.Service, interval time.Duration, 
 		}
 		if err := svc.DeleteOldWaitingImages(); err != nil {
 			logger.Error("delete old waiting images", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// warnLeavingCats sends leaving-cat warnings at once and then every interval,
+// until ctx is cancelled. A failure is logged and tried again next time.
+func warnLeavingCats(ctx context.Context, svc *service.Service, interval time.Duration, logger *slog.Logger) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		if err := svc.WarnLeavingCats(); err != nil {
+			logger.Error("warn leaving cats", "error", err)
 		}
 		select {
 		case <-ctx.Done():

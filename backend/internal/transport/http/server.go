@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/mail"
+	"github.com/pouyatavakoli/safe-step/backend/internal/payment"
 	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 )
 
@@ -25,15 +26,24 @@ const (
 	shutdownTimeout   = 10 * time.Second
 )
 
-// NewHandler returns the root handler of the API.
+// NewHandler returns the root handler of the API. The optional payments
+// provider enables test payments; when it is omitted payments are off.
 func NewHandler(
 	logger *slog.Logger,
 	svc *service.Service,
 	cookieSecure bool,
 	mailer mail.Mailer,
 	appURL string,
+	providers ...payment.Provider,
 ) http.Handler {
 	a := &api{logger: logger, siteURL: appURL}
+	var pay payment.Provider
+	if len(providers) > 0 && providers[0] != nil {
+		pay = providers[0]
+	} else {
+		// No provider was passed: payments are off.
+		pay, _ = payment.FromConfig("")
+	}
 	auth := &authAPI{
 		api:          a,
 		service:      svc,
@@ -46,6 +56,8 @@ func NewHandler(
 	content := &contentAPI{api: a, service: svc}
 	aspects := &aspectsAPI{api: a, service: svc}
 	images := &imagesAPI{api: a, service: svc}
+	cats := &catsAPI{api: a, service: svc}
+	donations := &donationsAPI{api: a, service: svc, payments: pay}
 
 	notifications := &notificationsAPI{api: a, service: svc}
 	admin := &adminAPI{api: a, service: svc}
@@ -67,6 +79,17 @@ func NewHandler(
 	mux.Handle("POST /api/contents/{id}/reports", auth.RequireLogin(http.HandlerFunc(content.reportContent)))
 	mux.Handle("POST /api/users/{id}/reports", auth.RequireLogin(http.HandlerFunc(content.reportUser)))
 	mux.Handle("POST /api/cats/{id}/reports", auth.RequireLogin(http.HandlerFunc(content.reportCat)))
+	mux.HandleFunc("GET /api/cats/shop", cats.listShop)
+	mux.HandleFunc("GET /api/cats/friends", cats.listFriends)
+	mux.HandleFunc("GET /api/cities/{city}/cats", cats.listCityCats)
+	mux.Handle("GET /api/me/cats", auth.RequireLogin(http.HandlerFunc(cats.myCats)))
+	mux.Handle("PATCH /api/cats/{id}", auth.RequireLogin(http.HandlerFunc(cats.updateCat)))
+	mux.Handle("POST /api/donations", auth.RequireLogin(http.HandlerFunc(donations.startDonation)))
+	mux.Handle("GET /api/donations/{id}", auth.RequireLogin(http.HandlerFunc(donations.getDonation)))
+	mux.Handle("GET /api/me/donations", auth.RequireLogin(http.HandlerFunc(donations.myDonations)))
+	if pay != nil && pay.Mode() == "test" {
+		mux.Handle("POST /api/sample/payments/{id}", auth.RequireLogin(http.HandlerFunc(donations.samplePayment)))
+	}
 	mux.HandleFunc("GET /api/users/{id}", users.profile)
 	mux.HandleFunc("GET /api/users/{id}/contents", users.contents)
 	mux.HandleFunc("GET /api/aspects", aspects.list)

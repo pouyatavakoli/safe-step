@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -367,4 +368,58 @@ func (s *Service) CatFriends() (CatFriends, error) {
 	}
 
 	return CatFriends{Cats: cats, People: people}, nil
+}
+
+// warnBefore is how long before the last day of a cat its owner is told.
+const warnBefore = 3 * 24 * time.Hour
+
+// WarnLeavingCats tells every owner once for each stay that their cat leaves
+// within three days. Hidden cats count too, and after more time was added there
+// is a new warning. A cat that fails does not stop the others, and is tried again
+// at the next call.
+func (s *Service) WarnLeavingCats() error {
+	now := s.Now()
+	cats, err := repository.ListLeavingCats(s.DB, now, now.Add(warnBefore))
+	if err != nil {
+		return mapDBError(err)
+	}
+
+	var failed []error
+	for _, cat := range cats {
+		if err := s.warnLeavingCat(cat, now); err != nil {
+			failed = append(failed, fmt.Errorf("cat %d: %w", cat.ID, err))
+		}
+	}
+	return errors.Join(failed...)
+}
+
+// warnLeavingCat has a transaction of its own, so that two servers never wait
+// for each other while each holds the lock of another owner.
+func (s *Service) warnLeavingCat(cat models.Cat, now time.Time) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		// The person first and then the cat, as in FinishPayment.
+		if err := repository.LockUserModeration(tx, cat.OwnerID); err != nil {
+			return mapDBError(err)
+		}
+		cat, err := repository.GetCatForUpdate(tx, cat.ID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil {
+			return mapDBError(err)
+		}
+		// Another server or a payment may have changed it in the meantime.
+		if cat.Warned || cat.EndsAt == nil || !cat.EndsAt.After(now) || cat.EndsAt.After(now.Add(warnBefore)) {
+			return nil
+		}
+		if err := s.notify(tx, models.Notification{
+			UserID:         cat.OwnerID,
+			Kind:           "cat_leaving",
+			NeighborhoodID: &cat.NeighborhoodID,
+			Text:           cat.Name,
+		}); err != nil {
+			return err
+		}
+		return mapDBError(repository.UpdateCat(tx, cat.ID, map[string]any{"warned": true, "updated_at": now}))
+	})
 }
