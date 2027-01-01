@@ -27,10 +27,8 @@ type Config struct {
 	HTTPAddr      string
 	// CookieSecure limits the session cookie to HTTPS. It defaults to true.
 	CookieSecure bool
-	// AppURL is the address of the front end, for links in emails. Requests from
-	// there may change data.
-	AppURL string
-	Mailer string
+	AppURL       string
+	Mailer       string
 }
 
 // Load reads configuration from environment variables, optionally loading a .env

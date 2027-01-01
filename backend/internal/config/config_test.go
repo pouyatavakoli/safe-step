@@ -241,6 +241,29 @@ func TestConfig_UnknownMailer(t *testing.T) {
 	})
 }
 
+func TestConfig_AppURL(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/safestep_test?sslmode=disable")
+	t.Setenv("MAILER", "log")
+	for value, valid := range map[string]bool{
+		"https://safestep.example.test": true,
+		"http://192.168.1.10:3000/":     true,
+		"localhost:3000":                false,
+		"safestep.example.test":         false,
+		"ftp://example.test":            false,
+		"https://":                      false,
+		"http://a b":                    false,
+	} {
+		t.Setenv("APP_URL", value)
+		_, err := Load()
+		if valid && err != nil {
+			t.Errorf("APP_URL=%q: %v", value, err)
+		}
+		if !valid && (err == nil || !strings.Contains(err.Error(), "APP_URL")) {
+			t.Errorf("APP_URL=%q: error = %v; want one about APP_URL", value, err)
+		}
+	}
+}
+
 func TestConfig_AppURLDefault(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/safestep_test?sslmode=disable")
 	unsetEnv(t, "MAILER")
@@ -268,28 +291,5 @@ func TestConfig_AppURLDefault(t *testing.T) {
 				t.Fatalf("expected default Mailer %q, got %q", "log", cfg.Mailer)
 			}
 		})
-	}
-}
-
-func TestConfig_AppURL(t *testing.T) {
-	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/safestep_test?sslmode=disable")
-	t.Setenv("MAILER", "log")
-	for value, valid := range map[string]bool{
-		"https://safestep.example.test": true,
-		"http://192.168.1.10:3000/":     true,
-		"localhost:3000":                false,
-		"safestep.example.test":         false,
-		"ftp://example.test":            false,
-		"https://":                      false,
-		"http://a b":                    false,
-	} {
-		t.Setenv("APP_URL", value)
-		_, err := Load()
-		if valid && err != nil {
-			t.Errorf("APP_URL=%q: %v", value, err)
-		}
-		if !valid && (err == nil || !strings.Contains(err.Error(), "APP_URL")) {
-			t.Errorf("APP_URL=%q: error = %v; want one about APP_URL", value, err)
-		}
 	}
 }
