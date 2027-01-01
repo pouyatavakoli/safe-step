@@ -10,7 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: catMessages[await getLocale()].test };
 }
 
-/** The Go server sends people to the real payment provider instead. */
+/** Stands in for the page of a payment provider, so it opens only for test payments. */
 export default async function PayPage({ params }: PageProps<"/cats/pay/[id]">) {
   const { id } = await params;
   if ((process.env.SAMPLE_API !== "1" && process.env.PAYMENTS !== "test") || !/^\d{1,15}$/.test(id)) notFound();
