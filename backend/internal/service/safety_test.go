@@ -77,11 +77,44 @@ func mustCreateSafetyNote(
 	return note
 }
 
-func setSafetyTrust(t *testing.T, tx *gorm.DB, userID uint, trust float64) {
+// trustedUser creates somebody with a trust of about 2.5.
+func trustedUser(t *testing.T, tx *gorm.DB) models.User {
 	t.Helper()
-	requireNoError(t, tx.Model(&models.User{}).
-		Where("id = ?", userID).
-		Update("trust_score", trust).Error)
+	user := testutil.User(t, tx)
+	requireNoError(t, tx.Model(&user).Updates(map[string]any{
+		"is_verified": true,
+		"post_karma":  999,
+	}).Error)
+	return user
+}
+
+// removedPosts gives a user posts that an admin removed. Each costs 0.25 trust.
+func removedPosts(t *testing.T, tx *gorm.DB, userID, neighborhoodID uint, count int) {
+	t.Helper()
+	for range count {
+		requireNoError(t, tx.Create(&models.Content{
+			Kind:           models.ContentKindPost,
+			AuthorID:       userID,
+			NeighborhoodID: neighborhoodID,
+			Title:          "Removed",
+			Body:           "Removed by an admin",
+			Status:         models.ContentStatusRemoved,
+		}).Error)
+	}
+}
+
+// trustNow adds up the trust that GET /api/me shows these users.
+func trustNow(t *testing.T, s *Service, users ...models.User) float64 {
+	t.Helper()
+	sum := 0.0
+	for _, user := range users {
+		var stored models.User
+		requireNoError(t, s.DB.First(&stored, user.ID).Error)
+		account, err := s.Account(stored)
+		requireNoError(t, err)
+		sum += account.TrustScore
+	}
+	return sum
 }
 
 func requireFloatClose(t *testing.T, got, want float64) {
@@ -295,7 +328,7 @@ func TestSummary_Unconfirmed(t *testing.T) {
 	if line.Supporters != 2 || line.Opposers != 0 {
 		t.Fatalf("summary counts = (%d,%d); want (2,0)", line.Supporters, line.Opposers)
 	}
-	requireFloatClose(t, line.Weight, 2)
+	requireFloatClose(t, line.Weight, trustNow(t, s, author, voter))
 	if line.Confirmed {
 		t.Fatal("summary line with two supporters must be unconfirmed")
 	}
@@ -310,10 +343,7 @@ func TestSummary_Confirmed(t *testing.T) {
 	option := newSafetyOption(t, s, owner.ID, dimension.ID, "bright", true, 1)
 	author := testutil.User(t, tx)
 	firstVoter := testutil.User(t, tx)
-	secondVoter := testutil.User(t, tx)
-	setSafetyTrust(t, tx, author.ID, 1.5)
-	setSafetyTrust(t, tx, firstVoter.ID, 1.0)
-	setSafetyTrust(t, tx, secondVoter.ID, 2.0)
+	secondVoter := trustedUser(t, tx)
 
 	note := mustCreateSafetyNote(t, s, author.ID, neighborhood.ID, []uint{option.ID}, "")
 	requireNoError(t, s.Vote(firstVoter.ID, note.ID, 1))
@@ -331,7 +361,7 @@ func TestSummary_Confirmed(t *testing.T) {
 	if line.Supporters != 3 || line.Opposers != 0 {
 		t.Fatalf("summary counts = (%d,%d); want (3,0)", line.Supporters, line.Opposers)
 	}
-	requireFloatClose(t, line.Weight, 4.5)
+	requireFloatClose(t, line.Weight, trustNow(t, s, author, firstVoter, secondVoter))
 	if !line.Confirmed {
 		t.Fatal("summary line with three supporters and positive weight must be confirmed")
 	}
@@ -379,7 +409,7 @@ func TestSummary_CountsUserOnce(t *testing.T) {
 	if firstLine.Supporters != 2 || firstLine.Opposers != 0 {
 		t.Fatalf("first group counts = (%d,%d); want (2,0)", firstLine.Supporters, firstLine.Opposers)
 	}
-	requireFloatClose(t, firstLine.Weight, 2)
+	requireFloatClose(t, firstLine.Weight, trustNow(t, s, firstAuthor, upvoter))
 
 	secondLine := summaryLineByValues(t, lines, map[string]string{
 		firstDimension.Key:  firstOption.Key,
@@ -388,9 +418,9 @@ func TestSummary_CountsUserOnce(t *testing.T) {
 	if secondLine.Supporters != 1 || secondLine.Opposers != 1 {
 		t.Fatalf("second group counts = (%d,%d); want (1,1)", secondLine.Supporters, secondLine.Opposers)
 	}
-	requireFloatClose(t, secondLine.Weight, 0)
+	requireFloatClose(t, secondLine.Weight, trustNow(t, s, secondAuthor)-trustNow(t, s, downvoter))
 	if secondLine.Confirmed {
-		t.Fatal("zero-weight group must not be confirmed")
+		t.Fatal("group with as many opposers as supporters must not be confirmed")
 	}
 }
 
@@ -422,7 +452,7 @@ func TestSummary_Downvotes(t *testing.T) {
 	if line.Supporters != 2 || line.Opposers != 1 {
 		t.Fatalf("summary counts = (%d,%d); want (2,1)", line.Supporters, line.Opposers)
 	}
-	requireFloatClose(t, line.Weight, 1)
+	requireFloatClose(t, line.Weight, trustNow(t, s, author, supporter)-trustNow(t, s, opposer))
 	if line.Confirmed {
 		t.Fatal("group below threshold must not be confirmed")
 	}
@@ -438,12 +468,9 @@ func TestSummary_IgnoresBanned(t *testing.T) {
 	author := testutil.User(t, tx)
 	firstVoter := testutil.User(t, tx)
 	secondVoter := testutil.User(t, tx)
-	bannedUpvoter := testutil.User(t, tx)
-	bannedDownvoter := testutil.User(t, tx)
-	bannedAuthor := testutil.User(t, tx)
-	setSafetyTrust(t, tx, bannedUpvoter.ID, 2.5)
-	setSafetyTrust(t, tx, bannedDownvoter.ID, 2.5)
-	setSafetyTrust(t, tx, bannedAuthor.ID, 2.5)
+	bannedUpvoter := trustedUser(t, tx)
+	bannedDownvoter := trustedUser(t, tx)
+	bannedAuthor := trustedUser(t, tx)
 
 	note := mustCreateSafetyNote(t, s, author.ID, neighborhood.ID, []uint{option.ID}, "note")
 	mustCreateSafetyNote(t, s, bannedAuthor.ID, neighborhood.ID, []uint{option.ID}, "banned note")
@@ -465,7 +492,7 @@ func TestSummary_IgnoresBanned(t *testing.T) {
 	if line.Supporters != 3 || line.Opposers != 0 {
 		t.Fatalf("summary counts = (%d,%d); want (3,0)", line.Supporters, line.Opposers)
 	}
-	requireFloatClose(t, line.Weight, 3)
+	requireFloatClose(t, line.Weight, trustNow(t, s, author, firstVoter, secondVoter))
 	if !line.Confirmed {
 		t.Fatal("summary line should be confirmed after banned users are ignored")
 	}
@@ -482,8 +509,11 @@ func TestSummary_RequiresPositiveWeight(t *testing.T) {
 	voterOne := testutil.User(t, tx)
 	voterTwo := testutil.User(t, tx)
 	voterThree := testutil.User(t, tx)
-	opposer := testutil.User(t, tx)
-	setSafetyTrust(t, tx, opposer.ID, 5)
+	// Four supporters with little trust weigh less than one trusted opposer.
+	for _, supporter := range []models.User{author, voterOne, voterTwo, voterThree} {
+		removedPosts(t, tx, supporter.ID, neighborhood.ID, 3)
+	}
+	opposer := trustedUser(t, tx)
 
 	note := mustCreateSafetyNote(t, s, author.ID, neighborhood.ID, []uint{option.ID}, "")
 	requireNoError(t, s.Vote(voterOne.ID, note.ID, 1))
@@ -500,7 +530,11 @@ func TestSummary_RequiresPositiveWeight(t *testing.T) {
 	if line.Supporters != 4 || line.Opposers != 1 {
 		t.Fatalf("summary counts = (%d,%d); want (4,1)", line.Supporters, line.Opposers)
 	}
-	requireFloatClose(t, line.Weight, -1)
+	if line.Weight >= 0 {
+		t.Fatalf("weight = %v; want it below 0", line.Weight)
+	}
+	requireFloatClose(t, line.Weight,
+		trustNow(t, s, author, voterOne, voterTwo, voterThree)-trustNow(t, s, opposer))
 	if line.Confirmed {
 		t.Fatal("group with non-positive weight must not be confirmed")
 	}
@@ -517,7 +551,7 @@ func TestSummary_Ordering(t *testing.T) {
 	otherDimension := newSafetyDimension(t, s, owner.ID, "crowds", false, true, 2)
 	otherOption := newSafetyOption(t, s, owner.ID, otherDimension.ID, "busy", true, 1)
 
-	// Confirmed group: three supporters with trust 1 each, weight 3.
+	// Confirmed group: three new supporters, weight about 3.
 	confirmedAuthor := testutil.User(t, tx)
 	confirmedVoterOne := testutil.User(t, tx)
 	confirmedVoterTwo := testutil.User(t, tx)
@@ -527,19 +561,16 @@ func TestSummary_Ordering(t *testing.T) {
 	requireNoError(t, s.Vote(confirmedVoterOne.ID, confirmedNote.ID, 1))
 	requireNoError(t, s.Vote(confirmedVoterTwo.ID, confirmedNote.ID, 1))
 
-	// Unconfirmed group with weight 5 and only two supporters.
-	heavyAuthor := testutil.User(t, tx)
-	heavyVoter := testutil.User(t, tx)
-	setSafetyTrust(t, tx, heavyAuthor.ID, 2.5)
-	setSafetyTrust(t, tx, heavyVoter.ID, 2.5)
+	// Unconfirmed group with weight about 5 and only two supporters.
+	heavyAuthor := trustedUser(t, tx)
+	heavyVoter := trustedUser(t, tx)
 	heavyNote := mustCreateSafetyNote(
 		t, s, heavyAuthor.ID, neighborhood.ID, []uint{secondOption.ID}, "",
 	)
 	requireNoError(t, s.Vote(heavyVoter.ID, heavyNote.ID, 1))
 
-	// Second unconfirmed group with weight 2.
+	// Second unconfirmed group with weight about 1.
 	lightAuthor := testutil.User(t, tx)
-	setSafetyTrust(t, tx, lightAuthor.ID, 2)
 	mustCreateSafetyNote(
 		t, s, lightAuthor.ID, neighborhood.ID,
 		[]uint{firstOption.ID, otherOption.ID}, "",
@@ -556,18 +587,18 @@ func TestSummary_Ordering(t *testing.T) {
 	if !maps.Equal(lines[0].Values, map[string]string{dimension.Key: firstOption.Key}) {
 		t.Fatalf("first line values = %v", lines[0].Values)
 	}
-	requireFloatClose(t, lines[0].Weight, 3)
+	requireFloatClose(t, lines[0].Weight, trustNow(t, s, confirmedAuthor, confirmedVoterOne, confirmedVoterTwo))
 	if !maps.Equal(lines[1].Values, map[string]string{dimension.Key: secondOption.Key}) {
 		t.Fatalf("second line values = %v", lines[1].Values)
 	}
-	requireFloatClose(t, lines[1].Weight, 5)
+	requireFloatClose(t, lines[1].Weight, trustNow(t, s, heavyAuthor, heavyVoter))
 	if !maps.Equal(lines[2].Values, map[string]string{
 		dimension.Key:      firstOption.Key,
 		otherDimension.Key: otherOption.Key,
 	}) {
 		t.Fatalf("third line values = %v", lines[2].Values)
 	}
-	requireFloatClose(t, lines[2].Weight, 2)
+	requireFloatClose(t, lines[2].Weight, trustNow(t, s, lightAuthor))
 }
 
 func TestSummary_StableOrderOnTies(t *testing.T) {
@@ -579,13 +610,13 @@ func TestSummary_StableOrderOnTies(t *testing.T) {
 	firstOption := newSafetyOption(t, s, owner.ID, dimension.ID, "bright", true, 1)
 	secondOption := newSafetyOption(t, s, owner.ID, dimension.ID, "dim", true, 2)
 
-	// These trust values give a different float sum when added in another order.
+	// Different karma gives trust values whose sum depends on the order.
 	author := testutil.User(t, tx)
 	firstVoter := testutil.User(t, tx)
 	secondVoter := testutil.User(t, tx)
-	setSafetyTrust(t, tx, author.ID, 1.1)
-	setSafetyTrust(t, tx, firstVoter.ID, 1.2)
-	setSafetyTrust(t, tx, secondVoter.ID, 1.3)
+	for i, user := range []models.User{author, firstVoter, secondVoter} {
+		requireNoError(t, tx.Model(&user).Update("post_karma", 1+i).Error)
+	}
 
 	for _, option := range []models.SafetyOption{firstOption, secondOption} {
 		note := mustCreateSafetyNote(t, s, author.ID, neighborhood.ID, []uint{option.ID}, "")
@@ -613,6 +644,83 @@ func TestSummary_StableOrderOnTies(t *testing.T) {
 					round, i, lines[i].Values, want[i].Values)
 			}
 		}
+	}
+}
+
+// safetyNoteBy makes a neighborhood with one safety note by author.
+func safetyNoteBy(t *testing.T, tx *gorm.DB, s *Service, author models.User) (models.User, models.Neighborhood) {
+	t.Helper()
+	owner, neighborhood := safetySetup(t, tx, "open")
+	dimension := newSafetyDimension(t, s, owner.ID, "lighting", true, true, 1)
+	option := newSafetyOption(t, s, owner.ID, dimension.ID, "bright", true, 1)
+	mustCreateSafetyNote(t, s, author.ID, neighborhood.ID, []uint{option.ID}, "")
+	return owner, neighborhood
+}
+
+func summaryWeight(t *testing.T, s *Service, neighborhoodID uint) float64 {
+	t.Helper()
+	lines, err := s.SafetySummary(neighborhoodID)
+	requireNoError(t, err)
+	if len(lines) != 1 {
+		t.Fatalf("summary lines = %d; want 1", len(lines))
+	}
+	return lines[0].Weight
+}
+
+// One visible note is one of the 20 contributions that are worth 0.25 trust.
+const oneNoteTrust = 0.25 / 20
+
+func TestSafetySummary_TrustWithoutRating(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	author := testutil.User(t, tx)
+	requireNoError(t, tx.Model(&author).Updates(map[string]any{
+		"is_verified":   true,
+		"post_karma":    60,
+		"comment_karma": 39,
+		"created_at":    s.Now().Add(-365 * 24 * time.Hour),
+	}).Error)
+	_, neighborhood := safetyNoteBy(t, tx, s, author)
+
+	// 1, a year 0.5, verified 0.5 and a karma of 99 two thirds.
+	requireFloatClose(t, summaryWeight(t, s, neighborhood.ID), 2+2.0/3+oneNoteTrust)
+}
+
+func TestSafetySummary_TrustAfterRemovedPosts(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	author := testutil.User(t, tx)
+	_, neighborhood := safetyNoteBy(t, tx, s, author)
+	requireFloatClose(t, summaryWeight(t, s, neighborhood.ID), 1+oneNoteTrust)
+
+	removedPosts(t, tx, author.ID, neighborhood.ID, 2)
+	requireFloatClose(t, summaryWeight(t, s, neighborhood.ID), 0.5+oneNoteTrust)
+}
+
+func TestSafetySummary_TrustMaxChange(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	author := trustedUser(t, tx)
+	owner, neighborhood := safetyNoteBy(t, tx, s, author)
+	requireFloatClose(t, summaryWeight(t, s, neighborhood.ID), 2.5+oneNoteTrust)
+
+	requireNoError(t, s.SaveSetting(owner.ID, "trust_max", 2))
+	requireFloatClose(t, summaryWeight(t, s, neighborhood.ID), 2)
+}
+
+func TestSafetySummary_IgnoresStoredTrust(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	author := testutil.User(t, tx)
+	_, neighborhood := safetyNoteBy(t, tx, s, author)
+	requireNoError(t, tx.Model(&author).Update("trust_score", 2.75).Error)
+
+	requireFloatClose(t, summaryWeight(t, s, neighborhood.ID), 1+oneNoteTrust)
+
+	var stored models.User
+	requireNoError(t, tx.First(&stored, author.ID).Error)
+	if stored.TrustScore != 2.75 {
+		t.Fatalf("stored trust = %v; the summary must not write it", stored.TrustScore)
 	}
 }
 
