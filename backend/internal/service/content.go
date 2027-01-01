@@ -1,7 +1,7 @@
 package service
 
 import (
-	"net/url"
+	"math"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -12,50 +12,100 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-const (
-	maxTitleLen = 200
-	maxBodyLen  = 10000
-	maxURLLen   = 500
-)
+const maxBodyLen = 10000
 
-// CreateContent creates a new post, review, tip or photo inside one transaction.
-// Any caller-supplied ID, author, status or vote metadata is ignored.
-func (s *Service) CreateContent(authorID uint, c *models.Content) error {
-	return s.DB.Transaction(func(tx *gorm.DB) error {
+// ReviewDraft is what a person writes in a review. At least one of the three is
+// filled.
+type ReviewDraft struct {
+	Body     string
+	Aspects  []AspectStars
+	ImageIDs []uint
+}
+
+// reviewBody checks the text of a review. Only spaces and lines count as no
+// text. Otherwise it stays exactly as the person wrote it.
+func reviewBody(body string) (string, error) {
+	if !validText(body) || utf8.RuneCountInString(body) > maxBodyLen {
+		return "", ErrInvalid
+	}
+	if strings.TrimSpace(body) == "" {
+		return "", nil
+	}
+	return body, nil
+}
+
+// lockDraftAspects locks the aspects of a draft. It runs before the lock on the
+// neighborhood, because an admin who switches an aspect off locks the aspect
+// first and the neighborhoods after it.
+func lockDraftAspects(tx *gorm.DB, ratings []AspectStars) error {
+	ids := make([]uint, 0, len(ratings))
+	for _, rating := range ratings {
+		if rating.AspectID == 0 || rating.AspectID > math.MaxInt64 {
+			return ErrInvalid
+		}
+		ids = append(ids, rating.AspectID)
+	}
+	_, err := repository.ShareAspects(tx, ids)
+	return mapDBError(err)
+}
+
+// CreateReview publishes a review. A person can write many for one neighborhood.
+// With stars, it changes the scores there.
+func (s *Service) CreateReview(authorID, neighborhoodID uint, draft ReviewDraft) (*models.Content, error) {
+	var review *models.Content
+	err := s.DB.Transaction(func(tx *gorm.DB) error {
+		// A ban at the same moment waits, and then finds this review.
+		if err := repository.LockUserModeration(tx, authorID); err != nil {
+			return mapDBError(err)
+		}
 		if err := s.ensureCanWrite(tx, authorID); err != nil {
 			return err
 		}
-		if err := s.ensureOpenCity(tx, c.NeighborhoodID); err != nil {
+		if err := s.ensureOpenCity(tx, neighborhoodID); err != nil {
 			return err
 		}
-		// A comment uses Reply and a note uses CreateNote.
-		switch c.Kind {
-		case models.ContentKindPost, models.ContentKindReview, models.ContentKindTip, models.ContentKindPhoto:
-		default:
-			return ErrInvalid
-		}
-		title, body, u, err := validateContentFields(c.Kind, c.Title, c.Body, c.URL)
+		body, err := reviewBody(draft.Body)
 		if err != nil {
 			return err
 		}
-		content := models.Content{
-			Kind:           c.Kind,
-			AuthorID:       authorID,
-			NeighborhoodID: c.NeighborhoodID,
-			Title:          title,
-			Body:           body,
-			URL:            u,
-			Status:         models.ContentStatusVisible,
-			Upvotes:        0,
-			Downvotes:      0,
-			Score:          0,
+		if body == "" && len(draft.Aspects) == 0 && len(draft.ImageIDs) == 0 {
+			return ErrInvalid
 		}
-		if err := tx.Create(&content).Error; err != nil {
+		if err := lockDraftAspects(tx, draft.Aspects); err != nil {
+			return err
+		}
+		if err := repository.LockNeighborhoodForScore(tx, neighborhoodID); err != nil {
 			return mapDBError(err)
 		}
-		*c = content
-		return nil
+
+		now := s.Now()
+		review = &models.Content{
+			Kind:           models.ContentKindReview,
+			AuthorID:       authorID,
+			NeighborhoodID: neighborhoodID,
+			Body:           body,
+			Status:         models.ContentStatusVisible,
+			CreatedAt:      now,
+			UpdatedAt:      now,
+		}
+		if err := tx.Create(review).Error; err != nil {
+			return mapDBError(err)
+		}
+		if err := s.setReviewAspects(tx, review.ID, draft.Aspects); err != nil {
+			return err
+		}
+		if err := s.setReviewImages(tx, authorID, review.ID, draft.ImageIDs); err != nil {
+			return err
+		}
+		if len(draft.Aspects) == 0 {
+			return nil
+		}
+		return s.recalculate(tx, neighborhoodID)
 	})
+	if err != nil {
+		return nil, err
+	}
+	return review, nil
 }
 
 // Reply creates a comment reply to a parent content item.
@@ -66,7 +116,9 @@ func (s *Service) Reply(authorID, parentID uint, body string) (*models.Content, 
 			return err
 		}
 		var parent models.Content
-		if err := tx.First(&parent, parentID).Error; err != nil {
+		// The lock keeps the parent there: an anonymous review can be deleted for
+		// good together with the account of its author.
+		if err := tx.Clauses(clause.Locking{Strength: "KEY SHARE"}).First(&parent, parentID).Error; err != nil {
 			return mapDBError(err)
 		}
 		if err := s.ensureOpenCity(tx, parent.NeighborhoodID); err != nil {
@@ -102,7 +154,6 @@ func (s *Service) Reply(authorID, parentID uint, body string) (*models.Content, 
 			NeighborhoodID: parent.NeighborhoodID,
 			Title:          "",
 			Body:           body,
-			URL:            "",
 			Status:         models.ContentStatusVisible,
 			ParentID:       &parent.ID,
 			RootID:         &rootID,
@@ -119,77 +170,153 @@ func (s *Service) Reply(authorID, parentID uint, body string) (*models.Content, 
 	return content, err
 }
 
-// Edit updates an existing visible content item owned by the actor.
-func (s *Service) Edit(actorID, contentID uint, title, body, url string) error {
+// lockContent locks a content item until the transaction ends. Before a review it
+// locks the neighborhood, because what happens to a review can change the scores.
+func lockContent(tx *gorm.DB, contentID uint) (models.Content, error) {
+	// The kind and the neighborhood of a content item never change.
+	content, err := repository.GetReportContent(tx, contentID)
+	if err != nil {
+		return content, mapDBError(err)
+	}
+	if content.Kind == models.ContentKindReview {
+		if err := repository.LockNeighborhoodForScore(tx, content.NeighborhoodID); err != nil {
+			return content, mapDBError(err)
+		}
+	}
+	content, err = repository.GetModerationContentForUpdate(tx, contentID)
+	return content, mapDBError(err)
+}
+
+// lockOwnContent is lockContent for something that its author wants to change.
+func (s *Service) lockOwnContent(tx *gorm.DB, actorID, contentID uint) (models.Content, error) {
+	content, err := lockContent(tx, contentID)
+	if err != nil {
+		return content, err
+	}
+	if content.AuthorID != actorID {
+		return content, ErrNotAllowed
+	}
+	if err := s.ensureOpenCity(tx, content.NeighborhoodID); err != nil {
+		return content, err
+	}
+	if content.Status != models.ContentStatusVisible {
+		return content, ErrNotAllowed
+	}
+	return content, nil
+}
+
+// saveBody stores an edited text.
+func (s *Service) saveBody(tx *gorm.DB, contentID uint, body string) error {
+	now := s.Now()
+	return mapDBError(tx.Model(&models.Content{}).Where("id = ?", contentID).
+		UpdateColumns(map[string]any{"body": body, "edited_at": now, "updated_at": now}).Error)
+}
+
+// EditReview replaces the text, the stars and the images of a visible review of
+// the actor. An older review keeps its title, which counts as text.
+func (s *Service) EditReview(actorID, contentID uint, draft ReviewDraft) error {
 	return s.DB.Transaction(func(tx *gorm.DB) error {
+		// A ban at the same moment waits, and then finds the new stars.
+		if err := repository.LockUserModeration(tx, actorID); err != nil {
+			return mapDBError(err)
+		}
 		if err := s.ensureCanWrite(tx, actorID); err != nil {
 			return err
 		}
-		var content models.Content
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&content, contentID).Error; err != nil {
-			return mapDBError(err)
-		}
-		if content.AuthorID != actorID {
-			return ErrNotAllowed
-		}
-		if err := s.ensureOpenCity(tx, content.NeighborhoodID); err != nil {
+		if err := lockDraftAspects(tx, draft.Aspects); err != nil {
 			return err
 		}
-		if content.Status != models.ContentStatusVisible {
-			return ErrNotAllowed
-		}
-		newTitle, newBody, newURL, err := validateContentFields(content.Kind, title, body, url)
+		review, err := s.lockOwnContent(tx, actorID, contentID)
 		if err != nil {
 			return err
 		}
-		now := s.Now()
-		content.Title = newTitle
-		content.Body = newBody
-		content.URL = newURL
-		content.EditedAt = &now
-		content.UpdatedAt = now
-		// SkipHooks keeps s.Now() instead of GORM's auto-update timestamp.
-		if err := tx.Session(&gorm.Session{SkipHooks: true}).
-			Select("title", "body", "url", "edited_at", "updated_at").
-			Save(&content).Error; err != nil {
+		if review.Kind != models.ContentKindReview {
+			return ErrInvalid
+		}
+		body, err := reviewBody(draft.Body)
+		if err != nil {
+			return err
+		}
+		if body == "" && review.Title == "" && len(draft.Aspects) == 0 && len(draft.ImageIDs) == 0 {
+			return ErrInvalid
+		}
+
+		rated, err := repository.HasStars(tx, contentID)
+		if err != nil {
 			return mapDBError(err)
 		}
-		return nil
+		if err := s.saveBody(tx, contentID, body); err != nil {
+			return err
+		}
+		if err := s.setReviewAspects(tx, contentID, draft.Aspects); err != nil {
+			return err
+		}
+		if err := s.setReviewImages(tx, actorID, contentID, draft.ImageIDs); err != nil {
+			return err
+		}
+		if !rated && len(draft.Aspects) == 0 {
+			return nil
+		}
+		return s.recalculate(tx, review.NeighborhoodID)
 	})
 }
 
-// Delete soft-deletes a visible content item owned by the actor.
-func (s *Service) Delete(actorID, contentID uint) error {
+// EditComment replaces the text of a visible comment of the actor.
+func (s *Service) EditComment(actorID, contentID uint, body string) error {
 	return s.DB.Transaction(func(tx *gorm.DB) error {
 		if err := s.ensureCanWrite(tx, actorID); err != nil {
 			return err
 		}
-		var content models.Content
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&content, contentID).Error; err != nil {
-			return mapDBError(err)
-		}
-		if content.AuthorID != actorID {
-			return ErrNotAllowed
-		}
-		if err := s.ensureOpenCity(tx, content.NeighborhoodID); err != nil {
+		comment, err := s.lockOwnContent(tx, actorID, contentID)
+		if err != nil {
 			return err
 		}
-		if content.Status != models.ContentStatusVisible {
-			return ErrNotAllowed
+		body, err := reviewBody(body)
+		if err != nil {
+			return err
 		}
-		now := s.Now()
-		content.Status = models.ContentStatusDeleted
-		content.Title = ""
-		content.Body = ""
-		content.URL = ""
-		content.UpdatedAt = now
-		// SkipHooks keeps s.Now(); EditedAt is preserved unchanged.
-		if err := tx.Session(&gorm.Session{SkipHooks: true}).
-			Select("status", "title", "body", "url", "updated_at").
-			Save(&content).Error; err != nil {
+		if comment.Kind != models.ContentKindComment || body == "" {
+			return ErrInvalid
+		}
+		return s.saveBody(tx, contentID, body)
+	})
+}
+
+// Delete empties a visible content item owned by the actor. The row stays,
+// because replies can be under it. A review loses its stars and images.
+func (s *Service) Delete(actorID, contentID uint) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		if err := repository.LockUserModeration(tx, actorID); err != nil {
 			return mapDBError(err)
 		}
-		return nil
+		if err := s.ensureCanWrite(tx, actorID); err != nil {
+			return err
+		}
+		content, err := s.lockOwnContent(tx, actorID, contentID)
+		if err != nil {
+			return err
+		}
+		rated, err := repository.HasStars(tx, contentID)
+		if err != nil {
+			return mapDBError(err)
+		}
+		// UpdateColumns keeps s.Now() as the time; edited_at does not change.
+		if err := tx.Model(&models.Content{}).Where("id = ?", contentID).UpdateColumns(map[string]any{
+			"status": models.ContentStatusDeleted, "title": "", "body": "", "updated_at": s.Now(),
+		}).Error; err != nil {
+			return mapDBError(err)
+		}
+		if !rated {
+			return mapDBError(repository.DeleteReviewParts(tx, contentID))
+		}
+		// The author gets a new trust too, so lock them while the stars are there.
+		if err := lockForScores(tx, []uint{content.NeighborhoodID}); err != nil {
+			return err
+		}
+		if err := repository.DeleteReviewParts(tx, contentID); err != nil {
+			return mapDBError(err)
+		}
+		return s.recalculate(tx, content.NeighborhoodID)
 	})
 }
 
@@ -199,25 +326,35 @@ const (
 )
 
 // ContentItem is one content item with what a reader needs around it: the place
-// slugs, the author name, the chosen options and the vote of the viewer.
-// The author ID is 0 when the item is hidden or that account is deleted.
+// slugs, the author name, the stars, the images and the vote of the viewer.
+// The author ID is 0 when the item is hidden, when that account is deleted, and
+// for everybody but the author when the review is anonymous.
 type ContentItem struct {
 	Content          models.Content
 	CitySlug         string
 	NeighborhoodSlug string
 	AuthorName       string
-	OptionIDs        []uint
+	Aspects          []repository.AspectRatingRow
+	Images           []ReviewImage
 	ReplyCount       int
 	MyVote           int
 }
 
-// ContentQuery says which posts of a neighborhood to list.
+// ReviewImage is an image of a review, with the address where a browser finds it.
+type ReviewImage struct {
+	ID  uint
+	URL string
+}
+
+// ContentQuery says which reviews of a neighborhood to list.
 type ContentQuery struct {
-	// Kind is one kind of post. Empty means every kind except comments.
-	Kind string
+	// Aspect is the key of an aspect that the reviews must rate. Empty means
+	// every review.
+	Aspect string
 	// Sort is hot, new or top. Empty means hot.
 	Sort string
-	// Search matches part of the title, the body or the author name.
+	// Search matches part of the title, the body or the name of an author who is
+	// not anonymous.
 	Search        string
 	Limit, Offset int
 }
@@ -234,18 +371,17 @@ func pageLimit(limit int) int {
 // was written or who wrote it.
 func redacted(row repository.ContentRow) ContentItem {
 	c := row.Content
-	c.AuthorID, c.Title, c.Body, c.URL = 0, "", "", ""
+	c.AuthorID, c.Title, c.Body = 0, "", ""
 	return ContentItem{
 		Content:          c,
 		CitySlug:         row.CitySlug,
 		NeighborhoodSlug: row.NeighborhoodSlug,
-		OptionIDs:        []uint{},
 		ReplyCount:       row.ReplyCount,
 	}
 }
 
-// contentItems adds the options and the votes of the viewer to rows, and
-// redacts hidden ones.
+// contentItems adds the stars, the images and the votes of the viewer to rows.
+// It redacts hidden ones, and hides who wrote an anonymous review.
 // viewerID == 0 means a guest.
 func (s *Service) contentItems(rows []repository.ContentRow, viewerID uint) ([]ContentItem, error) {
 	return s.contentItemsFor(rows, viewerID, false)
@@ -258,7 +394,11 @@ func (s *Service) contentItemsFor(rows []repository.ContentRow, viewerID uint, s
 	for _, row := range rows {
 		ids = append(ids, row.ID)
 	}
-	options, err := repository.ListContentOptionIDs(s.DB, ids)
+	aspects, err := repository.ListReviewAspects(s.DB, ids)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	images, err := repository.ListReviewImages(s.DB, ids)
 	if err != nil {
 		return nil, mapDBError(err)
 	}
@@ -275,38 +415,33 @@ func (s *Service) contentItemsFor(rows []repository.ContentRow, viewerID uint, s
 			items = append(items, redacted(row))
 			continue
 		}
-		if row.AuthorDeleted {
+		if row.AuthorDeleted || (row.IsAnonymous && row.AuthorID != viewerID) {
 			row.AuthorID, row.AuthorName = 0, ""
 		}
-		optionIDs := options[row.ID]
-		if optionIDs == nil {
-			optionIDs = []uint{}
-		}
-		items = append(items, ContentItem{
+		item := ContentItem{
 			Content:          row.Content,
 			CitySlug:         row.CitySlug,
 			NeighborhoodSlug: row.NeighborhoodSlug,
 			AuthorName:       row.AuthorName,
-			OptionIDs:        optionIDs,
+			Aspects:          aspects[row.ID],
 			ReplyCount:       row.ReplyCount,
 			MyVote:           votes[row.ID],
-		})
+		}
+		for _, image := range images[row.ID] {
+			item.Images = append(item.Images, ReviewImage{ID: image.ID, URL: imageURL(image)})
+		}
+		items = append(items, item)
 	}
 	return items, nil
 }
 
-// ListContent returns one page of the posts in a neighborhood and the total
-// number of them. Hidden posts are included while they have visible replies.
+// ListContent returns one page of the reviews in a neighborhood and the total
+// number of them. Without an aspect and a search, hidden reviews are included
+// while they have visible replies. An aspect that does not exist finds nothing.
 // Locked-city neighborhoods are not readable.
 func (s *Service) ListContent(neighborhoodID, viewerID uint, q ContentQuery) ([]ContentItem, int, error) {
 	if err := s.ensureOpenCity(s.DB, neighborhoodID); err != nil {
 		return nil, 0, err
-	}
-	switch q.Kind {
-	case "", models.ContentKindPost, models.ContentKindReview, models.ContentKindTip,
-		models.ContentKindPhoto, models.ContentKindNote:
-	default:
-		return nil, 0, ErrInvalid
 	}
 	switch q.Sort {
 	case "":
@@ -315,11 +450,11 @@ func (s *Service) ListContent(neighborhoodID, viewerID uint, q ContentQuery) ([]
 	default:
 		return nil, 0, ErrInvalid
 	}
-	if q.Offset < 0 || !validText(q.Search) {
+	if q.Offset < 0 || !validText(q.Search) || !validText(q.Aspect) {
 		return nil, 0, ErrInvalid
 	}
-	rows, total, err := repository.ListNeighborhoodContent(
-		s.DB, neighborhoodID, q.Kind, strings.TrimSpace(q.Search), q.Sort, pageLimit(q.Limit), q.Offset)
+	rows, total, err := repository.ListReviews(
+		s.DB, neighborhoodID, q.Aspect, strings.TrimSpace(q.Search), q.Sort, pageLimit(q.Limit), q.Offset)
 	if err != nil {
 		return nil, 0, mapDBError(err)
 	}
@@ -330,20 +465,22 @@ func (s *Service) ListContent(neighborhoodID, viewerID uint, q ContentQuery) ([]
 // AdminContentQuery says which content an admin wants to see.
 type AdminContentQuery struct {
 	Kind, Status, City, Search string
-	Limit, Offset              int
+	// Aspect is the key of an aspect that a review must rate.
+	Aspect        string
+	Limit, Offset int
 }
 
 // AdminContents returns one page of the content in the cities where actor has
 // content.moderate, and the total number of matching rows. Deleted content is
-// excluded; removed content stays readable with its author for the admin.
+// excluded; removed content stays readable for the admin. The author of an
+// anonymous review stays hidden from admins too.
 func (s *Service) AdminContents(actorID uint, q AdminContentQuery) ([]ContentItem, int, error) {
 	scope, err := s.scopeOf(actorID, PermContentModerate)
 	if err != nil {
 		return nil, 0, err
 	}
 	switch q.Kind {
-	case "", models.ContentKindPost, models.ContentKindReview, models.ContentKindTip,
-		models.ContentKindNote, models.ContentKindPhoto, models.ContentKindComment:
+	case "", models.ContentKindReview, models.ContentKindComment:
 	default:
 		return nil, 0, ErrInvalid
 	}
@@ -352,13 +489,14 @@ func (s *Service) AdminContents(actorID uint, q AdminContentQuery) ([]ContentIte
 	default:
 		return nil, 0, ErrInvalid
 	}
-	if q.Offset < 0 || !validText(q.Search) || !validText(q.City) {
+	if q.Offset < 0 || !validText(q.Search) || !validText(q.City) || !validText(q.Aspect) {
 		return nil, 0, ErrInvalid
 	}
 
 	rows, total, err := repository.ListAdminContent(s.DB, repository.AdminContentFilter{
 		Scope:  scope,
 		Kind:   q.Kind,
+		Aspect: q.Aspect,
 		Status: q.Status,
 		City:   strings.TrimSpace(q.City),
 		Search: strings.TrimSpace(q.Search),
@@ -371,7 +509,7 @@ func (s *Service) AdminContents(actorID uint, q AdminContentQuery) ([]ContentIte
 }
 
 // AdminContent returns one content item as an admin sees it: removed content
-// keeps its text and author. Missing or deleted content gives ErrNotFound.
+// keeps its text, and its author unless it is anonymous. Missing or deleted content gives ErrNotFound.
 func (s *Service) AdminContent(actorID, contentID uint) (ContentItem, error) {
 	rows, err := repository.ListContentRows(s.DB, []uint{contentID})
 	if err != nil {
@@ -387,7 +525,7 @@ func (s *Service) AdminContent(actorID, contentID uint) (ContentItem, error) {
 	return items[0], nil
 }
 
-// Content returns one visible post or comment. Hidden content and content in a
+// Content returns one visible review or comment. Hidden content and content in a
 // locked city give ErrNotFound.
 func (s *Service) Content(contentID, viewerID uint) (ContentItem, error) {
 	row, err := repository.GetOpenContent(s.DB, contentID)
@@ -401,9 +539,16 @@ func (s *Service) Content(contentID, viewerID uint) (ContentItem, error) {
 	return items[0], nil
 }
 
-// Neighbors returns the posts before and after a visible post in its
+// Neighbor is a review beside another one. Without a title, Title is the start of
+// its text, or else the name of the neighborhood.
+type Neighbor struct {
+	ID    uint
+	Title string
+}
+
+// Neighbors returns the reviews before and after a visible review in its
 // neighborhood, in the order from new to old. Either can be nil.
-func (s *Service) Neighbors(contentID uint) (previous, next *models.Content, err error) {
+func (s *Service) Neighbors(contentID uint) (previous, next *Neighbor, err error) {
 	row, err := repository.GetOpenContent(s.DB, contentID)
 	if err != nil {
 		return nil, nil, mapDBError(err)
@@ -411,13 +556,24 @@ func (s *Service) Neighbors(contentID uint) (previous, next *models.Content, err
 	if row.Kind == models.ContentKindComment {
 		return nil, nil, ErrNotFound
 	}
-	previous, next, err = repository.ListContentNeighbors(s.DB, row.Content)
-	return previous, next, mapDBError(err)
+	before, after, err := repository.ListContentNeighbors(s.DB, row.Content)
+	if err != nil {
+		return nil, nil, mapDBError(err)
+	}
+	return newNeighbor(before), newNeighbor(after), nil
+}
+
+func newNeighbor(review *models.Content) *Neighbor {
+	if review == nil {
+		return nil
+	}
+	return &Neighbor{ID: review.ID, Title: contentLabel(review.Title, review.Body, review.Neighborhood.Name)}
 }
 
 // ContentByUser returns one page of a user's visible content in open cities,
-// newest first. kind is "posts" (non-comment content) or "replies" (comments
-// whose root post is still visible). viewerID == 0 means a guest.
+// newest first. kind is "posts" (reviews) or "replies" (comments whose review is
+// still visible). viewerID == 0 means a guest. Only the user finds their own
+// anonymous reviews there.
 func (s *Service) ContentByUser(userID, viewerID uint, kind string, limit, offset int) ([]ContentItem, int, error) {
 	var user models.User
 	if err := s.DB.First(&user, userID).Error; err != nil {
@@ -433,7 +589,7 @@ func (s *Service) ContentByUser(userID, viewerID uint, kind string, limit, offse
 		return nil, 0, ErrInvalid
 	}
 
-	rows, total, err := repository.ListContentByUser(s.DB, userID, kind, pageLimit(limit), offset)
+	rows, total, err := repository.ListContentByUser(s.DB, userID, kind, viewerID == userID, pageLimit(limit), offset)
 	if err != nil {
 		return nil, 0, mapDBError(err)
 	}
@@ -441,7 +597,8 @@ func (s *Service) ContentByUser(userID, viewerID uint, kind string, limit, offse
 	return items, int(total), err
 }
 
-// ContributionCount counts visible content authored by one user in open cities.
+// ContributionCount counts visible content authored by one user in open cities,
+// without the anonymous reviews.
 func (s *Service) ContributionCount(userID uint) (int, error) {
 	count, err := repository.CountOpenCityContentByUser(s.DB, userID)
 	if err != nil {
@@ -450,8 +607,8 @@ func (s *Service) ContributionCount(userID uint) (int, error) {
 	return int(count), nil
 }
 
-// Thread returns the replies under a root post in depth-first order: the highest
-// score first, then the oldest. The root may be hidden, because its replies stay
+// Thread returns the replies under a review in depth-first order: the highest
+// score first, then the oldest. The review may be hidden, because its replies stay
 // readable. A hidden reply is included only while a visible one is under it.
 // Hidden rows are redacted.
 func (s *Service) Thread(rootID, viewerID uint) ([]ContentItem, error) {
@@ -500,79 +657,4 @@ func (s *Service) Thread(rootID, viewerID uint) ([]ContentItem, error) {
 		return found
 	}
 	return s.contentItems(under(rootID), viewerID)
-}
-
-// contentRequirements reports the per-kind field rules.
-func contentRequirements(kind string) (requireTitle, requireBody, requireURL, titleMustBeEmpty, urlMustBeEmpty bool, ok bool) {
-	switch kind {
-	case models.ContentKindPost, models.ContentKindReview, models.ContentKindTip:
-		return true, false, false, false, false, true
-	case models.ContentKindPhoto:
-		return false, false, true, false, false, true
-	case models.ContentKindNote:
-		return false, false, false, false, false, true
-	case models.ContentKindComment:
-		return false, true, false, true, true, true
-	default:
-		return false, false, false, false, false, false
-	}
-}
-
-// validateContentFields normalizes and validates title/body/url for a kind.
-func validateContentFields(kind, title, body, url string) (string, string, string, error) {
-	requireTitle, requireBody, requireURL, titleMustBeEmpty, urlMustBeEmpty, ok := contentRequirements(kind)
-	if !ok {
-		return "", "", "", ErrInvalid
-	}
-	if !validText(title) || !validText(body) || !validText(url) {
-		return "", "", "", ErrInvalid
-	}
-	title = strings.TrimSpace(title)
-	if utf8.RuneCountInString(title) > maxTitleLen {
-		return "", "", "", ErrInvalid
-	}
-	if titleMustBeEmpty && title != "" {
-		return "", "", "", ErrInvalid
-	}
-	if requireTitle && title == "" {
-		return "", "", "", ErrInvalid
-	}
-	if utf8.RuneCountInString(body) > maxBodyLen {
-		return "", "", "", ErrInvalid
-	}
-	if requireBody && strings.TrimSpace(body) == "" {
-		return "", "", "", ErrInvalid
-	}
-	url, err := parseHTTPURL(url)
-	if err != nil {
-		return "", "", "", ErrInvalid
-	}
-	if urlMustBeEmpty && url != "" {
-		return "", "", "", ErrInvalid
-	}
-	if requireURL && url == "" {
-		return "", "", "", ErrInvalid
-	}
-	return title, body, url, nil
-}
-
-// parseHTTPURL trims and validates an optional or required http(s) URL.
-func parseHTTPURL(raw string) (string, error) {
-	u := strings.TrimSpace(raw)
-	if u == "" {
-		return "", nil
-	}
-	if utf8.RuneCountInString(u) > maxURLLen {
-		return "", ErrInvalid
-	}
-	for _, r := range u {
-		if r == ' ' || r < 32 || r == 127 {
-			return "", ErrInvalid
-		}
-	}
-	parsed, err := url.ParseRequestURI(u)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		return "", ErrInvalid
-	}
-	return u, nil
 }

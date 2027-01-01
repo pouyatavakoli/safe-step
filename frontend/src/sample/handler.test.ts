@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Content, Me, NeighborhoodDetail, Page } from "@/lib/types";
+import type { Aspect, Content, Me, NeighborhoodDetail, Page, Report, ReviewImage } from "@/lib/types";
 import { samplePassword } from "./data";
 import { handleSample } from "./handler";
 
@@ -10,9 +10,14 @@ beforeEach(() => {
   store = crypto.randomUUID();
 });
 
-const call = (method: string, path: string, options: { session?: string; body?: Record<string, unknown>; query?: string; store?: string } = {}) =>
-  handleSample({ store, method, path, session: options.session, body: options.body, query: new URLSearchParams(options.query), ...(options.store && { store: options.store }) });
+const call = (method: string, path: string, options: { session?: string; body?: Record<string, unknown>; file?: Uint8Array<ArrayBuffer>; query?: string; store?: string } = {}) =>
+  handleSample({ store, method, path, session: options.session, body: options.body, file: options.file, query: new URLSearchParams(options.query), ...(options.store && { store: options.store }) });
 const login = (name: string) => call("POST", "/auth/login", { body: { email: `${name}@example.test`, password: samplePassword } }).session!.id;
+const jpeg = (length = 10) => Uint8Array.from({ length }, (_, i) => [0xff, 0xd8, 0xff][i] ?? 0);
+const bazaar = "/cities/tehran/neighborhoods/bazaar";
+const write = (session: string, body: Record<string, unknown>, place = bazaar) => call("POST", `${place}/contents`, { session, body });
+const scoreOf = (place = bazaar) => (call("GET", place).body as NeighborhoodDetail).score;
+const reviews = (query: string, place = bazaar) => call("GET", `${place}/contents`, { query }).body as Page<Content>;
 const firstPost = (slug = "tajrish", session?: string) => (call("GET", `/cities/tehran/neighborhoods/${slug}/contents`, { session }).body as Page<Content>).items[0]!;
 
 describe("sample accounts", () => {
@@ -112,17 +117,18 @@ describe("sample rules", () => {
     expect(call("PUT", `/contents/${firstPost().id}/vote`, { body: { value: 1 } }).status).toBe(401);
   });
 
-  it("banned user can read but not vote or rate", () => {
+  it("banned user can read but not vote or write", () => {
     const session = login("kian");
     expect(call("GET", "/cities/tehran/neighborhoods/tajrish", { session }).status).toBe(200);
     expect(call("PUT", `/contents/${firstPost().id}/vote`, { session, body: { value: 1 } }).status).toBe(403);
-    expect(call("PUT", "/cities/tehran/neighborhoods/tajrish/rating", { session, body: {} }).status).toBe(403);
+    expect(write(session, { body: "Hello" }).status).toBe(403);
+    expect(call("POST", "/images", { session, file: jpeg() }).status).toBe(403);
   });
 
   it("locked neighbourhood cannot be opened or written in", () => {
     const session = login("neda");
     expect(call("GET", "/cities/tehran/neighborhoods/punak").status).toBe(404);
-    expect(call("POST", "/cities/tehran/neighborhoods/punak/contents", { session, body: { kind: "tip", title: "a", body: "" } }).status).toBe(404);
+    expect(call("POST", "/cities/tehran/neighborhoods/punak/contents", { session, body: { body: "a" } }).status).toBe(404);
   });
 
   it("changes and clears a vote", () => {
@@ -136,31 +142,124 @@ describe("sample rules", () => {
 
   it("refuses a vote on your own post", () => {
     const session = login("neda");
-    const own = call("POST", "/cities/tehran/neighborhoods/tajrish/contents", { session, body: { kind: "tip", title: "Mine", body: "" } }).body as Content;
+    const own = call("POST", "/cities/tehran/neighborhoods/tajrish/contents", { session, body: { body: "Mine" } }).body as Content;
     expect(call("PUT", `/contents/${own.id}/vote`, { session, body: { value: 1 } }).status).toBe(403);
-  });
-
-  it("shows no score until there are enough ratings", () => {
-    const rating = { overall: 5, day_safety: 5, night_safety: 5, theft_risk: 1, solo_comfort: 5, familiarity: 3 };
-    const rate = (name: string) => call("PUT", "/cities/tehran/neighborhoods/jahad/rating", { session: login(name), body: rating }).body as NeighborhoodDetail;
-    expect(rate("neda").score).toBeNull();
-    expect(rate("mina").score?.overall).toBeCloseTo(4.67);
   });
 
   it("only the author can edit or delete", () => {
     const other = login("omid");
-    const tip = call("POST", "/cities/tehran/neighborhoods/tajrish/contents", { session: login("neda"), body: { kind: "tip", title: "Mine", body: "" } }).body as Content;
-    expect(call("PATCH", `/contents/${tip.id}`, { session: other, body: { title: "x", body: "" } }).status).toBe(403);
+    const tip = call("POST", "/cities/tehran/neighborhoods/tajrish/contents", { session: login("neda"), body: { body: "Mine" } }).body as Content;
+    expect(call("PATCH", `/contents/${tip.id}`, { session: other, body: { body: "x" } }).status).toBe(403);
     expect(call("DELETE", `/contents/${tip.id}`, { session: other }).status).toBe(403);
   });
+});
 
-  it("refuses unsafe photo links and incomplete safety notes", () => {
+describe("sample reviews", () => {
+  it("needs a rating, a text or an image, and lets people write again", () => {
     const session = login("neda");
-    const create = (body: Record<string, unknown>) => call("POST", "/cities/tehran/neighborhoods/tajrish/contents", { session, body: { title: "", body: "", ...body } }).status;
-    expect(create({ kind: "photo", url: "javascript:alert(1)" })).toBe(400);
-    expect(create({ kind: "photo", url: "https://example.test/a.jpg" })).toBe(201);
-    expect(create({ kind: "note", option_ids: [1] })).toBe(400);
-    expect(create({ kind: "note", option_ids: [1, 4] })).toBe(201);
+    const before = reviews("").total;
+    for (const body of [{}, { body: "  " }, { body: "", aspects: [], image_ids: [] }]) expect(write(session, body).status).toBe(400);
+    expect(write(session, { body: "Only words" }).status).toBe(201);
+    expect(write(session, { aspects: [{ aspect_id: 2, stars: 4 }] }).body).toMatchObject({ body: "", aspects: [{ key: "night", label: "Night safety", stars: 4 }], images: [] });
+    expect(reviews("").total).toBe(before + 2);
+  });
+
+  it("refuses wrong ratings", () => {
+    const session = login("neda");
+    const rate = (...aspects: unknown[]) => write(session, { body: "Hello", aspects }).status;
+    expect(rate({ aspect_id: 1, stars: 0 })).toBe(400);
+    expect(rate({ aspect_id: 1, stars: 2.5 })).toBe(400);
+    expect(rate({ aspect_id: 99, stars: 3 })).toBe(400);
+    expect(rate({ aspect_id: 1, stars: 3 }, { aspect_id: 1, stars: 4 })).toBe(400);
+  });
+
+  it("scores what was rated, and says what is not enough yet", () => {
+    const score = scoreOf()!;
+    expect(score).toMatchObject({ enough: true, review_count: 11 });
+    const of = (key: string) => score.aspects.find((aspect) => aspect.key === key);
+    expect(of("phone")).toMatchObject({ enough: true, review_count: 3 });
+    expect(of("solo")).toMatchObject({ enough: false, review_count: 2 });
+    expect(of("harassment")).toBeUndefined();
+    expect(scoreOf("/cities/tehran/neighborhoods/jahad")).toMatchObject({ enough: false, review_count: 1 });
+  });
+
+  it("gives a review more weight with every vote", () => {
+    const place = "/cities/tehran/neighborhoods/jahad";
+    const before = scoreOf(place)!.overall;
+    const mine = write(login("neda"), { aspects: [{ aspect_id: 2, stars: 1 }] }, place).body as Content;
+    const written = scoreOf(place)!.overall;
+    expect(written).toBeLessThan(before);
+    const vote = (name: string, value: number) => call("PUT", `/contents/${mine.id}/vote`, { session: login(name), body: { value } });
+    vote("omid", 1);
+    const up = scoreOf(place)!.overall;
+    expect(up).toBeLessThan(written);
+    vote("omid", -1);
+    expect(scoreOf(place)!.overall).toBeGreaterThan(written);
+    call("DELETE", `/contents/${mine.id}`, { session: login("neda") });
+    expect(scoreOf(place)!.overall).toBeCloseTo(before);
+  });
+
+  it("filters by aspect, and by nothing that does not exist", () => {
+    const phone = reviews("aspect=phone");
+    expect(phone.total).toBe(3);
+    expect(phone.items.every((item) => item.aspects.some(({ key }) => key === "phone"))).toBe(true);
+    expect(reviews("aspect=abc")).toEqual({ items: [], total: 0 });
+  });
+
+  it("keeps the writer of an unnamed review to themselves", () => {
+    const unnamed = (session?: string) => (call("GET", `${bazaar}/contents`, { session, query: "limit=50" }).body as Page<Content>).items.find((item) => item.anonymous)!;
+    expect(unnamed().author).toBeNull();
+    expect(unnamed(login("owner")).author).toBeNull();
+    const neda = login("neda");
+    expect(unnamed(neda).author?.display_name).toBe("Neda");
+    expect(reviews("query=neda&limit=50").items.some((item) => item.anonymous)).toBe(false);
+    const inProfile = (session?: string) => (call("GET", "/users/3/contents", { session, query: "limit=100" }).body as Page<Content>).items.some((item) => item.anonymous);
+    expect([inProfile(), inProfile(neda)]).toEqual([false, true]);
+    expect(call("POST", "/me/delete", { session: neda, body: { password: samplePassword } }).status).toBe(204);
+    expect(unnamed()).toBeUndefined();
+  });
+
+  it("replaces everything when a review is edited, and keeps an old title", () => {
+    const session = login("neda");
+    const own = reviews("limit=50").items.find((item) => item.title.startsWith("Lovely after"))!;
+    const edit = (body: Record<string, unknown>) => call("PATCH", `/contents/${own.id}`, { session, body });
+    expect(edit({ body: "", aspects: [{ aspect_id: 3, stars: 2 }], image_ids: [] }).body).toMatchObject({ title: own.title, body: "", aspects: [{ key: "phone" }] });
+    expect(edit({ body: "" }).status).toBe(200);
+  });
+});
+
+describe("sample images", () => {
+  const upload = (session: string | undefined, file = jpeg()) => call("POST", "/images", { session, file });
+
+  it("takes pictures only, from people with an account", () => {
+    const session = login("neda");
+    expect(upload(undefined).status).toBe(401);
+    expect(upload(session, Uint8Array.from([1, 2, 3])).status).toBe(400);
+    expect(upload(session, jpeg(5 * 1024 * 1024 + 1)).status).toBe(400);
+    expect(upload(session).status).toBe(201);
+  });
+
+  it("keeps a waiting picture for its owner, and shows it with the review", () => {
+    const [neda, omid] = [login("neda"), login("omid")];
+    const image = upload(neda).body as ReviewImage;
+    const see = (session?: string) => call("GET", `/images/${image.id}`, { session }).status;
+    expect([see(neda), see(omid), see()]).toEqual([200, 404, 404]);
+    expect(write(omid, { image_ids: [image.id] }).status).toBe(400);
+    const review = write(neda, { image_ids: [image.id] }).body as Content;
+    expect(review.images).toEqual([image]);
+    expect(see()).toBe(200);
+    expect(write(neda, { image_ids: [image.id] }).status).toBe(400);
+
+    call("PATCH", `/admin/contents/${review.id}`, { session: login("owner"), body: { removed: true, reason: "Spam" } });
+    expect([see(), see(login("admin"))]).toEqual([404, 200]);
+  });
+
+  it("limits the pictures of one review, and those that wait", () => {
+    const session = login("neda");
+    const ids = Array.from({ length: 20 }, () => (upload(session).body as ReviewImage).id);
+    expect(upload(session).status).toBe(409);
+    expect(write(session, { image_ids: ids.slice(0, 6) }).status).toBe(400);
+    expect(write(session, { image_ids: ids.slice(0, 5) }).status).toBe(201);
   });
 });
 
@@ -195,6 +294,30 @@ describe("sample admin", () => {
     expect(call("GET", "/admin/reports", { session: admin }).status).toBe(403);
   });
 
+  it("adds, renames and switches off what people can rate", () => {
+    const session = login("owner");
+    const add = (label: string) => call("POST", "/admin/aspects", { session, body: { label } });
+    expect((add("Clean streets").body as Aspect[]).at(-1)).toEqual({ id: 9, key: "aspect_9", label: "Clean streets", is_active: true, sort_order: 9 });
+    expect(add("clean streets").status).toBe(409);
+    expect(call("PATCH", "/admin/aspects/3", { session, body: { is_active: false } }).status).toBe(200);
+    expect((call("GET", "/aspects").body as Aspect[]).map(({ key }) => key)).not.toContain("phone");
+    expect(scoreOf()!.aspects.map(({ key }) => key)).not.toContain("phone");
+    expect(write(session, { aspects: [{ aspect_id: 3, stars: 4 }] }).status).toBe(400);
+    expect(reviews("aspect=phone").items[0]!.aspects.some(({ label }) => label === "Phone safety")).toBe(true);
+  });
+
+  it("pages the reports, and counts those about the same review", () => {
+    const list = (query: string) => call("GET", "/admin/reports", { session: login("admin"), query }).body as Page<Report>;
+    const [first, second] = [list("limit=20"), list("limit=20&offset=20")];
+    expect(first.total).toBe(first.items.length + second.items.length);
+    expect([...first.items, ...second.items].filter((report) => report.open_reports === 2)).toHaveLength(2);
+  });
+
+  it("finds reviews by what they rate", () => {
+    const { items } = call("GET", "/admin/contents", { session: login("admin"), query: "aspect=phone&query=bazaar" }).body as Page<Content>;
+    expect(items).toHaveLength(3);
+  });
+
   it("removes a reported post", () => {
     const session = login("admin");
     const [report] = (call("GET", "/admin/reports", { session }).body as { items: { id: number; content: Content }[] }).items;
@@ -218,6 +341,18 @@ describe("route", () => {
   it("is off unless it is enabled", async () => {
     vi.stubEnv("SAMPLE_API", "");
     expect((await ask()).status).toBe(404);
+  });
+
+  it("takes and sends pictures", async () => {
+    vi.stubEnv("SAMPLE_API", "1");
+    const { GET, POST } = await import("@/app/api/[...path]/route");
+    const list = (await (await GET(new Request("http://localhost/api"), { params: Promise.resolve({ path: ["cities", "tehran", "neighborhoods", "bazaar", "contents"] }) })).json()) as Page<Content>;
+    const { url } = list.items.flatMap((item) => item.images)[0]!;
+    const picture = await GET(new Request(`http://localhost${url}`), { params: Promise.resolve({ path: url.split("/").slice(2) }) });
+    expect(picture.headers.get("Content-Type")).toBe("image/jpeg");
+    expect((await picture.arrayBuffer()).byteLength).toBeGreaterThan(1000);
+    const sent = await POST(new Request("http://localhost/api/images", { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: jpeg() }), { params: Promise.resolve({ path: ["images"] }) });
+    expect(sent.status).toBe(401);
   });
 
   it("answers when enabled", async () => {

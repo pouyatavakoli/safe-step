@@ -205,38 +205,16 @@ func CountCityActiveUsers(tx *gorm.DB, cityID uint) (int64, error) {
 	var count int64
 
 	err := tx.Raw(`
-		SELECT COUNT(*) FROM (
-			SELECT r.user_id
-			FROM ratings r
-			JOIN neighborhoods n ON n.id = r.neighborhood_id
-			WHERE n.city_id = ?
-			UNION
-			SELECT c.author_id
-			FROM contents c
-			JOIN neighborhoods n ON n.id = c.neighborhood_id
-			WHERE n.city_id = ?
-		) active_users
-	`, cityID, cityID).Scan(&count).Error
+		SELECT COUNT(DISTINCT c.author_id)
+		FROM contents c
+		JOIN neighborhoods n ON n.id = c.neighborhood_id
+		WHERE n.city_id = ?
+	`, cityID).Scan(&count).Error
 
 	return count, err
 }
 
-func CountRatings(tx *gorm.DB, cityID *uint) (int64, error) {
-	query := tx.Model(&models.Rating{})
-
-	if cityID != nil {
-		query = query.
-			Joins("JOIN neighborhoods ON neighborhoods.id = ratings.neighborhood_id").
-			Where("neighborhoods.city_id = ?", *cityID)
-	}
-
-	var count int64
-	err := query.Count(&count).Error
-
-	return count, err
-}
-
-func CountReviews(tx *gorm.DB, cityID *uint) (int64, error) {
+func visibleReviews(tx *gorm.DB, cityID *uint) *gorm.DB {
 	query := tx.Model(&models.Content{}).
 		Where("contents.kind = ? AND contents.status = ?",
 			models.ContentKindReview, models.ContentStatusVisible)
@@ -247,8 +225,22 @@ func CountReviews(tx *gorm.DB, cityID *uint) (int64, error) {
 			Where("neighborhoods.city_id = ?", *cityID)
 	}
 
+	return query
+}
+
+func CountReviews(tx *gorm.DB, cityID *uint) (int64, error) {
 	var count int64
-	err := query.Count(&count).Error
+	err := visibleReviews(tx, cityID).Count(&count).Error
+
+	return count, err
+}
+
+// CountRatedReviews counts the visible reviews that have stars.
+func CountRatedReviews(tx *gorm.DB, cityID *uint) (int64, error) {
+	var count int64
+	err := visibleReviews(tx, cityID).
+		Where("EXISTS (SELECT 1 FROM review_aspects WHERE review_aspects.content_id = contents.id)").
+		Count(&count).Error
 
 	return count, err
 }
@@ -284,16 +276,6 @@ func ListOverallScores(tx *gorm.DB, cityID *uint) ([]float64, error) {
 	err := query.Pluck("neighborhood_scores.overall", &scores).Error
 
 	return scores, err
-}
-
-func ListAllNeighborhoodIDs(tx *gorm.DB) ([]uint, error) {
-	var ids []uint
-
-	err := tx.Model(&models.Neighborhood{}).
-		Order("id ASC").
-		Pluck("id", &ids).Error
-
-	return ids, err
 }
 
 // ListScoringSettings returns every scoring setting ordered by key.

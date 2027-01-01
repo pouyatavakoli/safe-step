@@ -11,16 +11,22 @@ const { find: findPlace, places } = tehran;
 
 afterEach(() => vi.unstubAllGlobals());
 
-const row = (name: string, overall: number | null, status: MapArea["status"] = "open"): ListedPlace => ({
+const row = (name: string, overall: number | null, status: MapArea["status"] = "open", enough = true): ListedPlace => ({
   place: findPlace("bazaar")!,
   name,
-  area: { id: 1, slug: name, status, score: status === "open" ? ({ overall } as Score) : null },
+  area: { id: 1, slug: name, status, score: overall === null ? null : ({ overall, enough, review_count: overall * 10, aspects: [] } as unknown as Score) },
 });
 
 describe("sorting", () => {
   it("puts places without a score after the others, and locked places last", () => {
     const rows = [row("locked", null, "locked"), row("unknown", null), row("low", 2), row("high", 4)];
     expect(sortPlaces(rows, "overall", "en").map((r) => r.name)).toEqual(["high", "low", "unknown", "locked"]);
+  });
+
+  it("treats a place with too few reviews like one without a score, but counts its reviews", () => {
+    const rows = [row("few", 5, "open", false), row("low", 2), row("high", 4)];
+    expect(sortPlaces(rows, "overall", "en").map((r) => r.name)).toEqual(["high", "low", "few"]);
+    expect(sortPlaces(rows, "review_count", "en").map((r) => r.name)).toEqual(["few", "high", "low"]);
   });
 
   it("sorts names in the reader's language", () => {

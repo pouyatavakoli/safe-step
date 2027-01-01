@@ -6,6 +6,7 @@ export type ApiErrorCode =
   | "not_allowed"
   | "not_found"
   | "conflict"
+  | "too_large"
   | "too_many_attempts"
   | "email_not_verified"
   | "network"
@@ -17,6 +18,7 @@ const codeByStatus: Record<number, ApiErrorCode> = {
   403: "not_allowed",
   404: "not_found",
   409: "conflict",
+  413: "too_large",
   429: "too_many_attempts",
 };
 
@@ -36,6 +38,13 @@ export class ApiError extends Error {
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
+/** A file goes as it is, with its own type. Everything else becomes JSON. */
+function asSent(body: unknown): Pick<RequestInit, "headers" | "body"> {
+  if (body === undefined) return {};
+  if (body instanceof Blob) return { headers: { "Content-Type": body.type }, body };
+  return { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
 async function request<T>(method: Method, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let response: Response;
   try {
@@ -43,8 +52,7 @@ async function request<T>(method: Method, path: string, body?: unknown, signal?:
       method,
       signal,
       credentials: "same-origin",
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      ...asSent(body),
     });
   } catch (error) {
     if (signal?.aborted) throw error;
@@ -74,5 +82,7 @@ export const api = {
   post: <T = void>(path: string, body?: unknown) => request<T>("POST", path, body),
   put: <T = void>(path: string, body?: unknown) => request<T>("PUT", path, body),
   patch: <T = void>(path: string, body?: unknown) => request<T>("PATCH", path, body),
+  /** Sends a file, such as a picture, as the whole body. */
+  upload: <T>(path: string, file: Blob, signal?: AbortSignal) => request<T>("POST", path, file, signal),
   delete: <T = void>(path: string) => request<T>("DELETE", path),
 };

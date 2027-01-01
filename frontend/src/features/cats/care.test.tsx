@@ -133,6 +133,7 @@ describe("cats on the map", () => {
     expect(within(card).getByRole("link", { name: "Give a cat a home" })).toHaveAttribute("href", "/cats?city=tehran&place=bazaar");
     await user.click(within(card).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("tab", { name: "Cats and places" }));
     expect(await screen.findByRole("button", { name: "Meet Anar" })).toBeInTheDocument();
   });
 });

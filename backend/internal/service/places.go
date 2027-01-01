@@ -18,7 +18,7 @@ import (
 // MapArea is a neighborhood together with its stored score, if any.
 type MapArea struct {
 	Neighborhood models.Neighborhood
-	Score        *models.NeighborhoodScore
+	Score        *Score
 }
 
 const (
@@ -181,7 +181,7 @@ func (s *Service) SaveNeighborhood(actorID uint, neighborhood *models.Neighborho
 }
 
 // DeleteNeighborhood removes one neighborhood and its stored score inside a
-// single transaction, unless the neighborhood has ratings, contents or cats.
+// single transaction, unless the neighborhood has contents or cats.
 func (s *Service) DeleteNeighborhood(actorID, neighborhoodID uint) error {
 	return s.DB.Transaction(func(tx *gorm.DB) error {
 		var neighborhood models.Neighborhood
@@ -196,15 +196,12 @@ func (s *Service) DeleteNeighborhood(actorID, neighborhoodID uint) error {
 }
 
 func deleteNeighborhood(tx *gorm.DB, neighborhood models.Neighborhood) error {
-	for _, user := range []any{&models.Rating{}, &models.Content{}, &models.Cat{}} {
+	for _, user := range []any{&models.Content{}, &models.Cat{}} {
 		if err := refuseIfUsed(tx, user, "neighborhood_id = ?", neighborhood.ID); err != nil {
 			return err
 		}
 	}
-	if err := tx.Where("neighborhood_id = ?", neighborhood.ID).
-		Delete(&models.NeighborhoodScore{}).Error; err != nil {
-		return mapDBError(err)
-	}
+	// The database deletes the stored scores with it.
 	return mapDeleteError(tx.Delete(&neighborhood).Error)
 }
 
@@ -328,7 +325,7 @@ func (s *Service) RenameNeighborhood(actorID uint, citySlug string, id uint, nam
 }
 
 // RemoveNeighborhood deletes an unused neighborhood of the city with this slug.
-// One with ratings, contents or cats is ErrConflict: an admin can lock it.
+// One with contents or cats is ErrConflict: an admin can lock it.
 func (s *Service) RemoveNeighborhood(actorID uint, citySlug string, id uint) error {
 	return s.DB.Transaction(func(tx *gorm.DB) error {
 		neighborhood, err := s.managedNeighborhood(tx, actorID, citySlug, id)
@@ -367,30 +364,36 @@ func (s *Service) OpenNeighborhood(citySlug, slug string) (models.Neighborhood, 
 // present, ordered by name then id. A trimmed, non-empty search filters by
 // case-insensitive substring of name or slug.
 func (s *Service) MapAreas(search string) ([]MapArea, error) {
-	neighborhoods, err := repository.ListOpenCityNeighborhoods(s.DB, search)
+	return s.mapAreas(0, search)
+}
+
+// CityMap is MapAreas for one open city.
+func (s *Service) CityMap(cityID uint) ([]MapArea, error) {
+	return s.mapAreas(cityID, "")
+}
+
+func (s *Service) mapAreas(cityID uint, search string) ([]MapArea, error) {
+	neighborhoods, err := repository.ListOpenCityNeighborhoods(s.DB, cityID, search)
 	if err != nil {
 		return nil, mapDBError(err)
 	}
 
+	return s.withScores(s.DB, neighborhoods)
+}
+
+// withScores adds the stored scores to neighborhoods, in the same order.
+func (s *Service) withScores(tx *gorm.DB, neighborhoods []models.Neighborhood) ([]MapArea, error) {
 	ids := make([]uint, 0, len(neighborhoods))
 	for _, n := range neighborhoods {
 		ids = append(ids, n.ID)
 	}
-	scores, err := repository.ScoresForNeighborhoods(s.DB, ids)
+	scores, err := s.scoresOf(tx, ids)
 	if err != nil {
-		return nil, mapDBError(err)
+		return nil, err
 	}
-	scoreByID := make(map[uint]*models.NeighborhoodScore, len(scores))
-	for i := range scores {
-		scoreByID[scores[i].NeighborhoodID] = &scores[i]
-	}
-
 	areas := make([]MapArea, 0, len(neighborhoods))
 	for _, n := range neighborhoods {
-		areas = append(areas, MapArea{
-			Neighborhood: n,
-			Score:        scoreByID[n.ID],
-		})
+		areas = append(areas, MapArea{Neighborhood: n, Score: scores[n.ID]})
 	}
 	return areas, nil
 }
@@ -432,26 +435,8 @@ func (s *Service) AdminNeighborhoods(actorID uint, citySlug string) ([]MapArea, 
 			Order("name ASC, id ASC").Find(&neighborhoods).Error; err != nil {
 			return mapDBError(err)
 		}
-		ids := make([]uint, 0, len(neighborhoods))
-		for _, n := range neighborhoods {
-			ids = append(ids, n.ID)
-		}
-		scores, err := repository.ScoresForNeighborhoods(tx, ids)
-		if err != nil {
-			return mapDBError(err)
-		}
-		scoreByID := make(map[uint]*models.NeighborhoodScore, len(scores))
-		for i := range scores {
-			scoreByID[scores[i].NeighborhoodID] = &scores[i]
-		}
-		areas = make([]MapArea, 0, len(neighborhoods))
-		for _, n := range neighborhoods {
-			areas = append(areas, MapArea{
-				Neighborhood: n,
-				Score:        scoreByID[n.ID],
-			})
-		}
-		return nil
+		areas, err = s.withScores(tx, neighborhoods)
+		return err
 	})
 	if err != nil {
 		return nil, err

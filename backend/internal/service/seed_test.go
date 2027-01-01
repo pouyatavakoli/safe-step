@@ -1,7 +1,6 @@
 package service
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -204,8 +203,7 @@ var seededTables = []any{
 	&models.ScoringSetting{},
 	&models.City{},
 	&models.Neighborhood{},
-	&models.SafetyDimension{},
-	&models.SafetyOption{},
+	&models.Aspect{},
 	&models.CatPrice{},
 }
 
@@ -224,12 +222,12 @@ func TestSeed_InitialData(t *testing.T) {
 	_, err := s.Seed("owner@example.test", "OwnerSeedPassword123!")
 	requireNoError(t, err)
 
-	if got, want := seedCounts(t, tx), []int64{1, 10, 7, 3, 689, 4, 15, 8}; !slices.Equal(got, want) {
+	if got, want := seedCounts(t, tx), []int64{1, 10, 6, 3, 689, 8, 8}; !slices.Equal(got, want) {
 		t.Fatalf("row counts = %v; want %v", got, want)
 	}
 
 	wantSettings := map[string]float64{
-		"trust_max": 3, "half_life_days": 180, "min_ratings": 3, "min_confirmations": 3,
+		"trust_max": 3, "half_life_days": 180, "min_ratings": 3,
 		"ban_base_days": 1, "max_timed_bans": 5, "min_karma_to_apply": 100,
 	}
 	var settings []models.ScoringSetting
@@ -241,44 +239,27 @@ func TestSeed_InitialData(t *testing.T) {
 		}
 	}
 
-	dimensions, err := s.Dimensions()
+	aspects, err := s.Aspects()
 	requireNoError(t, err)
 	var got []string
-	for i, dimension := range dimensions {
-		if dimension.SortOrder != i+1 {
-			t.Errorf("sort order of %s = %d; want %d", dimension.Key, dimension.SortOrder, i+1)
+	for i, aspect := range aspects {
+		if aspect.SortOrder != i+1 {
+			t.Errorf("sort order of %s = %d; want %d", aspect.Key, aspect.SortOrder, i+1)
 		}
-		got = append(got, fmt.Sprintf("%s|%s|%t", dimension.Key, dimension.Label, dimension.IsRequired))
-		for j, option := range dimension.Options {
-			if option.SortOrder != j+1 {
-				t.Errorf("sort order of %s = %d; want %d", option.Key, option.SortOrder, j+1)
-			}
-			got = append(got, "- "+option.Key+"|"+option.Label)
-		}
+		got = append(got, aspect.Key+"|"+aspect.Label)
 	}
 	want := []string{
-		"what|What is the problem?|true",
-		"- theft|Theft or pickpocketing",
-		"- robbery|Robbery or threats",
-		"- harassment|Harassment",
-		"- disorder|Fights or disorder",
-		"- poor_lighting|Poor lighting",
-		"- traffic|Dangerous traffic",
-		"who|Who is most at risk?|false",
-		"- women|Women",
-		"- alone|People on their own",
-		"- visitors|Visitors and tourists",
-		"- children|Children and teenagers",
-		"when|When does it happen?|false",
-		"- day|Daytime",
-		"- night|After dark",
-		"level|How serious is it?|true",
-		"- low|Be aware",
-		"- medium|Take care",
-		"- high|Avoid if possible",
+		"day|Daytime safety",
+		"night|Night safety",
+		"phone|Phone safety",
+		"theft|Safe from theft",
+		"solo|Comfortable alone",
+		"harassment|Free from harassment",
+		"lighting|Street lighting",
+		"traffic|Traffic safety",
 	}
 	if !slices.Equal(got, want) {
-		t.Errorf("safety options:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		t.Errorf("aspects = %q; want %q", got, want)
 	}
 }
 
@@ -304,11 +285,11 @@ func TestSeed_Twice(t *testing.T) {
 	city.Name, city.Status = "Renamed City", "locked"
 	requireNoError(t, s.SaveCity(owner.ID, &city))
 
-	dimensions, err := s.Dimensions()
+	aspects, err := s.Aspects()
 	requireNoError(t, err)
-	option := dimensions[0].Options[0]
-	option.Label, option.IsActive = "Changed label", false
-	requireNoError(t, s.SaveOption(owner.ID, &option))
+	label, active := "Changed label", false
+	_, err = s.UpdateAspect(owner.ID, aspects[0].ID, &label, &active)
+	requireNoError(t, err)
 
 	again, err := s.Seed("owner@example.test", password)
 	requireNoError(t, err)
@@ -334,10 +315,10 @@ func TestSeed_Twice(t *testing.T) {
 	if storedCity.Name != city.Name || storedCity.Status != city.Status {
 		t.Errorf("city = %+v; want the changed name and status", storedCity)
 	}
-	var storedOption models.SafetyOption
-	requireNoError(t, tx.First(&storedOption, option.ID).Error)
-	if storedOption.Label != option.Label || storedOption.IsActive {
-		t.Errorf("option = %+v; want the changed label, inactive", storedOption)
+	var storedAspect models.Aspect
+	requireNoError(t, tx.First(&storedAspect, aspects[0].ID).Error)
+	if storedAspect.Label != label || storedAspect.IsActive {
+		t.Errorf("aspect = %+v; want the changed label, inactive", storedAspect)
 	}
 }
 
@@ -350,7 +331,7 @@ func TestSeed_AddsMissing(t *testing.T) {
 	before := seedCounts(t, tx)
 
 	requireNoError(t, tx.Where("key = ?", "trust_max").Delete(&models.ScoringSetting{}).Error)
-	requireNoError(t, tx.Where("key = ?", "theft").Delete(&models.SafetyOption{}).Error)
+	requireNoError(t, tx.Where("key = ?", "theft").Delete(&models.Aspect{}).Error)
 
 	_, err = s.Seed("owner@example.test", password)
 	requireNoError(t, err)
@@ -362,14 +343,14 @@ func TestSeed_AddsMissing(t *testing.T) {
 func TestSeed_FailureLeavesNothing(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
-	// The options are created last, so everything before them must be undone.
-	requireNoError(t, tx.Exec("ALTER TABLE safety_options RENAME TO safety_options_hidden").Error)
+	// The prices are created last, so everything before them must be undone.
+	requireNoError(t, tx.Exec("ALTER TABLE cat_prices RENAME TO cat_prices_hidden").Error)
 
 	if _, err := s.Seed("owner@example.test", "OwnerSeedPassword123!"); err == nil {
-		t.Fatal("Seed succeeded without the safety_options table")
+		t.Fatal("Seed succeeded without the cat_prices table")
 	}
 
-	requireNoError(t, tx.Exec("ALTER TABLE safety_options_hidden RENAME TO safety_options").Error)
+	requireNoError(t, tx.Exec("ALTER TABLE cat_prices_hidden RENAME TO cat_prices").Error)
 	if got := seedCounts(t, tx); !slices.Equal(got, make([]int64, len(seededTables))) {
 		t.Fatalf("failed seed left rows: %v", got)
 	}

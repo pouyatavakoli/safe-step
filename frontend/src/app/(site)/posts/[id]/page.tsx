@@ -13,7 +13,7 @@ export async function generateMetadata({ params }: PageProps<"/posts/[id]">): Pr
   const [{ id }, locale] = [await params, await getLocale()];
   const t = contentMessages[locale];
   const post = /^\d{1,15}$/.test(id) ? await readApi<Content>(`/contents/${id}`) : null;
-  if (post?.status !== "visible" || (hasMap(post.city_slug) && !hasPlace(post))) return { title: t.kinds.post };
+  if (post?.status !== "visible" || (hasMap(post.city_slug) && !hasPlace(post))) return { title: t.review };
   const city = cityName(post.city_slug, locale);
   return {
     title: post.title || t.postIn(placeName(post, locale)),

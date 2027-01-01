@@ -7,11 +7,11 @@ import (
 	"gorm.io/gorm"
 )
 
-// ListOpenCityNeighborhoods returns every neighborhood of an open city,
-// ordered by name then id. When search is non-empty it is trimmed and matched
+// ListOpenCityNeighborhoods returns every neighborhood of an open city, or of
+// every open city when cityID is 0, ordered by name then id. When search is non-empty it is trimmed and matched
 // as a case-insensitive substring of name or slug, with %, _ and backslash
 // matched literally.
-func ListOpenCityNeighborhoods(tx *gorm.DB, search string) ([]models.Neighborhood, error) {
+func ListOpenCityNeighborhoods(tx *gorm.DB, cityID uint, search string) ([]models.Neighborhood, error) {
 	search = strings.TrimSpace(search)
 	var neighborhoods []models.Neighborhood
 
@@ -20,6 +20,9 @@ func ListOpenCityNeighborhoods(tx *gorm.DB, search string) ([]models.Neighborhoo
 		Where("cities.status = ?", "open").
 		Order("neighborhoods.name ASC, neighborhoods.id ASC")
 
+	if cityID != 0 {
+		query = query.Where("cities.id = ?", cityID)
+	}
 	if search != "" {
 		like := "%" + escapeLike(search) + "%"
 		query = query.Where(
@@ -46,21 +49,6 @@ func GetOpenNeighborhood(tx *gorm.DB, citySlug, slug string) (models.Neighborhoo
 		Where("cities.slug = ? AND cities.status = ? AND neighborhoods.slug = ? AND neighborhoods.status = ?", citySlug, "open", slug, "open").
 		First(&neighborhood).Error
 	return neighborhood, err
-}
-
-// ScoresForNeighborhoods returns the stored scores for the given ids.
-func ScoresForNeighborhoods(tx *gorm.DB, ids []uint) ([]models.NeighborhoodScore, error) {
-	var scores []models.NeighborhoodScore
-	if len(ids) == 0 {
-		return []models.NeighborhoodScore{}, nil
-	}
-	if err := tx.Where("neighborhood_id IN ?", ids).Find(&scores).Error; err != nil {
-		return nil, err
-	}
-	if scores == nil {
-		scores = []models.NeighborhoodScore{}
-	}
-	return scores, nil
 }
 
 // NeighborhoodCountsByCity returns the number of neighborhoods in each city,

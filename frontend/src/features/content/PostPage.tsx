@@ -15,14 +15,14 @@ import { useApi } from "@/lib/useApi";
 import { contentMessages } from "./messages";
 import { PostCard } from "./PostCard";
 
-/** One post on its own page, so people can share it. */
+/** One review on its own page, so people can share it. */
 export function PostPage({ id }: { id: string }) {
   const t = useMessages(contentMessages);
   const nameOf = usePlaceName();
   const { data: post, error, reload, setData } = useApi<Content>(`/contents/${encodeURIComponent(id)}`);
-  // Without these the post still works, so a failure here stays quiet.
+  // Without these the review still works, so a failure here stays quiet.
   const { data: around } = useApi<PostNeighbors>(`/contents/${encodeURIComponent(id)}/neighbors`);
-  const step = (to: PostNeighbor | null | undefined): Step | null => (to ? { name: to.title || t.kinds[to.kind], href: `/posts/${to.id}` } : null);
+  const step = (to: PostNeighbor | null | undefined): Step | null => (to ? { name: to.title || t.review, href: `/posts/${to.id}` } : null);
   if (error instanceof ApiError && error.code === "not_found")
     return (
       <EmptyState title={t.gone}>

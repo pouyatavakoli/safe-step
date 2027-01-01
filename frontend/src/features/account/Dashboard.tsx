@@ -1,13 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useState } from "react";
+import { useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { ButtonLink } from "@/components/Button";
-import { EmptyState } from "@/components/EmptyState";
 import { FormError } from "@/components/FormError";
 import { StatList } from "@/components/Stats";
-import { Loading, LoadError } from "@/components/Status";
 import { Tabs } from "@/components/Tabs";
 import { shared } from "@/components/messages";
 import { EmailStatus } from "@/features/auth/EmailStatus";
@@ -15,24 +13,16 @@ import { careMessages } from "@/features/cats/careMessages";
 import { MyCats } from "@/features/cats/MyCats";
 import { contentMessages } from "@/features/content/messages";
 import { Posts } from "@/features/content/PostList";
-import { PlaceShape } from "@/features/map/PlaceShape";
-import { loneTile } from "@/features/map/tiles";
-import { placePath } from "@/features/cities/cities";
-import { useCity } from "@/features/cities/useCity";
-import { useFullPlaceName } from "@/features/map/usePlaceName";
 import { InstallCard } from "@/features/pwa/InstallCard";
 import { isAdmin } from "@/lib/access";
 import { useFormat, useMessages } from "@/lib/i18n/client";
-import type { Content, Me, PlaceRef, Rating } from "@/lib/types";
-import { useApi } from "@/lib/useApi";
+import type { Content, Me } from "@/lib/types";
 import { usePages } from "@/lib/usePages";
 import { ApplyCard } from "./ApplyCard";
 import { CityPicker } from "./CityPicker";
 import { accountMessages } from "./messages";
 
-type RatedPlace = PlaceRef & { rating: Rating; /** People can only rate open neighbourhoods. */ open: boolean };
-
-const sections = ["posts", "replies", "ratings", "cats"] as const;
+const sections = ["posts", "replies", "cats"] as const;
 
 export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first?: string }) {
   const t = useMessages(accountMessages);
@@ -44,7 +34,6 @@ export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first
   // It stays while people answer, and is gone on the next visit.
   const [askCities] = useState(!me.cities.length);
   const posts = usePages<Content>(`/users/${me.id}/contents?`);
-  const ratings = useApi<RatedPlace[]>("/me/ratings");
 
   return (
     <main id="main" className="page">
@@ -85,7 +74,6 @@ export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first
             [t.karma, format.number(me.post_karma + me.comment_karma)],
             [t.trust, format.number(me.trust_score)],
             [t.contributions, format.number(me.contribution_count)],
-            [t.ratings, ratings.data ? format.number(ratings.data.length) : "–"],
           ]}
         />
         <p className="mt-2 text-sm text-muted">{t.trustHint}</p>
@@ -104,27 +92,13 @@ export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section className="card" aria-label={t.myThings}>
-          <Tabs label={t.myThings} tabs={{ posts: t.posts, replies: t.replies, ratings: t.ratings, cats: care.myCats }} value={tab} onChange={setTab} className="max-[420px]:gap-0 max-[420px]:[&>button]:px-1.5 max-[420px]:[&>button]:text-sm">
+          <Tabs label={t.myThings} tabs={{ posts: t.posts, replies: t.replies, cats: care.myCats }} value={tab} onChange={setTab} className="max-[420px]:gap-0 max-[420px]:[&>button]:px-1.5 max-[420px]:[&>button]:text-sm">
             {tab === "posts" ? (
               <Posts pages={posts} empty={t.noPosts} withPlace />
             ) : tab === "replies" ? (
               <MyReplies id={me.id} />
-            ) : tab === "cats" ? (
-              <MyCats />
-            ) : ratings.error ? (
-              <LoadError error={ratings.error} retry={ratings.reload} />
-            ) : !ratings.data ? (
-              <Loading />
-            ) : ratings.data.length ? (
-              <ul className="divide-y divide-line">
-                {ratings.data.map((rated) => (
-                  <RatedRow key={placePath(rated)} {...rated} />
-                ))}
-              </ul>
             ) : (
-              <EmptyState title={t.noRatings}>
-                <ButtonLink href="/">{t.toMap}</ButtonLink>
-              </EmptyState>
+              <MyCats />
             )}
           </Tabs>
         </section>
@@ -134,37 +108,8 @@ export function Dashboard({ me, first }: { me: Me; /** The tab to open. */ first
   );
 }
 
-function RatedRow({ rating, open, ...place }: RatedPlace) {
-  const t = useMessages(accountMessages);
-  const format = useFormat();
-  const nameOf = useFullPlaceName();
-  return (
-    <li className="flex items-center gap-4 py-3">
-      <span className="h-10 w-12">
-        <Suspense>
-          <RatedShape place={place} />
-        </Suspense>
-      </span>
-      <span className="font-semibold">{nameOf(place)}</span>
-      <span className="ms-auto font-display text-2xl">{format.number(rating.overall)}</span>
-      {open ? (
-        <Link href={`${placePath(place)}&rate=1`} className="link">
-          {t.change}
-        </Link>
-      ) : (
-        <span className="text-sm text-muted">{t.notOpen}</span>
-      )}
-    </li>
-  );
-}
-
 function MyReplies({ id }: { id: number }) {
   const t = useMessages(accountMessages);
   const replies = usePages<Content>(`/users/${id}/contents?kind=replies`);
   return <Posts pages={replies} empty={t.noReplies} withPlace />;
-}
-
-function RatedShape({ place }: { place: PlaceRef }) {
-  const shape = useCity(place.city_slug).find(place.neighborhood_slug);
-  return <PlaceShape place={shape ?? loneTile(place.neighborhood_slug)} className="h-full w-full" />;
 }

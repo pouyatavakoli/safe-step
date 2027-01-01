@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PostList } from "@/features/content/PostList";
-import type { AdminUser, Content, Me, Page } from "@/lib/types";
+import type { AdminUser, Content, Me, Page, Report } from "@/lib/types";
 import { samplePassword } from "@/sample/data";
 import { signIn } from "@/test/api";
 import { adminWith, show } from "@/test/render";
@@ -23,7 +23,7 @@ describe("overview", () => {
   it("shows what needs attention, with links to it", async () => {
     const { me } = signIn("admin");
     show(<Overview />, { me });
-    expect(await screen.findByRole("link", { name: /Open reports\s*3/ })).toHaveAttribute("href", "/admin/reports");
+    expect(await screen.findByRole("link", { name: /Open reports\s*27/ })).toHaveAttribute("href", "/admin/reports");
     expect(screen.getByRole("link", { name: /Neighbourhoods open\s*40/ })).toBeInTheDocument();
     expect(await screen.findByRole("progressbar", { name: "District 1" })).toBeInTheDocument();
   });
@@ -38,8 +38,10 @@ describe("overview", () => {
 });
 
 describe("reports", () => {
-  it("dismisses one and removes the post of another", async () => {
+  it("dismisses one and removes the review of another", async () => {
     const { me, call } = signIn("admin");
+    // Only the three newest, which are about the bazaar.
+    for (const { id } of (call("GET", "/api/admin/reports?limit=100").body as Page<Report>).items.slice(3)) call("POST", `/api/admin/reports/${id}/resolve`, { upheld: false });
     const { user } = show(<Reports />, { me });
     const list = within(await screen.findByRole("list", { name: "Open reports" }));
     expect(list.getAllByRole("button")).toHaveLength(3);
@@ -53,8 +55,8 @@ describe("reports", () => {
     const title = last.querySelector(".line-clamp-1")!.textContent!;
     expect(publicTitles(call)).toContain(title);
     await user.click(last);
-    await user.click(screen.getByRole("button", { name: "Remove post" }));
-    await user.click(within(screen.getByRole("dialog", { name: "Remove this post?" })).getByRole("button", { name: "Remove post" }));
+    await user.click(screen.getByRole("button", { name: "Remove review" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Remove this review?" })).getByRole("button", { name: "Remove review" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Unkind language/ })).not.toBeInTheDocument());
     expect(publicTitles(call)).not.toContain(title);
   });
@@ -63,14 +65,14 @@ describe("reports", () => {
 describe("removing from the page itself", () => {
   it("removes with a reason and restores", async () => {
     const { me, call } = signIn("owner");
-    const { user } = show(<PostList place={{ city_slug: "tehran", neighborhood_slug: "bazaar" }} onNote={vi.fn()} />, { me });
+    const { user } = show(<PostList place={{ city_slug: "tehran", neighborhood_slug: "bazaar" }} />, { me });
     const card = within((await screen.findByRole("heading", { name: "Agree the taxi fare first" })).closest("article")!);
     await user.click(card.getByRole("button", { name: "Remove" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
     expect(screen.getByLabelText("Reason")).toBeInvalid();
     await user.type(screen.getByLabelText("Reason"), "Out of date");
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
-    expect(await card.findByText("An admin removed this post.")).toBeInTheDocument();
+    expect(await card.findByText("An admin removed this.")).toBeInTheDocument();
     expect(publicTitles(call)).not.toContain("Agree the taxi fare first");
 
     await user.click(card.getByRole("button", { name: "Restore" }));
@@ -81,7 +83,7 @@ describe("removing from the page itself", () => {
 
   it("is only for admins with the permission", async () => {
     const { call } = signIn("neda");
-    show(<PostList place={{ city_slug: "tehran", neighborhood_slug: "bazaar" }} onNote={vi.fn()} />, { me: adminWith("users.view") });
+    show(<PostList place={{ city_slug: "tehran", neighborhood_slug: "bazaar" }} />, { me: adminWith("users.view") });
     await screen.findByRole("heading", { name: "Agree the taxi fare first" });
     expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
     expect(call("PATCH", "/api/admin/contents/1", { removed: true, reason: "No" }).status).toBe(403);

@@ -23,15 +23,23 @@ type cityResponse struct {
 	TotalCount int    `json:"total_count"`
 }
 
-// scoreResponse matches the frontend Score type. Nil pointers encode as null.
+// aspectScoreResponse matches the frontend AspectScore type.
+type aspectScoreResponse struct {
+	AspectID    uint    `json:"aspect_id"`
+	Key         string  `json:"key"`
+	Label       string  `json:"label"`
+	Score       float64 `json:"score"`
+	ReviewCount int     `json:"review_count"`
+	Enough      bool    `json:"enough"`
+}
+
+// scoreResponse matches the frontend Score type.
 type scoreResponse struct {
-	Overall     *float64 `json:"overall"`
-	Day         *float64 `json:"day"`
-	Night       *float64 `json:"night"`
-	TheftSafety *float64 `json:"theft_safety"`
-	SoloComfort *float64 `json:"solo_comfort"`
-	Confidence  float64  `json:"confidence"`
-	RatingCount int      `json:"rating_count"`
+	Overall     float64               `json:"overall"`
+	Enough      bool                  `json:"enough"`
+	Confidence  float64               `json:"confidence"`
+	ReviewCount int                   `json:"review_count"`
+	Aspects     []aspectScoreResponse `json:"aspects"`
 }
 
 // mapAreaResponse matches the frontend MapArea type.
@@ -43,21 +51,30 @@ type mapAreaResponse struct {
 	Score  *scoreResponse `json:"score"`
 }
 
-func newScoreResponse(score *models.NeighborhoodScore) *scoreResponse {
-	// Scoring leaves all value pointers nil below min_ratings; the API sends
-	// null for the whole score in that case.
+// newScoreResponse returns nil, which encodes as null, while no review rates
+// anything there.
+func newScoreResponse(score *service.Score) *scoreResponse {
 	if score == nil || score.Overall == nil {
 		return nil
 	}
-	return &scoreResponse{
-		Overall:     score.Overall,
-		Day:         score.Day,
-		Night:       score.Night,
-		TheftSafety: score.TheftSafety,
-		SoloComfort: score.SoloComfort,
+	response := &scoreResponse{
+		Overall:     *score.Overall,
+		Enough:      score.Enough,
 		Confidence:  score.Confidence,
-		RatingCount: score.RatingCount,
+		ReviewCount: score.ReviewCount,
+		Aspects:     make([]aspectScoreResponse, 0, len(score.Aspects)),
 	}
+	for _, aspect := range score.Aspects {
+		response.Aspects = append(response.Aspects, aspectScoreResponse{
+			AspectID:    aspect.AspectID,
+			Key:         aspect.Key,
+			Label:       aspect.Label,
+			Score:       aspect.Score,
+			ReviewCount: aspect.ReviewCount,
+			Enough:      aspect.Enough,
+		})
+	}
+	return response
 }
 
 func (p *placesAPI) listCities(w http.ResponseWriter, _ *http.Request) {
@@ -99,8 +116,6 @@ func (p *placesAPI) listCities(w http.ResponseWriter, _ *http.Request) {
 func (p *placesAPI) mapAreas(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 
-	// MapAreas takes a name/slug search rather than a city slug, so resolve the
-	// city first and filter its areas by city ID.
 	cities, err := p.service.ListCities()
 	if err != nil {
 		p.writeError(w, err)
@@ -118,7 +133,7 @@ func (p *placesAPI) mapAreas(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	areas, err := p.service.MapAreas("")
+	areas, err := p.service.CityMap(city.ID)
 	if err != nil {
 		p.writeError(w, err)
 		return
@@ -126,9 +141,6 @@ func (p *placesAPI) mapAreas(w http.ResponseWriter, r *http.Request) {
 
 	response := make([]mapAreaResponse, 0)
 	for _, area := range areas {
-		if area.Neighborhood.CityID != city.ID {
-			continue
-		}
 		var score *scoreResponse
 		if area.Neighborhood.Status == "open" {
 			score = newScoreResponse(area.Score)
@@ -148,77 +160,24 @@ func (p *placesAPI) mapAreas(w http.ResponseWriter, r *http.Request) {
 	p.writeJSON(w, http.StatusOK, response)
 }
 
-// ratingBody matches the frontend Rating type, in requests and in responses.
-// A missing field stays 0, which the service refuses.
-type ratingBody struct {
-	Overall     int `json:"overall"`
-	DaySafety   int `json:"day_safety"`
-	NightSafety int `json:"night_safety"`
-	TheftRisk   int `json:"theft_risk"`
-	SoloComfort int `json:"solo_comfort"`
-	Familiarity int `json:"familiarity"`
-}
-
-func newRatingBody(rating models.Rating) *ratingBody {
-	return &ratingBody{
-		Overall:     rating.Overall,
-		DaySafety:   rating.DaySafety,
-		NightSafety: rating.NightSafety,
-		TheftRisk:   rating.TheftRisk,
-		SoloComfort: rating.SoloComfort,
-		Familiarity: rating.Familiarity,
-	}
-}
-
-// safetyLineResponse matches the frontend SafetyLine type.
-type safetyLineResponse struct {
-	OptionIDs  []uint `json:"option_ids"`
-	Supporters int    `json:"supporters"`
-	Opposers   int    `json:"opposers"`
-	Confirmed  bool   `json:"confirmed"`
-}
-
 // neighborhoodResponse matches the frontend NeighborhoodDetail type.
 type neighborhoodResponse struct {
 	mapAreaResponse
-	CitySlug string               `json:"city_slug"`
-	Safety   []safetyLineResponse `json:"safety"`
-	MyRating *ratingBody          `json:"my_rating"`
-}
-
-// openNeighborhood returns the neighbourhood in the path. Otherwise it answers
-// the request and returns false.
-func (p *placesAPI) openNeighborhood(w http.ResponseWriter, r *http.Request) (models.Neighborhood, bool) {
-	neighborhood, err := p.service.OpenNeighborhood(r.PathValue("city"), r.PathValue("slug"))
-	if err != nil {
-		p.writeError(w, err)
-		return models.Neighborhood{}, false
-	}
-	return neighborhood, true
+	CitySlug string `json:"city_slug"`
 }
 
 func (p *placesAPI) neighborhood(w http.ResponseWriter, r *http.Request) {
-	if neighborhood, ok := p.openNeighborhood(w, r); ok {
-		p.writeNeighborhood(w, r, neighborhood.ID)
-	}
-}
-
-// writeNeighborhood sends the detail as the current visitor sees it.
-func (p *placesAPI) writeNeighborhood(w http.ResponseWriter, r *http.Request, id uint) {
-	detail, err := p.service.NeighborhoodDetail(id)
+	neighborhood, err := p.service.OpenNeighborhood(r.PathValue("city"), r.PathValue("slug"))
 	if err != nil {
 		p.writeError(w, err)
 		return
 	}
-	// A guest has ID 0.
-	user, _ := currentUser(r.Context())
-	rating, err := p.service.RatingOf(user.ID, id)
+	detail, err := p.service.NeighborhoodDetail(neighborhood.ID)
 	if err != nil {
 		p.writeError(w, err)
 		return
 	}
-
-	response := neighborhoodResponse{
+	p.writeJSON(w, http.StatusOK, neighborhoodResponse{
 		mapAreaResponse: mapAreaResponse{
 			ID:     detail.Neighborhood.ID,
 			Slug:   detail.Neighborhood.Slug,
@@ -227,58 +186,5 @@ func (p *placesAPI) writeNeighborhood(w http.ResponseWriter, r *http.Request, id
 			Score:  newScoreResponse(detail.Score),
 		},
 		CitySlug: r.PathValue("city"),
-		Safety:   make([]safetyLineResponse, 0, len(detail.Safety)),
-	}
-	for _, line := range detail.Safety {
-		response.Safety = append(response.Safety, safetyLineResponse{
-			OptionIDs:  line.OptionIDs,
-			Supporters: line.Supporters,
-			Opposers:   line.Opposers,
-			Confirmed:  line.Confirmed,
-		})
-	}
-	if rating != nil {
-		response.MyRating = newRatingBody(*rating)
-	}
-	p.writeJSON(w, http.StatusOK, response)
-}
-
-func (p *placesAPI) saveRating(w http.ResponseWriter, r *http.Request) {
-	user, _ := currentUser(r.Context())
-	neighborhood, ok := p.openNeighborhood(w, r)
-	if !ok {
-		return
-	}
-	var body ratingBody
-	if err := readJSON(w, r, &body); err != nil {
-		p.writeError(w, err)
-		return
-	}
-	if err := p.service.SaveRating(models.Rating{
-		UserID:         user.ID,
-		NeighborhoodID: neighborhood.ID,
-		Overall:        body.Overall,
-		DaySafety:      body.DaySafety,
-		NightSafety:    body.NightSafety,
-		TheftRisk:      body.TheftRisk,
-		SoloComfort:    body.SoloComfort,
-		Familiarity:    body.Familiarity,
-	}); err != nil {
-		p.writeError(w, err)
-		return
-	}
-	p.writeNeighborhood(w, r, neighborhood.ID)
-}
-
-func (p *placesAPI) deleteRating(w http.ResponseWriter, r *http.Request) {
-	user, _ := currentUser(r.Context())
-	neighborhood, ok := p.openNeighborhood(w, r)
-	if !ok {
-		return
-	}
-	if err := p.service.DeleteRating(user.ID, neighborhood.ID); err != nil {
-		p.writeError(w, err)
-		return
-	}
-	p.writeNeighborhood(w, r, neighborhood.ID)
+	})
 }

@@ -222,7 +222,6 @@ func TestSetting_Default(t *testing.T) {
 		{"trust_max", 3},
 		{"half_life_days", 180},
 		{"min_ratings", 3},
-		{"min_confirmations", 3},
 		{"ban_base_days", 1},
 		{"max_timed_bans", 5},
 		{"min_karma_to_apply", 100},

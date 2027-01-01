@@ -18,8 +18,8 @@ import (
 	httpapi "github.com/pouyatavakoli/safe-step/backend/internal/transport/http"
 )
 
-// sessionCleanupInterval is how often expired sessions are deleted.
-const sessionCleanupInterval = time.Hour
+// cleanupInterval is how often expired sessions and old waiting images are deleted.
+const cleanupInterval = time.Hour
 
 // endedBansInterval is how often the scores are refreshed after bans that ended.
 const endedBansInterval = 10 * time.Minute
@@ -82,7 +82,7 @@ func run(logger *slog.Logger) error {
 	cleanupDone := make(chan struct{})
 	go func() {
 		defer close(cleanupDone)
-		cleanSessions(cleanupCtx, svc, sessionCleanupInterval, logger)
+		cleanUp(cleanupCtx, svc, cleanupInterval, logger)
 	}()
 	defer func() {
 		stopCleanup()
@@ -124,15 +124,19 @@ func refreshEndedBans(ctx context.Context, svc *service.Service, interval time.D
 	}
 }
 
-// cleanSessions deletes expired sessions at once and then every interval,
-// until ctx is cancelled. A failure is logged and tried again next time.
-func cleanSessions(ctx context.Context, svc *service.Service, interval time.Duration, logger *slog.Logger) {
+// cleanUp deletes expired sessions and images that nobody published, at once and
+// then every interval, until ctx is cancelled. A failure is logged and tried
+// again next time.
+func cleanUp(ctx context.Context, svc *service.Service, interval time.Duration, logger *slog.Logger) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
 	for {
 		if err := svc.DeleteExpiredSessions(); err != nil {
 			logger.Error("delete expired sessions", "error", err)
+		}
+		if err := svc.DeleteOldWaitingImages(); err != nil {
+			logger.Error("delete old waiting images", "error", err)
 		}
 		select {
 		case <-ctx.Done():

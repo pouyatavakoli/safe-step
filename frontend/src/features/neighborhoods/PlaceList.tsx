@@ -17,6 +17,7 @@ import { mapMessages } from "@/features/map/messages";
 import { PlaceShape } from "@/features/map/PlaceShape";
 import { usePlaceName } from "@/features/map/usePlaceName";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
+import { enoughScore, knownScore } from "@/lib/score";
 import type { City, MapArea } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { useFilter } from "@/lib/useFilter";
@@ -54,7 +55,9 @@ function CityPlaces({ slug, stored, onCity }: { slug: string; /** The name of th
   const nameOf = usePlaceName();
   const [query, setQuery] = useFilter("q", "");
   const [district, setDistrict] = useFilter("district", "");
-  const [sort, setSort] = useFilter<PlaceSort>("sort", "overall");
+  const [wantedSort, setSort] = useFilter<PlaceSort>("sort", "overall");
+  // An old link may name a score that is gone.
+  const sort = Object.hasOwn(t.sorts, wantedSort) ? wantedSort : "overall";
   const [shown, setShown] = useState(step);
 
   const rows = useMemo(() => {
@@ -128,8 +131,8 @@ function PlaceRow({ city, place, name, area, sort, query }: ListedPlace & { city
   const m = useMessages(mapMessages);
   const format = useFormat();
   const open = area?.status === "open";
-  const score = area?.score;
-  const value = score?.[sort === "name" || sort === "rating_count" ? "overall" : sort] ?? null;
+  const score = knownScore(area?.score);
+  const value = enoughScore(score, sort === "name" || sort === "review_count" ? "overall" : sort);
   return (
     <li>
       <Link href={placePath({ city_slug: city, neighborhood_slug: place.slug })} className="flex min-h-18 items-center gap-4 rounded-xl border border-line bg-paper px-4 py-2.5 hover:border-teal">
@@ -139,7 +142,7 @@ function PlaceRow({ city, place, name, area, sort, query }: ListedPlace & { city
             <Marked text={name} query={query} />
           </strong>{" "}
           <span className="block text-sm text-muted">
-            {[place.district && m.district(format.number(place.district)), score && p.ratings(score.rating_count, format.number(score.rating_count))].filter(Boolean).join(" · ")}
+            {[place.district && m.district(format.number(place.district)), score && p.ratings(score.review_count, format.number(score.review_count))].filter(Boolean).join(" · ")}
           </span>
         </span>{" "}
         <span className="ms-auto shrink-0 text-end">

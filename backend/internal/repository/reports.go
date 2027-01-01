@@ -36,6 +36,35 @@ type ReportRow struct {
 	DecidedBy *string
 }
 
+// CountOpenReportsAbout returns how many open reports there are about each of
+// these content items and people, by their IDs.
+func CountOpenReportsAbout(tx *gorm.DB, contentIDs, userIDs []uint) (contents, users map[uint]int, err error) {
+	count := func(column string, ids []uint) (map[uint]int, error) {
+		counts := make(map[uint]int, len(ids))
+		if len(ids) == 0 {
+			return counts, nil
+		}
+		var rows []struct {
+			ID    uint
+			Count int
+		}
+		err := tx.Model(&models.Report{}).
+			Select(column+" AS id, count(*) AS count").
+			Where("status = ? AND "+column+" IN ?", "open", ids).
+			Group(column).
+			Scan(&rows).Error
+		for _, row := range rows {
+			counts[row.ID] = row.Count
+		}
+		return counts, err
+	}
+	if contents, err = count("content_id", contentIDs); err != nil {
+		return nil, nil, err
+	}
+	users, err = count("target_user_id", userIDs)
+	return contents, users, err
+}
+
 // reportScope starts a query over the reports that match filter. A report about
 // a person needs every city, and disappears when that account is deleted.
 func reportScope(tx *gorm.DB, filter ReportFilter) *gorm.DB {
@@ -118,31 +147,39 @@ func DecideReports(tx *gorm.DB, report models.Report, status string, actorID uin
 }
 
 // ActivityRow is one entry of the moderation log. The slugs are nil when it has
-// no single place (such as a user, a batch of places or a whole city).
+// no single place (such as a user, a batch of places or a whole city). For a
+// content item, Target is its title and ContentBody the start of its text, both
+// maybe empty, and NeighborhoodName is where it is.
 type ActivityRow struct {
 	ID               uint
 	Actor            string
 	Action           string
+	ContentID        *uint
 	Target           string
+	ContentBody      string
+	NeighborhoodName string
 	CitySlug         *string
 	NeighborhoodSlug *string
 	CreatedAt        time.Time
 }
 
 // ListActivity returns the newest entries with one of these actions. Entries
-// about a post must be in scope. A post without a title goes by the name of its
-// neighborhood. Upholding a report about a person has its own entry for the ban.
+// about a content item must be in scope, and never say who wrote it. Upholding a
+// report about a person has its own entry for the ban.
 // Place actions keep their target label in reason. Single-neighborhood place
 // actions carry that neighborhood as place and are limited to the admin's cities
-// like post entries; batch and whole-city actions have no single place and are
+// like content entries; batch and whole-city actions have no single place and are
 // visible in every scope, as in the sample handler.
 func ListActivity(tx *gorm.DB, scope CityScope, actions []string, limit int) ([]ActivityRow, error) {
 	query := tx.Table("moderation_actions AS m").
-		Select(`m.id, actors.display_name AS actor, m.action,
+		Select(`m.id, actors.display_name AS actor, m.action, m.content_id,
 			CASE WHEN m.action LIKE 'neighborhood\_%' OR m.action LIKE 'city\_%'
 				THEN m.reason
-				ELSE COALESCE(NULLIF(contents.title, ''), neighborhoods.name, targets.display_name)
+				WHEN m.content_id IS NOT NULL THEN contents.title
+				ELSE targets.display_name
 			END AS target,
+			COALESCE(left(contents.body, 1000), '') AS content_body,
+			COALESCE(neighborhoods.name, '') AS neighborhood_name,
 			COALESCE(cities.slug, CASE WHEN m.neighborhood_id IS NOT NULL THEN place_cities.slug END) AS city_slug,
 			COALESCE(neighborhoods.slug, place_neighborhoods.slug) AS neighborhood_slug, m.created_at`).
 		Joins("JOIN users AS actors ON actors.id = m.actor_id").

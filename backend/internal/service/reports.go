@@ -97,7 +97,7 @@ var activityNames = map[string]string{
 
 const activityLimit = 8
 
-// Activity returns the latest moderation actions. Actions on a post show only
+// Activity returns the latest moderation actions. Actions on a review or comment show only
 // in the cities where the actor has stats.view.
 func (s *Service) Activity(actorID uint) ([]repository.ActivityRow, error) {
 	scope, err := s.scopeOf(actorID, PermStatsView)
@@ -114,6 +114,9 @@ func (s *Service) Activity(actorID uint) ([]repository.ActivityRow, error) {
 	}
 	for i := range rows {
 		rows[i].Action = activityNames[rows[i].Action]
+		if rows[i].ContentID != nil {
+			rows[i].Target = contentLabel(rows[i].Target, rows[i].ContentBody, rows[i].NeighborhoodName)
+		}
 	}
 	return rows, nil
 }
@@ -164,7 +167,10 @@ type ReportQuery struct {
 // ReportItem is a report with what it is about: Content or User.
 type ReportItem struct {
 	Report repository.ReportRow
-	// Content keeps its text and author when an admin removed it.
+	// OpenReports counts the open reports about the same thing, this one included.
+	OpenReports int
+	// Content keeps its text and author when an admin removed it. The author of
+	// an anonymous review stays hidden.
 	Content *ContentItem
 	User    *AdminUser
 }
@@ -222,7 +228,7 @@ func (s *Service) Reports(actorID uint, q ReportQuery) ([]ReportItem, int, error
 	if err != nil {
 		return nil, 0, mapDBError(err)
 	}
-	contents, err := s.contentItemsFor(contentRows, 0, true)
+	contents, err := s.contentItemsFor(contentRows, actorID, true)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -235,15 +241,24 @@ func (s *Service) Reports(actorID uint, q ReportQuery) ([]ReportItem, int, error
 		return nil, 0, err
 	}
 
+	openAboutContent, openAboutUser, err := repository.CountOpenReportsAbout(s.DB, contentIDs, userIDs)
+	if err != nil {
+		return nil, 0, mapDBError(err)
+	}
+
 	items := make([]ReportItem, 0, len(rows))
 	for _, row := range rows {
 		item := ReportItem{Report: row}
 		if row.ContentID != nil {
+			item.OpenReports = openAboutContent[*row.ContentID]
 			if content, ok := contentByID[*row.ContentID]; ok {
 				item.Content = &content
 			}
-		} else if user, ok := users[*row.TargetUserID]; ok {
-			item.User = &user
+		} else {
+			item.OpenReports = openAboutUser[*row.TargetUserID]
+			if user, ok := users[*row.TargetUserID]; ok {
+				item.User = &user
+			}
 		}
 		items = append(items, item)
 	}

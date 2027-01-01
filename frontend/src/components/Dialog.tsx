@@ -8,7 +8,7 @@ import { CloseButton } from "./CloseButton";
 import { shared } from "./messages";
 
 /** A window over the page. Render it only while it is needed. */
-export function Dialog({ title, actions, unsent = false, onClose, children }: { title: ReactNode; /** There are changes that nobody sent yet, so closing asks first. */ unsent?: boolean; /** Buttons beside the one that closes. */ actions?: ReactNode; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, actions, wide = false, unsent = false, onClose, children }: { title: ReactNode; /** There are changes that nobody sent yet, so closing asks first. */ unsent?: boolean; /** Buttons beside the one that closes. */ actions?: ReactNode; /** For pictures, which need the room. */ wide?: boolean; onClose: () => void; children: ReactNode }) {
   const id = useId();
   const t = useMessages(shared);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -37,7 +37,7 @@ export function Dialog({ title, actions, unsent = false, onClose, children }: { 
         if (unsent) dialog.current.showModal();
         close();
       }}
-      className="m-auto max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] max-w-lg overflow-auto rounded-xl bg-paper p-6 text-ink backdrop:bg-ink/60"
+      className={`m-auto max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] ${wide ? "max-w-5xl" : "max-w-lg"} overflow-auto rounded-xl bg-paper p-6 text-ink backdrop:bg-ink/60`}
     >
       <div className="mb-4 flex items-start justify-between gap-4">
         <h2 id={id} className="text-xl">

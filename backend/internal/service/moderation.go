@@ -240,12 +240,12 @@ func (s *Service) Resolve(actorID, reportID uint, upheld bool) error {
 		var content models.Content
 		var err error
 		if report.ContentID != nil {
-			content, err = repository.GetModerationContentForUpdate(tx, *report.ContentID)
+			content, err = lockContent(tx, *report.ContentID)
 		} else {
-			err = repository.LockUserModeration(tx, *report.TargetUserID)
+			err = mapDBError(repository.LockUserModeration(tx, *report.TargetUserID))
 		}
 		if err != nil {
-			return mapDBError(err)
+			return err
 		}
 
 		report, err = repository.GetReportForUpdate(tx, reportID)
@@ -294,10 +294,24 @@ func (s *Service) applyToContent(tx *gorm.DB, content models.Content, upheld boo
 	if content.Status != from {
 		return nil
 	}
-	return mapDBError(tx.Model(&content).Updates(map[string]any{
-		"status":     to,
-		"updated_at": s.Now(),
-	}).Error)
+	return s.setContentStatus(tx, content, to)
+}
+
+// setContentStatus hides or shows a content item that lockContent locked. The
+// stars and images of a removed review stay, so an admin can show it again.
+func (s *Service) setContentStatus(tx *gorm.DB, content models.Content, status string) error {
+	if err := tx.Model(&models.Content{}).Where("id = ?", content.ID).
+		UpdateColumns(map[string]any{"status": status, "updated_at": s.Now()}).Error; err != nil {
+		return mapDBError(err)
+	}
+	rated, err := repository.HasStars(tx, content.ID)
+	if err != nil {
+		return mapDBError(err)
+	}
+	if !rated {
+		return nil
+	}
+	return s.recalculate(tx, content.NeighborhoodID)
 }
 
 // applyToUser bans a person after an upheld report, or lifts their ban. Without
@@ -331,9 +345,9 @@ func (s *Service) SetRemoved(actorID, contentID uint, removed bool, reason strin
 	}
 
 	return s.DB.Transaction(func(tx *gorm.DB) error {
-		content, err := repository.GetModerationContentForUpdate(tx, contentID)
+		content, err := lockContent(tx, contentID)
 		if err != nil {
-			return mapDBError(err)
+			return err
 		}
 
 		var neighborhood models.Neighborhood
@@ -364,13 +378,8 @@ func (s *Service) SetRemoved(actorID, contentID uint, removed bool, reason strin
 			action = "content_restored"
 		}
 
-		now := s.Now()
-
-		if err := tx.Model(&content).Updates(map[string]any{
-			"status":     status,
-			"updated_at": now,
-		}).Error; err != nil {
-			return mapDBError(err)
+		if err := s.setContentStatus(tx, content, status); err != nil {
+			return err
 		}
 
 		// TODO(T111): turn the removal log into a notification for the author.
@@ -385,7 +394,7 @@ func (s *Service) SetRemoved(actorID, contentID uint, removed bool, reason strin
 			ContentID:    &content.ID,
 			TargetUserID: targetUserID,
 			Reason:       reason,
-			CreatedAt:    now,
+			CreatedAt:    s.Now(),
 		})
 	})
 }
@@ -487,6 +496,15 @@ func (s *Service) banUser(tx *gorm.DB, actorID, userID uint, reason string) (*mo
 		endsAt = &end
 	}
 
+	// Take the locks before the ban points at two users.
+	rated, err := repository.ListRatedNeighborhoodIDsByUser(tx, userID)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	if err := lockForScores(tx, rated); err != nil {
+		return nil, err
+	}
+
 	created := &models.Ban{
 		UserID:     userID,
 		IssuedByID: actorID,
@@ -499,7 +517,7 @@ func (s *Service) banUser(tx *gorm.DB, actorID, userID uint, reason string) (*mo
 		return nil, mapDBError(err)
 	}
 
-	if err := s.RecalculateForUser(tx, userID); err != nil {
+	if err := s.recalculateAll(tx, rated); err != nil {
 		return nil, err
 	}
 
@@ -567,7 +585,7 @@ func (s *Service) liftBan(tx *gorm.DB, actorID, banID uint) error {
 		return mapDBError(err)
 	}
 
-	if err := s.RecalculateForUser(tx, ban.UserID); err != nil {
+	if err := s.recalculateForUser(tx, ban.UserID); err != nil {
 		return err
 	}
 
@@ -580,7 +598,17 @@ func (s *Service) liftBan(tx *gorm.DB, actorID, banID uint) error {
 	})
 }
 
-// RefreshEndedBans makes the ratings of people count again whose ban ended by
+// recalculateForUser recalculates where a person wrote reviews with stars. The
+// caller holds LockUserModeration, so they cannot rate another place meanwhile.
+func (s *Service) recalculateForUser(tx *gorm.DB, userID uint) error {
+	ids, err := repository.ListRatedNeighborhoodIDsByUser(tx, userID)
+	if err != nil {
+		return mapDBError(err)
+	}
+	return s.recalculateAll(tx, ids)
+}
+
+// RefreshEndedBans makes the reviews of people count again whose ban ended by
 // itself. A ban that fails does not stop the others, and is tried again at the
 // next call.
 func (s *Service) RefreshEndedBans() error {
@@ -601,7 +629,7 @@ func (s *Service) RefreshEndedBans() error {
 
 func (s *Service) refreshEndedBan(ban models.Ban, now time.Time) error {
 	return s.DB.Transaction(func(tx *gorm.DB) error {
-		// The same locks in the same order as for a rating or a ban.
+		// The same locks in the same order as for a review or a ban.
 		if err := repository.LockUserModeration(tx, ban.UserID); err != nil {
 			return mapDBError(err)
 		}
@@ -614,14 +642,15 @@ func (s *Service) refreshEndedBan(ban models.Ban, now time.Time) error {
 		if !waiting {
 			return nil
 		}
-		return s.RecalculateForUser(tx, ban.UserID)
+		return s.recalculateForUser(tx, ban.UserID)
 	})
 }
 
 // Stats holds platform-wide or city-scoped administration counts.
 type Stats struct {
-	Users, Ratings, Reviews, OpenReports int64
-	ScoreDistribution                    map[int]int64
+	// RatedReviews is how many of the Reviews have stars.
+	Users, Reviews, RatedReviews, OpenReports int64
+	ScoreDistribution                         map[int]int64
 }
 
 func (s *Service) SearchUsers(actorID uint, query string, limit, offset int) ([]models.User, error) {
@@ -795,7 +824,7 @@ func (s *Service) Stats(actorID uint, cityID *uint) (*Stats, error) {
 			return mapDBError(err)
 		}
 
-		ratings, err := repository.CountRatings(tx, cityID)
+		ratedReviews, err := repository.CountRatedReviews(tx, cityID)
 		if err != nil {
 			return mapDBError(err)
 		}
@@ -822,8 +851,8 @@ func (s *Service) Stats(actorID uint, cityID *uint) (*Stats, error) {
 
 		stats = &Stats{
 			Users:             users,
-			Ratings:           ratings,
 			Reviews:           reviews,
+			RatedReviews:      ratedReviews,
 			OpenReports:       reports,
 			ScoreDistribution: distribution,
 		}
@@ -842,7 +871,7 @@ const minTrustMax = 0.25
 
 // maxWholeSetting is the largest whole-number value that converts safely to
 // int on every Go architecture. Consumers convert settings to int (see
-// min_ratings in recalculate); math.MaxInt32 is exactly representable as
+// min_ratings in scoresOf); math.MaxInt32 is exactly representable as
 // float64, while float64(math.MaxInt64) rounds up to 2^63 and would overflow.
 const maxWholeSetting = float64(math.MaxInt32)
 
@@ -855,7 +884,6 @@ func knownSetting(key string) (wholeNumber bool, known bool) {
 		return false, true
 	case "half_life_days",
 		"min_ratings",
-		"min_confirmations",
 		"ban_base_days",
 		"max_timed_bans",
 		"min_karma_to_apply":
@@ -899,18 +927,6 @@ func (s *Service) SaveSetting(actorID uint, key string, value float64) error {
 			return mapDBError(err)
 		}
 
-		neighborhoodIDs, err := repository.ListAllNeighborhoodIDs(tx)
-		if err != nil {
-			return mapDBError(err)
-		}
-
-		for _, neighborhoodID := range neighborhoodIDs {
-			if err := repository.LockNeighborhoodForScore(
-				tx, neighborhoodID,
-			); err != nil {
-				return mapDBError(err)
-			}
-		}
 		if key == "ban_base_days" || key == "max_timed_bans" {
 			baseDays, err := s.setting(tx, "ban_base_days")
 			if err != nil {
@@ -924,16 +940,14 @@ func (s *Service) SaveSetting(actorID uint, key string, value float64) error {
 				return ErrInvalid
 			}
 		}
-		if err := repository.LockRatersForScore(
-			tx, neighborhoodIDs,
-		); err != nil {
+
+		// Lock every place first: a vote that runs now still has the old value.
+		rated, err := repository.ListRatedNeighborhoodIDs(tx)
+		if err != nil {
 			return mapDBError(err)
 		}
-
-		for _, neighborhoodID := range neighborhoodIDs {
-			if err := s.recalculate(tx, neighborhoodID); err != nil {
-				return err
-			}
+		if err := s.recalculateAll(tx, rated); err != nil {
+			return err
 		}
 
 		return s.logAction(tx, models.ModerationAction{

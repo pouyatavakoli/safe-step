@@ -89,7 +89,7 @@ func TestApplications_OwnerOnly(t *testing.T) {
 	}).Error; err != nil {
 		t.Fatalf("update writer: %v", err)
 	}
-	userTestPost(t, p.svc, p.writer.ID, p.ashford.ID, models.ContentKindPost, models.ContentStatusVisible, testNow)
+	userTestPost(t, p.svc, p.writer.ID, p.ashford.ID, models.ContentKindReview, models.ContentStatusVisible, testNow)
 
 	first := createTeamApplication(t, p.svc, p.writer.ID, "Older application", 180, 2*time.Hour, "pending")
 	secondUser := testutil.User(t, p.svc.DB)

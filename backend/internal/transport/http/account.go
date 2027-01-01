@@ -102,14 +102,6 @@ type linkCityRequest struct {
 	Relationship string `json:"relationship"`
 }
 
-// ratedPlaceResponse matches the frontend RatedPlace type.
-type ratedPlaceResponse struct {
-	CitySlug         string      `json:"city_slug"`
-	NeighborhoodSlug string      `json:"neighborhood_slug"`
-	Rating           *ratingBody `json:"rating"`
-	Open             bool        `json:"open"`
-}
-
 func (a *authAPI) linkCity(w http.ResponseWriter, r *http.Request) {
 	cityID, ok := userPathID(r)
 	if !ok {
@@ -141,25 +133,6 @@ func (a *authAPI) unlinkCity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (a *authAPI) myRatings(w http.ResponseWriter, r *http.Request) {
-	user, _ := currentUser(r.Context())
-	ratings, err := a.service.RatingsByUser(user.ID)
-	if err != nil {
-		a.writeError(w, err)
-		return
-	}
-	places := make([]ratedPlaceResponse, 0, len(ratings))
-	for _, rating := range ratings {
-		places = append(places, ratedPlaceResponse{
-			CitySlug:         rating.CitySlug,
-			NeighborhoodSlug: rating.NeighborhoodSlug,
-			Rating:           newRatingBody(rating.Rating),
-			Open:             rating.Open,
-		})
-	}
-	a.writeJSON(w, http.StatusOK, places)
 }
 
 type applicationRequest struct {

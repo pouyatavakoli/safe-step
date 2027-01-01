@@ -142,7 +142,7 @@ func TestMigrate_ReplacesReportCheck(t *testing.T) {
 	if err := db.Create(neighborhood).Error; err != nil {
 		t.Fatal(err)
 	}
-	content := &models.Content{Kind: models.ContentKindPost, AuthorID: user.ID, NeighborhoodID: neighborhood.ID, Body: "Existing report target"}
+	content := &models.Content{Kind: models.ContentKindReview, AuthorID: user.ID, NeighborhoodID: neighborhood.ID, Body: "Existing report target"}
 	if err := db.Create(content).Error; err != nil {
 		t.Fatal(err)
 	}

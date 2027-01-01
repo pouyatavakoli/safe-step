@@ -176,8 +176,6 @@ func (s *Service) setting(tx *gorm.DB, key string) (float64, error) {
 			return 180, nil
 		case "min_ratings":
 			return 3, nil
-		case "min_confirmations":
-			return 3, nil
 		case "ban_base_days":
 			return 1, nil
 		case "max_timed_bans":

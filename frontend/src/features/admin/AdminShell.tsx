@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUturnLeftIcon, Bars3Icon, AdjustmentsHorizontalIcon, BuildingOffice2Icon, ChatBubbleLeftRightIcon, FlagIcon, HeartIcon, LightBulbIcon, MapIcon, Squares2X2Icon, UserGroupIcon, UsersIcon } from "@heroicons/react/24/outline";
+import { ArrowUturnLeftIcon, Bars3Icon, AdjustmentsHorizontalIcon, BuildingOffice2Icon, ChatBubbleLeftRightIcon, FlagIcon, HeartIcon, MapIcon, Squares2X2Icon, StarIcon, UserGroupIcon, UsersIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ComponentType, type ReactNode } from "react";
@@ -41,7 +41,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     { href: "/admin/posts", label: m.allPosts, icon: ChatBubbleLeftRightIcon, show: needs("content.moderate") },
     { href: "/admin/users", label: m.users, icon: UsersIcon, show: needs("users.view") },
     { href: "/admin/team", label: team.team, icon: UserGroupIcon, show: needs("admins.manage") },
-    { href: "/admin/safety", label: team.safety, icon: LightBulbIcon, show: needs("safety.manage") },
+    { href: "/admin/safety", label: team.safety, icon: StarIcon, show: needs("safety.manage") },
     { href: "/admin/cats", label: cats.admin, icon: HeartIcon, show: needs("donations.manage") },
     { href: "/admin/settings", label: team.settings, icon: AdjustmentsHorizontalIcon, show: needs("settings.manage") },
   ];

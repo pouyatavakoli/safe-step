@@ -1,14 +1,14 @@
 import { cityName, placeName, samePlace } from "@/features/cities/cities";
-import type { DonationEvent, ReportKind, Activity, CatActivity, City, PlaceRef, CatBreed, CatShop, PermissionKey, PlaceStatus, PostKind, PostNeighbors, Rating, Relationship } from "@/lib/types";
+import type { DonationEvent, ReportKind, Activity, CatActivity, City, PlaceRef, CatBreed, CatShop, PermissionKey, PlaceStatus, PostNeighbors, Relationship } from "@/lib/types";
 import { matches } from "@/lib/text";
 import { settingAllows, settingRules } from "@/lib/settings";
 import { catNamePattern, maxCatName } from "@/features/cats/rules";
 import { catStays, sampleToken } from "./data";
-import { getStore, type Store, type StoredCat, type StoredContent, type StoredDonation, type StoredNotification, type StoredReport, type StoredUser } from "./store";
+import { getStore, type Store, type StoredCat, type StoredContent, type StoredDonation, type StoredImage, type StoredNotification, type StoredReport, type StoredUser } from "./store";
 import * as view from "./views";
 
-export type SampleRequest = { method: string; path: string; query?: URLSearchParams; body?: Record<string, unknown>; session?: string; store?: string };
-export type SampleResponse = { status: number; body?: unknown; /** A new session, or null to end it. */ session?: { id: string; days: number } | null };
+export type SampleRequest = { method: string; path: string; query?: URLSearchParams; body?: Record<string, unknown>; /** The body of an upload, which is not JSON. */ file?: Uint8Array<ArrayBuffer>; session?: string; store?: string };
+export type SampleResponse = { status: number; body?: unknown; /** A picture, in place of `body`. */ file?: Uint8Array<ArrayBuffer>; /** A new session, or null to end it. */ session?: { id: string; days: number } | null };
 
 class Refusal extends Error {
   constructor(readonly status: number, readonly code: string) {
@@ -21,7 +21,7 @@ const notAllowed = () => new Refusal(403, "not_allowed");
 const notFound = () => new Refusal(404, "not_found");
 const conflict = () => new Refusal(409, "conflict");
 
-type Context = { store: Store; user?: StoredUser; body: Record<string, unknown>; query: URLSearchParams; session?: string; params: string[] };
+type Context = { store: Store; user?: StoredUser; body: Record<string, unknown>; file?: Uint8Array<ArrayBuffer>; query: URLSearchParams; session?: string; params: string[] };
 type Handler = (c: Context) => SampleResponse;
 const ok = (body: unknown, status = 200): SampleResponse => ({ status, body });
 const done: SampleResponse = { status: 204 };
@@ -93,13 +93,6 @@ const visible = (c: Context, id: string) => {
 const page = (query: URLSearchParams) => ({ limit: Math.min(100, Math.max(1, Number(query.get("limit")) || 20)), offset: Math.max(0, Number(query.get("offset")) || 0) });
 const log = (store: Store, actor: StoredUser, action: Activity["action"], target: string, place: PlaceRef | null = null) =>
   store.activity.unshift({ id: store.nextId++, actor: actor.display_name, action, target, place, created_at: new Date().toISOString() });
-const safeUrl = (value: unknown): string => {
-  const url = text(value, 500);
-  try {
-    if (["http:", "https:"].includes(new URL(url).protocol)) return url;
-  } catch {}
-  throw invalid();
-};
 const password = (value: unknown): string => {
   const bytes = typeof value === "string" ? new TextEncoder().encode(value).length : 0;
   if (bytes < 8 || bytes > 72) throw invalid();
@@ -122,23 +115,67 @@ const hot = (row: StoredContent) => {
 };
 const newContent = (c: Context, user: StoredUser, row: Pick<StoredContent, "kind" | "city_slug" | "neighborhood_slug" | "body"> & Partial<StoredContent>): StoredContent => {
   const full: StoredContent = {
-    id: c.store.nextId++, author_id: user.id, parent_id: null, root_id: null, depth: 0, title: "", url: "", option_ids: [], status: "visible",
+    id: c.store.nextId++, author_id: user.id, parent_id: null, root_id: null, depth: 0, title: "", anonymous: false, aspects: [], status: "visible",
     base_score: 0, votes: new Map(), edited_at: null, created_at: new Date().toISOString(), ...row,
   };
   c.store.contents.push(full);
   return full;
 };
-const noteOptions = (c: Context): number[] => {
-  const ids = Array.isArray(c.body.option_ids) ? (c.body.option_ids as number[]) : [];
-  const active = c.store.dimensions.filter((d) => d.is_active);
-  const chosen = active.map((d) => d.options.filter((o) => o.is_active && ids.includes(o.id)));
-  const matched = chosen.reduce((n, o) => n + o.length, 0);
-  if (matched !== ids.length || matched === 0) throw invalid();
-  active.forEach((d, i) => {
-    if (chosen[i]!.length > 1 || (d.is_required && chosen[i]!.length === 0)) throw invalid();
-  });
-  return ids;
+/** The writer deletes it, with its ratings and images. */
+const deleteContent = (c: Context, row: StoredContent) => {
+  Object.assign(row, { status: "deleted", aspects: [] });
+  setImages(c, row, []);
 };
+const maxImages = 5;
+const maxWaiting = 20;
+const maxImageBytes = 5 * 1024 * 1024;
+const isPicture = (file: Uint8Array) => [[0xff, 0xd8, 0xff], [0x89, 0x50, 0x4e, 0x47]].some((start) => start.every((byte, i) => file[i] === byte));
+const listOf = (value: unknown): unknown[] => {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw invalid();
+  return value;
+};
+/** What somebody sent for a review. `before` is the review that they change. */
+const reviewDraft = (c: Context, user: StoredUser, before?: StoredContent) => {
+  const body = text(c.body.body, 10_000, 0);
+  const aspects = listOf(c.body.aspects).map((one) => {
+    const { aspect_id, stars } = (one ?? {}) as Record<string, unknown>;
+    const aspect = c.store.aspects.find((x) => x.id === aspect_id);
+    if (!aspect || !(aspect.is_active || before?.aspects.some((x) => x.aspect_id === aspect.id))) throw invalid();
+    return { aspect_id: aspect.id, stars: whole(stars, 1, 5) };
+  });
+  const images = listOf(c.body.image_ids).map((id) => {
+    const image = c.store.images.find((x) => x.id === id && x.uploader_id === user.id && (x.content_id === null || x.content_id === before?.id));
+    if (!image) throw invalid();
+    return image;
+  });
+  if (images.length > maxImages || new Set(images).size !== images.length || new Set(aspects.map((x) => x.aspect_id)).size !== aspects.length) throw invalid();
+  if (!body && !aspects.length && !images.length && !before?.title) throw invalid();
+  return { body, aspects, images };
+};
+/** Gives a review exactly these images, in this order. */
+const setImages = (c: Context, row: StoredContent, images: StoredImage[]) => {
+  c.store.images = c.store.images.filter((x) => x.content_id !== row.id || images.includes(x));
+  images.forEach((image, position) => Object.assign(image, { content_id: row.id, position }));
+};
+/** Whether this person may see a picture. */
+const maySee = (c: Context, image: StoredImage): boolean => {
+  if (image.content_id === null) return image.uploader_id === c.user?.id;
+  const row = c.store.contents.find((x) => x.id === image.content_id)!;
+  const area = c.store.areas.find((a) => samePlace(view.refOf(a), row))!;
+  if (row.status === "visible" && view.isOpen(c.store, area)) return true;
+  return c.user !== undefined && (["content.moderate", "reports.review"] as const).some((key) => view.citiesFor(c.store, c.user!, key).has(row.city_slug));
+};
+const allAspects = (store: Store) => [...store.aspects].sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+const aspectLabel = (c: Context, except?: number) => {
+  const label = text(c.body.label, 60);
+  if (c.store.aspects.some((x) => x.id !== except && x.label.toLowerCase() === label.toLowerCase())) throw conflict();
+  return label;
+};
+/** Whether a review rates the aspect with this key. Without a key, all of them do. */
+const ratesAspect = (c: Context, row: StoredContent, key: string | null) => !key || row.aspects.some((x) => c.store.aspects.some((aspect) => aspect.id === x.aspect_id && aspect.key === key));
+/** The name that a search may find. Unnamed reviews have none. */
+const searchName = (store: Store, row: StoredContent) => (row.anonymous ? null : person(store, row.author_id)?.display_name);
 const notify = (c: Context, userId: number, kind: StoredNotification["kind"], about: Partial<StoredNotification> = {}) =>
   c.store.notifications.unshift({
     id: c.store.nextId++, user_id: userId, actor_id: null, kind, read: false, created_at: new Date().toISOString(), content_id: null, place: null, text: "", ...about,
@@ -275,7 +312,10 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     const user = owns(c, c.body.password);
     if (user.role === "owner") throw conflict();
     for (const [id, session] of c.store.sessions) if (session.userId === user.id) c.store.sessions.delete(id);
-    for (const area of c.store.areas) area.ratings.delete(user.id);
+    // Nobody would know whose an unnamed review was, so those go with the account.
+    const gone = c.store.contents.filter((x) => x.author_id === user.id && x.anonymous && x.kind === "review" && x.status !== "deleted");
+    for (const row of gone) deleteContent(c, row);
+    c.store.images = c.store.images.filter((x) => x.uploader_id !== user.id || x.content_id !== null);
     c.store.users = c.store.users.filter((u) => u !== user);
     c.store.cats = c.store.cats.filter((x) => x.owner_id !== user.id);
     c.store.applications = c.store.applications.filter((a) => a.user_id !== user.id);
@@ -293,10 +333,6 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     for (const n of c.store.notifications) if (n.user_id === user.id) n.read = true;
     return done;
   }],
-  ["GET", "/me/ratings", (c) => {
-    const user = signedIn(c);
-    return ok(c.store.areas.filter((a) => a.ratings.has(user.id)).map((a) => ({ ...view.refOf(a), rating: a.ratings.get(user.id), open: view.isOpen(c.store, a) })));
-  }],
   ["POST", "/me/application", (c) => {
     const user = writer(c);
     const message = text(c.body.message, 1000);
@@ -305,7 +341,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     c.store.applications.push({ id: c.store.nextId++, user_id: user.id, message, karma: view.karmaOf(user), status: "pending", created_at: new Date().toISOString() });
     return { status: 201, body: {} };
   }],
-  ["GET", "/users/:id", (c) => ok(view.publicUser(c.store, found(c.store.users.find((u) => u.id === Number(c.params[0])))))],
+  ["GET", "/users/:id", (c) => ok(view.publicUser(c.store, found(c.store.users.find((u) => u.id === Number(c.params[0]))), c.user))],
   ["GET", "/users/:id/contents", (c) => {
     const { limit, offset } = page(c.query);
     const replies = oneOf(c.query.get("kind") ?? "posts", ["posts", "replies"] as const) === "replies";
@@ -313,7 +349,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     // A reply is read on the page of its first post.
     const readable = (x: StoredContent) => (x.kind === "comment") === replies && (!replies || c.store.contents.some((root) => root.id === x.root_id && root.status === "visible"));
     const rows = c.store.contents
-      .filter((x) => x.author_id === Number(c.params[0]) && x.status === "visible" && readable(x) && open.some((place) => samePlace(place, x)))
+      .filter((x) => x.author_id === Number(c.params[0]) && x.status === "visible" && (!x.anonymous || x.author_id === c.user?.id) && readable(x) && open.some((place) => samePlace(place, x)))
       .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
     return ok({ items: rows.slice(offset, offset + limit).map((x) => view.content(c.store, x, c.user)), total: rows.length });
   }],
@@ -327,50 +363,45 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     const city = openCity(c);
     return ok(c.store.areas.filter((a) => a.city_slug === city.slug).map((a) => ({ ...view.mapArea(c.store, a), name: a.name })));
   }],
-  ["GET", "/cities/:city/neighborhoods/:slug", (c) => ok(view.detail(c.store, areaInPath(c), c.user))],
-  ["PUT", "/cities/:city/neighborhoods/:slug/rating", (c) => {
-    const user = writer(c);
-    const area = areaInPath(c);
-    const five = (key: keyof Rating) => whole(c.body[key], 1, 5);
-    area.ratings.set(user.id, {
-      overall: five("overall"), day_safety: five("day_safety"), night_safety: five("night_safety"), theft_risk: five("theft_risk"),
-      solo_comfort: five("solo_comfort"), familiarity: whole(c.body.familiarity, 1, 3),
-    });
-    return ok(view.detail(c.store, area, user));
-  }],
-  ["DELETE", "/cities/:city/neighborhoods/:slug/rating", (c) => {
-    const user = writer(c);
-    const area = areaInPath(c);
-    if (!area.ratings.delete(user.id)) throw notFound();
-    return ok(view.detail(c.store, area, user));
-  }],
-  ["GET", "/safety/dimensions", (c) => ok(c.store.dimensions)],
+  ["GET", "/cities/:city/neighborhoods/:slug", (c) => ok(view.detail(c.store, areaInPath(c)))],
+  ["GET", "/aspects", (c) => ok(allAspects(c.store).filter((aspect) => aspect.is_active))],
 
-  /* Posts */
+  /* Reviews and replies */
   ["GET", "/cities/:city/neighborhoods/:slug/contents", (c) => {
     const area = areaInPath(c);
-    const kind = c.query.get("kind");
+    const aspect = c.query.get("aspect");
     const sort = c.query.get("sort") ?? "hot";
     const { limit, offset } = page(c.query);
     const hasReplies = (id: number) => c.store.contents.some((r) => r.root_id === id && r.status === "visible");
     const rows = c.store.contents
-      .filter((x) => samePlace(x, view.refOf(area)) && x.kind !== "comment" && (!kind || x.kind === kind) && (x.status === "visible" ? matches(wanted(c), x.title, x.body, person(c.store, x.author_id)?.display_name) : !wanted(c)) && (x.status === "visible" || hasReplies(x.id)))
+      .filter((x) => samePlace(x, view.refOf(area)) && x.kind === "review")
+      // A deleted review stays while it has replies, but no filter finds it.
+      .filter((x) => (x.status === "visible" ? ratesAspect(c, x, aspect) && matches(wanted(c), x.title, x.body, searchName(c.store, x)) : !aspect && !wanted(c) && hasReplies(x.id)))
       .sort((a, b) => (sort === "new" ? b.created_at.localeCompare(a.created_at) : sort === "top" ? view.scoreOf(b) - view.scoreOf(a) : hot(b) - hot(a)) || b.id - a.id);
     return ok({ items: rows.slice(offset, offset + limit).map((x) => view.content(c.store, x, c.user)), total: rows.length });
   }],
   ["POST", "/cities/:city/neighborhoods/:slug/contents", (c) => {
     const user = writer(c);
     const area = areaInPath(c);
-    const kind = oneOf(c.body.kind, ["post", "review", "tip", "note", "photo"] as const);
-    const row = newContent(c, user, {
-      kind,
-      ...view.refOf(area),
-      title: kind === "note" ? "" : text(c.body.title, 200, kind === "photo" ? 0 : 1),
-      body: text(c.body.body, 10_000, 0),
-      url: kind === "photo" ? safeUrl(c.body.url) : "",
-      option_ids: kind === "note" ? noteOptions(c) : [],
-    });
+    const { body, aspects, images } = reviewDraft(c, user);
+    const row = newContent(c, user, { kind: "review", ...view.refOf(area), body, aspects });
+    setImages(c, row, images);
     return ok(view.content(c.store, row, user), 201);
+  }],
+  ["POST", "/images", (c) => {
+    const user = writer(c);
+    if (!c.file?.length || c.file.length > maxImageBytes || !isPicture(c.file)) throw invalid();
+    const old = Date.now() - 86_400_000;
+    c.store.images = c.store.images.filter((x) => x.content_id !== null || new Date(x.created_at).getTime() > old);
+    if (c.store.images.filter((x) => x.content_id === null && x.uploader_id === user.id).length >= maxWaiting) throw conflict();
+    const image: StoredImage = { id: c.store.nextId++, uploader_id: user.id, content_id: null, position: 0, data: c.file, url: "", created_at: new Date().toISOString() };
+    c.store.images.push(image);
+    return ok(view.imageOf(image), 201);
+  }],
+  ["GET", "/images/:id", (c) => {
+    const image = found(c.store.images.find((x) => x.id === Number(c.params[0]) && x.data !== null));
+    if (!maySee(c, image)) throw notFound();
+    return { status: 200, file: image.data! };
   }],
   ["GET", "/contents/:id/thread", (c) => {
     const root = found(c.store.contents.find((x) => x.id === Number(c.params[0])));
@@ -401,24 +432,27 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
       .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
     const at = rows.indexOf(row);
     if (at < 0) throw notFound();
-    const beside = (x?: StoredContent) => (x ? { id: x.id, title: x.title, kind: x.kind as PostKind } : null);
+    const beside = (x?: StoredContent) => (x ? { id: x.id, title: x.title || view.startOf(x.body) } : null);
     return ok({ previous: beside(rows[at - 1]), next: beside(rows[at + 1]) } satisfies PostNeighbors);
   }],
   ["PATCH", "/contents/:id", (c) => {
     const user = writer(c);
     const row = visible(c, c.params[0]!);
     if (row.author_id !== user.id) throw notAllowed();
-    const titled = !["note", "comment"].includes(row.kind);
-    const title = titled ? text(c.body.title, 200, row.kind === "photo" ? 0 : 1) : "";
-    const body = text(c.body.body, 10_000, row.kind === "comment" ? 1 : 0);
-    Object.assign(row, { title, body, edited_at: new Date().toISOString() });
+    if (row.kind === "comment") row.body = text(c.body.body, 10_000);
+    else {
+      const { body, aspects, images } = reviewDraft(c, user, row);
+      Object.assign(row, { body, aspects });
+      setImages(c, row, images);
+    }
+    row.edited_at = new Date().toISOString();
     return ok(view.content(c.store, row, user));
   }],
   ["DELETE", "/contents/:id", (c) => {
     const user = writer(c);
     const row = visible(c, c.params[0]!);
     if (row.author_id !== user.id) throw notAllowed();
-    row.status = "deleted";
+    deleteContent(c, row);
     return done;
   }],
   ["PUT", "/contents/:id/vote", (c) => {
@@ -527,7 +561,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   ["GET", "/admin/me", (c) => ok(view.me(c.store, admin(c)))],
   ["GET", "/admin/cities/:city/neighborhoods", (c) => {
     admin(c, "neighborhoods.manage", c.params[0]);
-    return ok(c.store.areas.filter((a) => a.city_slug === c.params[0]).map((a) => ({ id: a.id, slug: a.slug, name: a.name, status: a.status, score: a.base.count || a.ratings.size ? view.score(c.store, a) : null })));
+    return ok(c.store.areas.filter((a) => a.city_slug === c.params[0]).map((a) => ({ id: a.id, slug: a.slug, name: a.name, status: a.status, score: view.score(c.store, a) })));
   }],
   ["PATCH", "/admin/cities/:city/neighborhoods", (c) => {
     const user = admin(c, "neighborhoods.manage", c.params[0]);
@@ -573,7 +607,8 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     return ok(c.store.activity.filter((item) => !item.place || cities.has(item.place.city_slug)).slice(0, 8));
   }],
   ["GET", "/admin/reports", (c) => {
-    const cities = view.citiesFor(c.store, admin(c, "reports.review"), "reports.review");
+    const user = admin(c, "reports.review");
+    const cities = view.citiesFor(c.store, user, "reports.review");
     const [kind, open] = [c.query.get("kind"), c.query.get("status") !== "decided"];
     const { limit, offset } = page(c.query);
     const rows = c.store.reports
@@ -584,7 +619,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
         return matches(wanted(c), reportedName(c.store, r), row?.body, r.reason, r.details, person(c.store, r.reporter_id)?.display_name, ...(place ? placeNames(place) : []));
       })
       .sort((a, b) => (open ? b.created_at.localeCompare(a.created_at) : b.decided_at!.localeCompare(a.decided_at!)) || b.id - a.id);
-    return ok({ items: rows.slice(offset, offset + limit).map((r) => view.report(c.store, r)), total: rows.length });
+    return ok({ items: rows.slice(offset, offset + limit).map((r) => view.report(c.store, r, user)), total: rows.length });
   }],
   ["POST", "/admin/reports/:id/resolve", (c) => {
     const cities = view.citiesFor(c.store, admin(c, "reports.review"), "reports.review");
@@ -635,11 +670,11 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   ["GET", "/admin/contents", (c) => {
     const user = admin(c, "content.moderate");
     const cities = view.citiesFor(c.store, user, "content.moderate");
-    const [kind, status, city] = [c.query.get("kind"), c.query.get("status"), c.query.get("city")];
+    const [kind, status, city, aspect] = ["kind", "status", "city", "aspect"].map((name) => c.query.get(name));
     const { limit, offset } = page(c.query);
     const rows = c.store.contents
-      .filter((x) => x.status !== "deleted" && cities.has(x.city_slug) && (!kind || x.kind === kind) && (!status || x.status === status) && (!city || x.city_slug === city))
-      .filter((x) => matches(wanted(c), x.title, x.body, person(c.store, x.author_id)?.display_name, ...placeNames(x)))
+      .filter((x) => x.status !== "deleted" && cities.has(x.city_slug) && (!kind || x.kind === kind) && (!status || x.status === status) && (!city || x.city_slug === city) && ratesAspect(c, x, aspect ?? null))
+      .filter((x) => matches(wanted(c), x.title, x.body, searchName(c.store, x), ...placeNames(x)))
       .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
     return ok({ items: rows.slice(offset, offset + limit).map((x) => view.fullContent(c.store, x, user)), total: rows.length });
   }],
@@ -818,29 +853,23 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
     c.store.grants = c.store.grants.filter((g) => g !== grant);
     return done;
   }],
-  ["PATCH", "/admin/safety/dimensions/:id", (c) => {
+  ["GET", "/admin/aspects", (c) => {
     admin(c, "safety.manage");
-    const row = found(c.store.dimensions.find((d) => d.id === Number(c.params[0])));
-    if (c.body.label !== undefined) row.label = text(c.body.label, 60);
-    if (typeof c.body.is_active === "boolean") row.is_active = c.body.is_active;
-    if (typeof c.body.is_required === "boolean") row.is_required = c.body.is_required;
-    return done;
+    return ok(allAspects(c.store));
   }],
-  ["POST", "/admin/safety/dimensions/:id/options", (c) => {
+  ["POST", "/admin/aspects", (c) => {
     admin(c, "safety.manage");
-    const row = found(c.store.dimensions.find((d) => d.id === Number(c.params[0])));
-    const label = text(c.body.label, 60);
-    if (row.options.some((o) => o.label === label)) throw conflict();
-    const id = c.store.nextId++;
-    row.options.push({ id, dimension_id: row.id, key: `option_${id}`, label, is_active: true, sort_order: row.options.length + 1 });
-    return { status: 201, body: {} };
+    const label = aspectLabel(c);
+    const id = Math.max(...c.store.aspects.map((x) => x.id)) + 1;
+    c.store.aspects.push({ id, key: `aspect_${id}`, label, is_active: true, sort_order: Math.max(...c.store.aspects.map((x) => x.sort_order)) + 1 });
+    return ok(allAspects(c.store), 201);
   }],
-  ["PATCH", "/admin/safety/options/:id", (c) => {
+  ["PATCH", "/admin/aspects/:id", (c) => {
     admin(c, "safety.manage");
-    const row = found(c.store.dimensions.flatMap((d) => d.options).find((o) => o.id === Number(c.params[0])));
-    if (c.body.label !== undefined) row.label = text(c.body.label, 60);
+    const row = found(c.store.aspects.find((x) => x.id === Number(c.params[0])));
+    if (c.body.label !== undefined) row.label = aspectLabel(c, row.id);
     if (typeof c.body.is_active === "boolean") row.is_active = c.body.is_active;
-    return done;
+    return ok(allAspects(c.store));
   }],
   ["GET", "/admin/settings", (c) => {
     admin(c, "settings.manage");
@@ -867,7 +896,7 @@ export function handleSample(request: SampleRequest): SampleResponse {
     const match = route.method === request.method && route.regex.exec(request.path);
     if (!match) continue;
     try {
-      return route.handler({ store, user, body: request.body ?? {}, query: request.query ?? new URLSearchParams(), session: request.session, params: match.slice(1).map(decodeURIComponent) });
+      return route.handler({ store, user, body: request.body ?? {}, file: request.file, query: request.query ?? new URLSearchParams(), session: request.session, params: match.slice(1).map(decodeURIComponent) });
     } catch (error) {
       if (error instanceof Refusal) return { status: error.status, body: { error: { code: error.code, message: error.code } } };
       throw error;

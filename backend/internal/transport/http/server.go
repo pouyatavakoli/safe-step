@@ -44,7 +44,8 @@ func NewHandler(
 	places := &placesAPI{api: a, service: svc}
 	users := &usersAPI{api: a, service: svc}
 	content := &contentAPI{api: a, service: svc}
-	safety := &safetyAPI{api: a, service: svc}
+	aspects := &aspectsAPI{api: a, service: svc}
+	images := &imagesAPI{api: a, service: svc}
 
 	admin := &adminAPI{api: a, service: svc}
 
@@ -53,8 +54,6 @@ func NewHandler(
 	mux.HandleFunc("GET /api/cities", places.listCities)
 	mux.HandleFunc("GET /api/cities/{slug}/map", places.mapAreas)
 	mux.HandleFunc("GET /api/cities/{city}/neighborhoods/{slug}", places.neighborhood)
-	mux.Handle("PUT /api/cities/{city}/neighborhoods/{slug}/rating", auth.RequireLogin(http.HandlerFunc(places.saveRating)))
-	mux.Handle("DELETE /api/cities/{city}/neighborhoods/{slug}/rating", auth.RequireLogin(http.HandlerFunc(places.deleteRating)))
 	mux.HandleFunc("GET /api/cities/{city}/neighborhoods/{slug}/contents", content.list)
 	mux.Handle("POST /api/cities/{city}/neighborhoods/{slug}/contents", auth.RequireLogin(http.HandlerFunc(content.create)))
 	mux.HandleFunc("GET /api/contents/{id}", content.get)
@@ -69,7 +68,9 @@ func NewHandler(
 	mux.Handle("POST /api/cats/{id}/reports", auth.RequireLogin(http.HandlerFunc(content.reportCat)))
 	mux.HandleFunc("GET /api/users/{id}", users.profile)
 	mux.HandleFunc("GET /api/users/{id}/contents", users.contents)
-	mux.HandleFunc("GET /api/safety/dimensions", safety.dimensions)
+	mux.HandleFunc("GET /api/aspects", aspects.list)
+	mux.Handle("POST /api/images", auth.RequireLogin(http.HandlerFunc(images.upload)))
+	mux.HandleFunc("GET /api/images/{id}", images.read)
 	mux.HandleFunc("POST /api/auth/register", auth.register)
 	mux.HandleFunc("POST /api/auth/login", auth.login)
 	mux.HandleFunc("POST /api/auth/logout", auth.logout)
@@ -81,13 +82,12 @@ func NewHandler(
 	mux.Handle("POST /api/me/delete", auth.RequireLogin(http.HandlerFunc(auth.deleteAccount)))
 	mux.Handle("PUT /api/me/cities/{id}", auth.RequireLogin(http.HandlerFunc(auth.linkCity)))
 	mux.Handle("DELETE /api/me/cities/{id}", auth.RequireLogin(http.HandlerFunc(auth.unlinkCity)))
-	mux.Handle("GET /api/me/ratings", auth.RequireLogin(http.HandlerFunc(auth.myRatings)))
 	mux.Handle("POST /api/me/application", auth.RequireLogin(http.HandlerFunc(auth.apply)))
 	mux.Handle("GET /api/admin/me", auth.RequireAdmin(http.HandlerFunc(auth.me)))
 	mux.Handle("GET /api/admin/stats", auth.RequireAdmin(http.HandlerFunc(admin.stats)))
-	mux.Handle("PATCH /api/admin/safety/dimensions/{id}", auth.RequireAdmin(http.HandlerFunc(admin.updateDimension)))
-	mux.Handle("POST /api/admin/safety/dimensions/{id}/options", auth.RequireAdmin(http.HandlerFunc(admin.addOption)))
-	mux.Handle("PATCH /api/admin/safety/options/{id}", auth.RequireAdmin(http.HandlerFunc(admin.updateOption)))
+	mux.Handle("GET /api/admin/aspects", auth.RequireAdmin(http.HandlerFunc(admin.aspects)))
+	mux.Handle("POST /api/admin/aspects", auth.RequireAdmin(http.HandlerFunc(admin.addAspect)))
+	mux.Handle("PATCH /api/admin/aspects/{id}", auth.RequireAdmin(http.HandlerFunc(admin.updateAspect)))
 	mux.Handle("GET /api/admin/settings", auth.RequireAdmin(http.HandlerFunc(admin.settings)))
 	mux.Handle("PUT /api/admin/settings/{key}", auth.RequireAdmin(http.HandlerFunc(admin.updateSetting)))
 	mux.Handle("GET /api/admin/activity", auth.RequireAdmin(http.HandlerFunc(admin.activity)))

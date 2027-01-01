@@ -30,16 +30,24 @@ type Neighborhood struct {
 	City        City            `gorm:"foreignKey:CityID;constraint:OnDelete:RESTRICT" json:"-"`
 }
 
-// NeighborhoodScore holds the cached scores for one neighborhood.
+// NeighborhoodScore holds the cached overall score of one neighborhood. Overall is
+// null while no review rates anything.
 type NeighborhoodScore struct {
 	NeighborhoodID uint         `gorm:"primaryKey;autoIncrement:false"`
 	Overall        *float64     `gorm:"type:double precision"`
-	Day            *float64     `gorm:"type:double precision"`
-	Night          *float64     `gorm:"type:double precision"`
-	TheftSafety    *float64     `gorm:"type:double precision"`
-	SoloComfort    *float64     `gorm:"type:double precision"`
 	Confidence     float64      `gorm:"type:double precision;not null"`
-	RatingCount    int          `gorm:"type:integer;not null"`
+	ReviewCount    int          `gorm:"type:integer;not null"`
 	ComputedAt     time.Time    `gorm:"not null"`
 	Neighborhood   Neighborhood `gorm:"foreignKey:NeighborhoodID;constraint:OnDelete:CASCADE" json:"-"`
+}
+
+// AspectScore holds the cached score of one aspect of one neighborhood. An aspect
+// that no review rates there has no row.
+type AspectScore struct {
+	NeighborhoodID uint         `gorm:"primaryKey;autoIncrement:false"`
+	AspectID       uint         `gorm:"primaryKey;autoIncrement:false"`
+	Score          float64      `gorm:"type:double precision;not null"`
+	ReviewCount    int          `gorm:"type:integer;not null"`
+	Neighborhood   Neighborhood `gorm:"foreignKey:NeighborhoodID;constraint:OnDelete:CASCADE" json:"-"`
+	Aspect         Aspect       `gorm:"foreignKey:AspectID;constraint:OnDelete:CASCADE" json:"-"`
 }

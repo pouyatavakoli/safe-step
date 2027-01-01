@@ -15,7 +15,7 @@ async function openIsfahan(page: Page) {
   });
   await page.route(/\/api\/(admin\/)?cities\/isfahan\/(map|neighborhoods)$/, (route) => route.fulfill({ json: areas }));
   await page.route(/\/api\/cities\/isfahan\/cats$/, (route) => route.fulfill({ json: [] }));
-  await page.route(/\/api\/cities\/isfahan\/neighborhoods\/old-town$/, (route) => route.fulfill({ json: { ...areas[0]!, city_slug: "isfahan", safety: [], my_rating: null } satisfies NeighborhoodDetail }));
+  await page.route(/\/api\/cities\/isfahan\/neighborhoods\/old-town$/, (route) => route.fulfill({ json: { ...areas[0]!, city_slug: "isfahan" } satisfies NeighborhoodDetail }));
 }
 
 test("a city without shapes works for visitors", async ({ page }) => {
@@ -23,7 +23,7 @@ test("a city without shapes works for visitors", async ({ page }) => {
   await page.goto("/cities");
   await page.getByRole("link", { name: /Isfahan/ }).click();
   await expect(page).toHaveURL(/\/isfahan$/);
-  await expect(page.getByRole("button", { name: /^Old Town, not enough ratings yet/ })).toBeAttached();
+  await expect(page.getByRole("button", { name: /^Old Town, not enough reviews yet/ })).toBeAttached();
   await expect(page.getByRole("contentinfo")).toHaveCount(0);
   const note = page.getByText("These tiles do not show where the neighbourhoods are.");
   await expect(note).toBeVisible();

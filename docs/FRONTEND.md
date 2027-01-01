@@ -18,7 +18,7 @@ Before the first `make web-e2e`, run `npx playwright install chromium` in `front
 ## Tests
 
 - Unit tests stand beside the code in `src/`. They use the sample API through `src/test/api.ts`.
-- `e2e/journeys.spec.ts` follows people through the site: exploring, voting, rating, writing, reporting and running it as an admin.
+- `e2e/journeys.spec.ts` follows people through the site: exploring, voting, writing reviews, reporting and running it as an admin.
 - `e2e/pages.spec.ts` opens every page in English and Persian, on a desktop and a phone. It fails on accessibility problems that WCAG 2.2 AA tools can find, and on pages wider than the screen. Add new pages to its list.
 - `e2e/press.spec.ts` presses every control on every page as a guest, a member and the owner. Each press must change something. Add new pages to its lists.
 - `e2e/text.spec.ts` finds words that are cut or cover each other, at five sizes in both languages.
@@ -116,20 +116,21 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `PATCH /api/me` | Change name and bio |
 | `PUT /api/me/email`, `PUT /api/me/password` | Change them. Both need the current password: 403 when it is wrong |
 | `POST /api/me/sessions/end-others` | Log out every other device |
-| `POST /api/me/delete` | Delete the account. Needs the password. Posts stay with an empty `author` |
+| `POST /api/me/delete` | Delete the account. Needs the password. Reviews and replies stay with an empty `author`, but anonymous reviews are deleted |
 | `PUT /api/me/cities/{id}` | Link to a city |
-| `GET /api/notifications?limit&offset`, `POST /api/notifications/read` | Replies, removed posts and application answers. The second marks all as read. `GET /api/me` holds `unread_count` |
-| `GET /api/me/ratings` | Own ratings. `open` is false while the neighbourhood or its city is locked |
+| `GET /api/notifications?limit&offset`, `POST /api/notifications/read` | Replies, removed reviews and application answers. The second marks all as read. `GET /api/me` holds `unread_count` |
 | `POST /api/me/application` | Apply to become an admin |
-| `GET /api/users/{id}`, `GET /api/users/{id}/contents?kind&limit&offset` | Public profile. `kind` is `posts`, also when it is missing, or `replies` |
-| `GET /api/cities`, `GET /api/cities/{slug}/map` | Cities, and the status and scores of all tiles |
-| `GET /api/cities/{city}/neighborhoods/{slug}` | Scores, safety summary and own rating |
-| `PUT`, `DELETE /api/cities/{city}/neighborhoods/{slug}/rating` | Rate |
-| `GET /api/cities/{city}/neighborhoods/{slug}/contents?kind&sort&limit&offset` | Posts |
-| `POST /api/cities/{city}/neighborhoods/{slug}/contents` | Write |
+| `GET /api/users/{id}`, `GET /api/users/{id}/contents?kind&limit&offset` | Public profile. `kind` is `posts` for reviews, also when it is missing, or `replies`. Only the person sees their own anonymous reviews there |
+| `GET /api/cities`, `GET /api/cities/{slug}/map` | Cities, and the status and scores of all tiles. `score` is null when no review rates anything |
+| `GET /api/aspects` | What a review can rate, in order |
+| `GET /api/cities/{city}/neighborhoods/{slug}` | Overall score and the score of each aspect. `enough` is false while too few reviews count |
+| `GET /api/cities/{city}/neighborhoods/{slug}/contents?aspect&sort&query&limit&offset` | Reviews. `aspect` is a key, such as `phone`, and gives only the reviews that rate it. `sort` is `hot`, `new` or `top` |
+| `POST /api/cities/{city}/neighborhoods/{slug}/contents` | Write a review with `body`, `aspects` and `image_ids`. 400 when all three are empty |
+| `POST /api/images` | Upload one JPEG or PNG as the raw body, at most 5 MB. Answers `{id, url}`. Put the `id` in `image_ids`. 409 when 20 images are waiting |
+| `GET /api/images/{id}` | The picture. 404 for people who may not see it |
 | `GET /api/contents/{id}/thread`, `POST /api/contents/{id}/replies` | Replies |
-| `GET /api/contents/{id}` | One post, for its own page |
-| `PATCH`, `DELETE /api/contents/{id}` | Edit or delete own content |
+| `GET /api/contents/{id}` | One review, for its own page |
+| `PATCH`, `DELETE /api/contents/{id}` | Edit or delete own content. Editing a review sends all of it again, and a reply only its `body` |
 | `PUT /api/contents/{id}/vote` | Vote with `1`, `-1`, or `0` to clear |
 | `POST /api/contents/{id}/reports`, `POST /api/cats/{id}/reports`, `POST /api/users/{id}/reports` | Report with a `reason` and `details`. 409 for the second time, 403 for what is your own |
 | `GET /api/cats/shop` | Prices, lengths of stay, limits for gifts, and the places left in each open neighbourhood |
@@ -143,18 +144,17 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `GET /api/admin/donations?query&status`, `GET /api/admin/donations/{id}` | All donations, and one with its `events` |
 | `POST /api/admin/donations/{id}/delete` | Delete with a `reason`. The record stays |
 | `GET /api/admin/income`, `PUT /api/admin/cats/prices/{breed}` | Money that arrived, and prices |
-| `GET /api/safety/dimensions` | Choices for safety notes |
 | `GET`, `PATCH /api/admin/cities/{city}/neighborhoods` | List, open and lock |
 | `POST /api/admin/cities/{city}/neighborhoods`, `PATCH`, `DELETE /api/admin/cities/{city}/neighborhoods/{id}` | Add up to 500 at once, rename, and delete unused ones |
 | `POST /api/admin/cities`, `PATCH`, `DELETE /api/admin/cities/{id}` | Add, rename, open, lock, and delete empty ones |
 | `GET /api/admin/stats`, `GET /api/admin/activity` | Overview |
-| `GET /api/admin/reports?status&kind&query`, `POST /api/admin/reports/{id}/resolve` | Reports, `open` or `decided`, about a `post`, `cat` or `user`. `upheld` can change later |
-| `GET /api/admin/contents?query&kind&status&city` | All posts and replies in the cities of this admin |
-| `PATCH /api/admin/contents/{id}` | Remove or restore a post, with a reason |
+| `GET /api/admin/reports?status&kind&query&limit&offset`, `POST /api/admin/reports/{id}/resolve` | Reports, `open` or `decided`, about a `post` (a review or reply), `cat` or `user`. `open_reports` counts the open reports about the same thing. `upheld` can change later |
+| `GET /api/admin/contents?query&kind&aspect&status&city&limit&offset` | All reviews and replies in the cities of this admin. `kind` is `review` or `comment` |
+| `PATCH /api/admin/contents/{id}` | Remove or restore a review or reply, with a reason |
 | `GET /api/admin/users?query&status`, `POST`, `DELETE /api/admin/users/{id}/ban` | Users and bans |
 | `GET /api/admin/applications`, `POST /api/admin/applications/{id}/decide` | Applications |
 | `GET /api/admin/team`, `DELETE /api/admin/team/{id}`, `POST /api/admin/team/{id}/grants`, `DELETE /api/admin/grants/{id}` | Admins and their permissions. The first `DELETE` makes an admin an ordinary user |
-| `PATCH /api/admin/safety/dimensions/{id}`, `POST /api/admin/safety/dimensions/{id}/options`, `PATCH /api/admin/safety/options/{id}` | Safety choices |
+| `GET`, `POST /api/admin/aspects`, `PATCH /api/admin/aspects/{id}` | Aspects, also those that are switched off. Add one with a `label`, or change `label` and `is_active`. Each answers with the whole list. 409 when the label exists |
 | `GET /api/admin/settings`, `PUT /api/admin/settings/{key}` | Score settings |
 
 ## Installing and offline
@@ -162,7 +162,7 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 - `features/pwa/sw.js` is the service worker, and `/sw.js` serves it with the time of the build on top. It runs only in production builds. A development server removes a worker that an earlier production run left at the same address.
 - It saves the files under `/_next/static`, and a copy of the offline page in each language. It asks for pages without cookies, so a copy never holds an account.
 - The map of a city that somebody opened is saved too, with the neighbourhoods they opened. `features/pwa/cities.ts` saves a whole city, lists what is on the device and removes it.
-- Only the public addresses in `sw.js` are saved, and without the visitor's own votes and ratings. A new endpoint is never saved until you add it there. Think of accounts first.
+- Only the public addresses in `sw.js` are saved, and without the visitor's own votes. A new endpoint is never saved until you add it there. Think of accounts first.
 - A saved answer has the header `X-Saved-At`. `lib/saved.ts` remembers it, so a page can say how old its scores are. Fresh answers replace saved ones as soon as there is a connection, and `useApi` and `usePages` ask again by themselves.
 - A new version waits until the visitor presses the button in the notice.
 - Logging out also removes the recent searches from the device. Whatever you store on the device for a person belongs there too.

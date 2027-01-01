@@ -1,17 +1,13 @@
 "use client";
 
-import { LockClosedIcon, ShareIcon } from "@heroicons/react/24/outline";
+import { LockClosedIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button } from "@/components/Button";
+import { useState, type ReactNode } from "react";
 import { CloseButton } from "@/components/CloseButton";
 import { Sheet } from "@/components/Sheet";
 import { Steps, type Step } from "@/components/Steps";
 import { Loading, LoadError } from "@/components/Status";
 import { Tabs } from "@/components/Tabs";
-import { shared } from "@/components/messages";
-import { useShare } from "@/components/useShare";
-import { useGate } from "@/components/useGate";
 import { placeApi, placePath, samePlace } from "@/features/cities/cities";
 import { CatsHere } from "@/features/cats/CatsHere";
 import { contentMessages } from "@/features/content/messages";
@@ -19,17 +15,14 @@ import { PostList } from "@/features/content/PostList";
 import type { CityMap, Landmark, Place } from "@/features/map/city";
 import { landmarkPieces } from "@/features/map/landmarks";
 import { mapMessages, type Time } from "@/features/map/messages";
-import { useFullPlaceName } from "@/features/map/usePlaceName";
 import { PlaceShape } from "@/features/map/PlaceShape";
-import { SafetySummary } from "@/features/safety/SafetySummary";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
 import type { Cat, MapArea, NeighborhoodDetail, PlaceRef } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { useFilter } from "@/lib/useFilter";
 import { placeMessages } from "./messages";
 import { nearbyOpen, type Nearby } from "./nearby";
-import { RateDialog } from "./RateDialog";
-import { ScoreTable } from "./ScoreTable";
+import { ScoreBoard } from "./ScoreBoard";
 
 type Props = { city: CityMap; place: Place; locked: boolean; /** Which score the map shows. */ time?: Time; onClose: () => void; /** Called when scores may have changed. */ onChanged: () => void; /** Every cat on the map. */ cats?: readonly Cat[]; onCat?: (cat: Cat) => void; /** The open neighbourhoods before and after this one. */ steps?: { previous: Step; next: Step } | null; /** Every neighbourhood with its status, to suggest open ones near a locked one. */ areas?: readonly MapArea[]; /** Above everything else, for admins. */ admin?: ReactNode };
 
@@ -146,57 +139,33 @@ function Landmarks({ list }: { list: readonly Landmark[] }) {
 function Open({ place, time, onChanged, cats, landmarks }: { place: PlaceRef; time?: Time; onChanged: () => void; cats: ReactNode; landmarks: ReactNode }) {
   const t = useMessages(placeMessages);
   const c = useMessages(contentMessages);
-  const gate = useGate();
-  const share = useShare();
-  const s = useMessages(shared);
-  const nameOf = useFullPlaceName();
-  const [tab, setTab] = useState<"overview" | "posts">("overview");
-  const [rating, setRating] = useState(false);
-  const { data, error, reload, setData } = useApi<NeighborhoodDetail>(placeApi(place));
-
-  // A link such as /tehran?place=bazaar&rate=1 opens the rating window once.
-  const [asked, setAsked] = useFilter("rate", "");
-  const opened = useRef(false);
-  const ready = Boolean(data);
-  useEffect(() => {
-    if (!ready || asked !== "1" || opened.current) return;
-    opened.current = true;
-    gate(() => setRating(true));
-  }, [ready, asked, gate]);
-  function closeRating() {
-    setRating(false);
-    if (asked) setAsked("");
-  }
+  const [tab, setTab] = useState<"reviews" | "around">("reviews");
+  const [aspect, setAspect] = useFilter("aspect", "");
+  const { data, error, reload, refresh } = useApi<NeighborhoodDetail>(placeApi(place));
 
   if (error) return <LoadError error={error} retry={reload} />;
   if (!data) return <Loading />;
   return (
-    <Tabs label={t.sections} tabs={{ overview: t.overview, posts: c.tab }} value={tab} onChange={setTab} className="mb-5">
-      {tab === "posts" ? (
-        <PostList place={place} onNote={reload} />
-      ) : (
+    <Tabs label={t.sections} tabs={{ reviews: c.tab, around: t.around }} value={tab} onChange={setTab} className="mb-5">
+      {/* Hidden and not removed, so the list is still as long as before when somebody comes back to it. */}
+      <div hidden={tab !== "reviews"}>
+        <ScoreBoard score={data.score} shown={time} chosen={aspect} onChoose={setAspect} />
+        <div className="mt-5">
+          <PostList
+            place={place}
+            aspect={aspect}
+            onAspect={setAspect}
+            onScores={() => {
+              refresh();
+              onChanged();
+            }}
+          />
+        </div>
+      </div>
+      {tab === "around" && (
         <div className="grid gap-6">
-          <ScoreTable score={data.score} shown={time} />
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => gate(() => setRating(true))}>{data.my_rating ? t.changeRating : t.rate}</Button>
-            <Button variant="plain" onClick={() => void share(placePath(place), nameOf(place))}>
-              <ShareIcon className="size-5" />
-              {s.share}
-            </Button>
-          </div>
-          <SafetySummary lines={data.safety} />
           {cats}
           {landmarks}
-          {rating && (
-            <RateDialog
-              place={data}
-              onClose={closeRating}
-              onSaved={(place) => {
-                setData(place);
-                onChanged();
-              }}
-            />
-          )}
         </div>
       )}
     </Tabs>

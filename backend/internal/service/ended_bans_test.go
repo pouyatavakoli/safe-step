@@ -10,8 +10,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// endedBanFixture is a neighborhood that four people rated, where the first one
-// had a ban that ended an hour ago. Their rating is still left out of the score.
+// endedBanFixture is a neighborhood that four people reviewed, where the first one
+// had a ban that ended an hour ago. Their review is still left out of the score.
 func endedBanFixture(t *testing.T, tx *gorm.DB, s *Service) (models.User, models.Neighborhood, models.Ban) {
 	t.Helper()
 
@@ -19,10 +19,7 @@ func endedBanFixture(t *testing.T, tx *gorm.DB, s *Service) (models.User, models
 	users := make([]models.User, 4)
 	for i := range users {
 		users[i] = testutil.User(t, tx)
-		requireNoError(t, s.SaveRating(models.Rating{
-			UserID: users[i].ID, NeighborhoodID: neighborhood.ID,
-			Overall: 4, DaySafety: 4, NightSafety: 4, TheftRisk: 2, SoloComfort: 4, Familiarity: 2,
-		}))
+		requireNoError(t, rate(s, users[i].ID, neighborhood.ID, 4))
 	}
 
 	end := s.Now().Add(-time.Hour)
@@ -30,16 +27,14 @@ func endedBanFixture(t *testing.T, tx *gorm.DB, s *Service) (models.User, models
 	during := New(tx)
 	during.Now = func() time.Time { return end.Add(-time.Hour) }
 	requireNoError(t, during.RecalculateScore(neighborhood.ID))
-	requireRatingCount(t, tx, neighborhood.ID, 3)
+	requireReviewCount(t, tx, neighborhood.ID, 3)
 	return users[0], neighborhood, ban
 }
 
-func requireRatingCount(t *testing.T, tx *gorm.DB, neighborhoodID uint, want int) {
+func requireReviewCount(t *testing.T, tx *gorm.DB, neighborhoodID uint, want int) {
 	t.Helper()
-	var score models.NeighborhoodScore
-	requireNoError(t, tx.First(&score, "neighborhood_id = ?", neighborhoodID).Error)
-	if score.RatingCount != want {
-		t.Fatalf("rating count = %d; want %d", score.RatingCount, want)
+	if got := storedScore(t, tx, neighborhoodID).ReviewCount; got != want {
+		t.Fatalf("review count = %d; want %d", got, want)
 	}
 }
 
@@ -50,14 +45,14 @@ func scoresRefreshedAt(t *testing.T, tx *gorm.DB, banID uint) *time.Time {
 	return ban.ScoresRefreshedAt
 }
 
-func TestRefreshEndedBans_CountsRatingsAgain(t *testing.T) {
+func TestRefreshEndedBans_CountsReviewsAgain(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
 	_, neighborhood, ban := endedBanFixture(t, tx, s)
 
 	requireNoError(t, s.RefreshEndedBans())
 
-	requireRatingCount(t, tx, neighborhood.ID, 4)
+	requireReviewCount(t, tx, neighborhood.ID, 4)
 	if at := scoresRefreshedAt(t, tx, ban.ID); at == nil || !at.Equal(s.Now()) {
 		t.Fatalf("scores_refreshed_at = %v; want %v", at, s.Now())
 	}
@@ -111,7 +106,7 @@ func TestRefreshEndedBans_SecondBanStillActive(t *testing.T) {
 	second := testutil.Ban(t, tx, user, &end)
 
 	requireNoError(t, s.RefreshEndedBans())
-	requireRatingCount(t, tx, neighborhood.ID, 3)
+	requireReviewCount(t, tx, neighborhood.ID, 3)
 	if scoresRefreshedAt(t, tx, ban.ID) == nil {
 		t.Fatal("the ended ban still waits")
 	}
@@ -119,7 +114,7 @@ func TestRefreshEndedBans_SecondBanStillActive(t *testing.T) {
 	later := New(tx)
 	later.Now = func() time.Time { return end }
 	requireNoError(t, later.RefreshEndedBans())
-	requireRatingCount(t, tx, neighborhood.ID, 4)
+	requireReviewCount(t, tx, neighborhood.ID, 4)
 	if scoresRefreshedAt(t, tx, second.ID) == nil {
 		t.Fatal("the second ban still waits")
 	}
@@ -147,8 +142,8 @@ func TestRefreshEndedBans_ContinuesAfterFailure(t *testing.T) {
 	if err := s.RefreshEndedBans(); err == nil {
 		t.Fatal("the failure was not reported")
 	}
-	requireRatingCount(t, tx, failing.ID, 3)
-	requireRatingCount(t, tx, working.ID, 4)
+	requireReviewCount(t, tx, failing.ID, 3)
+	requireReviewCount(t, tx, working.ID, 4)
 	if at := scoresRefreshedAt(t, tx, failingBan.ID); at != nil {
 		t.Fatalf("failed ban: scores_refreshed_at = %v; want null", at)
 	}
@@ -158,7 +153,7 @@ func TestRefreshEndedBans_ContinuesAfterFailure(t *testing.T) {
 
 	requireNoError(t, tx.Exec("DROP TRIGGER reject_score_trigger ON neighborhood_scores").Error)
 	requireNoError(t, s.RefreshEndedBans())
-	requireRatingCount(t, tx, failing.ID, 4)
+	requireReviewCount(t, tx, failing.ID, 4)
 }
 
 // Two servers on one database must neither block each other for ever nor fail.
@@ -179,5 +174,5 @@ func TestRefreshEndedBans_TwoServers(t *testing.T) {
 			t.Fatal("RefreshEndedBans did not finish")
 		}
 	}
-	requireRatingCount(t, db, neighborhood.ID, 4)
+	requireReviewCount(t, db, neighborhood.ID, 4)
 }
