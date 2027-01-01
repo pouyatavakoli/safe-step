@@ -5,7 +5,7 @@ type ModerationMessages = {
   reports: string; users: string;
   openReports: string; waiting: string; openPlaces: string; bannedUsers: string;
   latest: string; noActivity: string; did: Record<Activity["action"], (who: string, what: string) => string>; group: (n: string) => string;
-  progress: string; district: (n: string) => string; of: (part: string, all: string) => string;
+  progress: string; noPlaces: string; district: (n: string) => string; of: (part: string, all: string) => string;
   allHandled: string; reportList: string; writtenBy: string; place: string; reportedBy: string; note: string; gone: string; nobody: string;
   removePost: string; removeTitle: string; removeLead: string; dismiss: string; removed: string; dismissed: string;
   openTab: string; decidedTab: string; searchReports: string; kindLabel: string; everyKind: string; kinds: Record<ReportKind, string>; noMatch: string; noDecided: string;
@@ -50,6 +50,7 @@ export const moderationMessages = defineMessages<ModerationMessages>(
     },
     group: (n) => `${n} neighbourhoods`,
     progress: "Open neighbourhoods by district",
+    noPlaces: "No neighbourhoods yet",
     district: (n) => `District ${n}`,
     of: (part, all) => `${part} of ${all}`,
     allHandled: "Every report is handled. Even the cat is resting.",
@@ -165,6 +166,7 @@ export const moderationMessages = defineMessages<ModerationMessages>(
       },
       group: (n) => `${n} محله`,
       progress: "محله‌های باز در هر منطقه",
+      noPlaces: "هنوز محله‌ای ندارد",
       district: (n) => `منطقهٔ ${n}`,
       of: (part, all) => `${part} از ${all}`,
       allHandled: "به همهٔ گزارش‌ها رسیدگی شد. گربه هم دارد استراحت می‌کند.",

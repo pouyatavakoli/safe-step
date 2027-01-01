@@ -40,6 +40,9 @@ const translated: Partial<Record<Locale, Record<string, string>>> = {
 const titleOf = (slug: string) => slug.split("-").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
 export const cityName = (slug: string, locale: Locale, name = titleOf(slug)) => translated[locale]?.[slug] ?? name;
 
+/** The site has its own names for this city in every language, so the name in the API is not what people see. */
+export const hasOwnName = (slug: string) => Object.hasOwn(translated.fa!, slug);
+
 type Names = Record<string, Record<string, [en: string, fa: string, district?: number]>>;
 const namesOf = (city: string) => (names as unknown as Names)[city] ?? {};
 const searches = new Map<string, ReturnType<typeof searchIn<{ slug: string; en: string; fa: string; district?: number }>>>();

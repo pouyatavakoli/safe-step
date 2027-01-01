@@ -78,6 +78,12 @@ const pages: { path: string; as?: string; open?: (page: Page) => Promise<void> }
   { path: "/admin", as: "owner" },
   { path: "/admin/neighborhoods", as: "owner" },
   { path: "/admin/neighborhoods", as: "owner", open: (page) => page.locator("header button").last().click() },
+  { path: "/admin/neighborhoods", as: "owner", open: async (page) => {
+    await page.getByRole("button", { name: /^(Add neighbourhoods|افزودن محله)$/ }).click();
+    await page.getByRole("dialog").getByRole("textbox").fill("Old Town\nبندر");
+    await page.getByRole("dialog").locator("button[type=submit]").click();
+  } },
+  { path: "/admin/neighborhoods?city=isfahan", as: "owner" },
   { path: "/admin/cities", as: "owner", open: (page) => page.locator("header button").last().click() },
   { path: "/admin/reports", as: "owner" },
   { path: "/admin/users", as: "owner" },

@@ -1,24 +1,32 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Suspense, useCallback, useMemo, useState } from "react";
-import { Button } from "@/components/Button";
+import { Suspense, useCallback, useMemo, useState, type ReactNode } from "react";
+import { Button, ButtonLink } from "@/components/Button";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { Select } from "@/components/Field";
 import { Pager } from "@/components/Pager";
 import { SearchField } from "@/components/SearchField";
 import { Loading, LoadError } from "@/components/Status";
 import { Table } from "@/components/Table";
+import { useToast } from "@/components/Toast";
+import { hasPlace } from "@/features/cities/cities";
 import { useCity } from "@/features/cities/useCity";
 import type { CityMap } from "@/features/map/city";
 import { usePlaceName } from "@/features/map/usePlaceName";
 import { ZoomButtons } from "@/features/map/ZoomButtons";
+import { can } from "@/lib/access";
+import { api } from "@/lib/api";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
-import type { MapArea, PlaceStatus } from "@/lib/types";
+import { useSession } from "@/lib/session";
+import type { City, MapArea, PlaceStatus } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { useFilter } from "@/lib/useFilter";
+import { AddPlaces } from "./AddPlaces";
 import { AdminPage } from "./AdminShell";
 import { placeAdminMessages } from "./placeMessages";
+import { RenameDialog } from "./RenameDialog";
 import { useAdminCity } from "./useAdminCity";
 import { StatusBadge } from "./StatusBadge";
 import { other, useSetStatus, type SetStatus } from "./useSetStatus";
@@ -67,24 +75,62 @@ export function Neighborhoods() {
         <Loading />
       ) : (
         <Suspense fallback={<Loading />}>
-          <CityPlaces key={city} slug={city} view={view} />
+          <CityPlaces key={city.slug} at={city} view={view} onCounts={reload} />
         </Suspense>
       )}
     </AdminPage>
   );
 }
 
-function CityPlaces({ slug, view }: { slug: string; view: "table" | "map" }) {
+function CityPlaces({ at, view, onCounts }: { at: City; view: "table" | "map"; /** Called when the number of neighbourhoods has changed. */ onCounts: () => void }) {
   const t = useMessages(placeAdminMessages);
+  const me = useSession();
+  const { slug } = at;
   const { data: areas, error, reload } = useApi<MapArea[]>(`/admin/cities/${slug}/neighborhoods`);
   const city = useCity(slug, areas);
   const setStatus = useSetStatus(slug, reload);
   if (error) return <LoadError error={error} retry={reload} />;
   if (!areas) return <Loading />;
-  if (view === "table") return <PlaceTable city={city} areas={areas} setStatus={setStatus} />;
+  const changed = () => {
+    reload();
+    onCounts();
+  };
+  const add = <AddPlaces city={slug} areas={areas} onAdded={changed} />;
+  if (!areas.length) {
+    return (
+      <div className="card">
+        <EmptyState title={t.noPlacesYet}>
+          <p className="max-w-[44ch]">{t.noPlacesLead}</p>
+          {add}
+        </EmptyState>
+      </div>
+    );
+  }
+  const notice = at.status === "locked" && (
+    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-warn-soft px-4 py-3 text-warn">
+      <p className="flex-1 basis-64">{t.cityLocked}</p>
+      {can(me, "cities.manage") && (
+        <ButtonLink size="sm" variant="plain" href="/admin/cities">
+          {t.toCities}
+        </ButtonLink>
+      )}
+    </div>
+  );
+  if (view === "table") {
+    return (
+      <>
+        {notice}
+        <PlaceTable city={city} areas={areas} setStatus={setStatus} add={add} onChanged={changed} />
+      </>
+    );
+  }
   return (
     <>
-      <p className="mb-3 text-muted">{t.mapHint}</p>
+      {notice}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
+        <p className="text-muted">{t.mapHint}</p>
+        {add}
+      </div>
       <div className="relative h-[calc(100dvh-190px)] min-h-96 overflow-hidden rounded-xl bg-teal">
         <Board
           managing
@@ -99,11 +145,17 @@ function CityPlaces({ slug, view }: { slug: string; view: "table" | "map" }) {
   );
 }
 
-function PlaceTable({ city, areas, setStatus }: { city: CityMap; areas: MapArea[]; setStatus: SetStatus }) {
+type TableProps = { city: CityMap; areas: MapArea[]; setStatus: SetStatus; /** The button that adds neighbourhoods. */ add: ReactNode; /** Called after a new name or a deletion. */ onChanged: () => void };
+
+function PlaceTable({ city, areas, setStatus, add, onChanged }: TableProps) {
   const t = useMessages(placeAdminMessages);
   const format = useFormat();
   const locale = useLocale();
   const placeName = usePlaceName();
+  const toast = useToast();
+  const [renaming, setRenaming] = useState<MapArea | null>(null);
+  const [deleting, setDeleting] = useState<MapArea | null>(null);
+  const pathOf = (area: MapArea) => `/admin/cities/${city.slug}/neighborhoods/${area.id}`;
   const nameOf = useCallback((slug: string) => placeName({ city_slug: city.slug, neighborhood_slug: slug, neighborhood_name: city.find(slug)?.en }), [placeName, city]);
   const [query, setQuery] = useFilter("q", "");
   const [status, setStatusFilter] = useFilter<PlaceStatus | "">("status", "");
@@ -158,6 +210,7 @@ function PlaceTable({ city, areas, setStatus }: { city: CityMap; areas: MapArea[
             </option>
           ))}
         </Select>}
+        <div className="ms-auto self-center max-sm:w-full">{add}</div>
       </div>
 
       {chosen.length > 0 && (
@@ -174,6 +227,11 @@ function PlaceTable({ city, areas, setStatus }: { city: CityMap; areas: MapArea[
           <Button size="sm" variant="plain" onClick={() => setPicked(new Set())}>
             {t.clear}
           </Button>
+          {allPicked && chosen.length < found.length && (
+            <Button size="sm" variant="plain" onClick={() => pick(found.map((area) => area.id), true)}>
+              {t.selectAll(format.number(found.length))}
+            </Button>
+          )}
         </div>
       )}
 
@@ -221,9 +279,20 @@ function PlaceTable({ city, areas, setStatus }: { city: CityMap; areas: MapArea[
                   </td>
                   <td data-label={t.ratings}>{format.number(area.score?.rating_count ?? 0)}</td>
                   <td className="actions">
-                    <Button size="sm" variant="plain" aria-label={isOpen ? t.lockPlace(name) : t.openPlace(name)} onClick={() => void setStatus([area], other(area.status))}>
-                      {isOpen ? t.lock : t.open}
-                    </Button>
+                    <span className="flex flex-wrap justify-end gap-2">
+                      <Button size="sm" variant="plain" aria-label={isOpen ? t.lockPlace(name) : t.openPlace(name)} onClick={() => void setStatus([area], other(area.status))}>
+                        {isOpen ? t.lock : t.open}
+                      </Button>
+                      {/* The site has its own names in two languages for the others, so a new name would not show. */}
+                      {!hasPlace({ city_slug: city.slug, neighborhood_slug: area.slug }) && (
+                        <Button size="sm" variant="plain" aria-label={t.renamePlace(name)} onClick={() => setRenaming(area)}>
+                          {t.rename}
+                        </Button>
+                      )}
+                      <Button size="sm" variant="plain" aria-label={t.deletePlace(name)} onClick={() => setDeleting(area)}>
+                        {t.delete}
+                      </Button>
+                    </span>
                   </td>
                 </tr>
               );
@@ -231,6 +300,33 @@ function PlaceTable({ city, areas, setStatus }: { city: CityMap; areas: MapArea[
           </Table>
           <Pager page={page} pages={pages} onPage={setPage} total={t.total(found.length, format.number(found.length))} />
         </>
+      )}
+      {renaming && (
+        <RenameDialog
+          name={nameOf(renaming.slug)}
+          exists={t.placeNameExists}
+          onClose={() => setRenaming(null)}
+          onSave={async (name) => {
+            await api.patch(pathOf(renaming), { name });
+            toast(t.renamed(name));
+            onChanged();
+          }}
+        />
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title={t.deleteTitle(nameOf(deleting.slug))}
+          action={t.delete}
+          conflict={t.placeInUse}
+          onClose={() => setDeleting(null)}
+          onConfirm={async () => {
+            await api.delete(pathOf(deleting));
+            toast(t.deleted(nameOf(deleting.slug)));
+            onChanged();
+          }}
+        >
+          {t.deleteLead}
+        </ConfirmDialog>
       )}
     </>
   );

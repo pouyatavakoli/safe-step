@@ -22,7 +22,7 @@ export const adminMessages = defineMessages<AdminMessages>(
     noPermissions: "You have no permissions yet. The owner can give you some.",
     everywhere: "Every city",
     permission: {
-      "neighborhoods.manage": "Open and lock neighbourhoods",
+      "neighborhoods.manage": "Add, open and lock neighbourhoods",
       "content.moderate": "Remove and restore posts",
       "reports.review": "Review reports",
       "stats.view": "See statistics",
@@ -50,7 +50,7 @@ export const adminMessages = defineMessages<AdminMessages>(
       noPermissions: "هنوز مجوزی ندارید. مالک سایت می‌تواند به شما مجوز بدهد.",
       everywhere: "همهٔ شهرها",
       permission: {
-        "neighborhoods.manage": "باز و قفل کردن محله‌ها",
+        "neighborhoods.manage": "افزودن، باز و قفل کردن محله‌ها",
         "content.moderate": "حذف و بازگرداندن مطالب",
         "reports.review": "بررسی گزارش‌ها",
         "stats.view": "دیدن آمار",
