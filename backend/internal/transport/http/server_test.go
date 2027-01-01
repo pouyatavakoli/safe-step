@@ -205,3 +205,39 @@ func TestRequestLog_LeavesOutSecrets(t *testing.T) {
 		t.Fatalf("logs hold a secret: %q", logs.String())
 	}
 }
+
+// crossOriginStatus sends a request as a browser does through the front end on
+// plain HTTP: with Origin, without Sec-Fetch-Site, and with the host of the API.
+func crossOriginStatus(site, origin string) int {
+	a := testAPI(io.Discard)
+	a.siteURL = site
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8080/api/test", nil)
+	req.Header.Set("Origin", origin)
+	rec := httptest.NewRecorder()
+	a.middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})).ServeHTTP(rec, req)
+	return rec.Code
+}
+
+func TestCrossOrigin_TrustsSite(t *testing.T) {
+	for site, origin := range map[string]string{
+		"http://192.168.1.10:3000":      "http://192.168.1.10:3000",
+		"http://192.168.1.10:3000/":     "http://192.168.1.10:3000",
+		"https://Safe.Example.test:443": "https://safe.example.test",
+		"http://safe.example.test:80/x": "http://safe.example.test",
+	} {
+		if got := crossOriginStatus(site, origin); got != http.StatusNoContent {
+			t.Errorf("site %s, origin %s = %d; want 204", site, origin, got)
+		}
+	}
+}
+
+func TestCrossOrigin_RefusesOthers(t *testing.T) {
+	const site = "http://192.168.1.10:3000"
+	for _, origin := range []string{"http://192.168.1.10", "https://192.168.1.10:3000", "http://192.168.1.11:3000", "https://evil.example.test", "null"} {
+		if got := crossOriginStatus(site, origin); got != http.StatusForbidden {
+			t.Errorf("origin %s = %d; want 403", origin, got)
+		}
+	}
+}

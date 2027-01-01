@@ -282,6 +282,10 @@ func (s *Service) UpdateOption(actorID, id uint, label *string, isActive *bool) 
 	})
 }
 
+// maxNoteOptions is how many options a note can have. It is far above the number
+// of dimensions, and keeps the query below the limit of PostgreSQL.
+const maxNoteOptions = 100
+
 // CreateNote stores a visible safety note in contents and its choices in
 // safety_note_values. The note body may be empty.
 func (s *Service) CreateNote(
@@ -301,7 +305,8 @@ func (s *Service) CreateNote(
 		if err := s.ensureOpenCity(tx, neighborhoodID); err != nil {
 			return err
 		}
-		if !validText(body) || utf8.RuneCountInString(body) > maxBodyLen || len(optionIDs) == 0 {
+		if !validText(body) || utf8.RuneCountInString(body) > maxBodyLen ||
+			len(optionIDs) == 0 || len(optionIDs) > maxNoteOptions {
 			return ErrInvalid
 		}
 

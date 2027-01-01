@@ -50,6 +50,16 @@ describe("votes", () => {
     expect(down).toHaveAttribute("aria-pressed", "false");
   });
 
+  it("has no arrows on what you wrote", async () => {
+    const { call } = connectSampleApi("neda");
+    call("POST", "/api/cities/tehran/neighborhoods/bazaar/contents", { kind: "tip", title: "My own tip", body: "" });
+    show(list, { me: person() });
+    const mine = within(await post("My own tip"));
+    expect(mine.queryByRole("button", { name: /Vote/ })).not.toBeInTheDocument();
+    expect(mine.getByText("Score")).toBeInTheDocument();
+    expect(within(await post(taxiTip)).getByRole("button", { name: "Vote up" })).toBeInTheDocument();
+  });
+
   it("goes back when the vote fails", async () => {
     const { fetch } = connectSampleApi("neda");
     const { user } = show(list, { me: person() });
@@ -102,6 +112,26 @@ describe("writing", () => {
     await user.click(card.getByRole("button", { name: "Delete" }));
     await user.click(within(screen.getByRole("dialog", { name: "Delete this?" })).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Try the saffron tea" })).not.toBeInTheDocument());
+  });
+
+  it("names the limit of a text that is too long, and sends nothing", async () => {
+    const { fetch } = connectSampleApi("neda");
+    const { user } = show(list, { me: person() });
+    await post(taxiTip);
+    await user.click(screen.getByRole("button", { name: "Write" }));
+    await user.type(screen.getByLabelText("Title"), "Long story");
+    const text = screen.getByLabelText("Text (optional)");
+    fireEvent.change(text, { target: { value: "a".repeat(10_001) } });
+    await user.click(screen.getByRole("button", { name: "Publish" }));
+    expect(text).toBeInvalid();
+    expect(text).toHaveAccessibleDescription(/10,000 characters/);
+    const sent = () => fetch.mock.calls.filter(([, init]) => init?.method === "POST");
+    expect(sent()).toHaveLength(0);
+    // One emoji is one character, and the spaces around the text do not count.
+    fireEvent.change(text, { target: { value: ` ${"🐈".repeat(10_000)} ` } });
+    await user.click(screen.getByRole("button", { name: "Publish" }));
+    await post("Long story");
+    expect(sent()).toHaveLength(1);
   });
 
   it("needs every required choice in a safety note", async () => {
@@ -163,7 +193,7 @@ describe("photos", () => {
       expect(link).toHaveAttribute("rel", "noopener noreferrer nofollow ugc");
     };
     explained();
-    expect(card.getByRole("button", { name: "Vote up" })).toBeInTheDocument();
+    expect(card.getByRole("button", { name: "Edit" })).toBeInTheDocument();
     expect(card.getByRole("button", { name: "Reply" })).toBeInTheDocument();
     unmount();
 

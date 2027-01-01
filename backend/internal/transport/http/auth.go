@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/mail"
@@ -18,6 +19,7 @@ type authAPI struct {
 	cookieSecure bool
 	mailer       mail.Mailer
 	appURL       string
+	background   sync.WaitGroup
 }
 
 // userResponse is what the API says about the logged-in user. It is separate

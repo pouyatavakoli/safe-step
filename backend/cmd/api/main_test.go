@@ -37,7 +37,7 @@ func TestSetupMailer_UnknownFails(t *testing.T) {
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
 
-	if _, err := setupMailer(config.Config{Mailer: "smtp"}, logger); err == nil {
+	if _, err := setupMailer(config.Config{Mailer: "pigeon"}, logger); err == nil {
 		t.Fatal("expected error for unknown MAILER, got nil")
 	}
 	if buf.Len() != 0 {
@@ -47,7 +47,7 @@ func TestSetupMailer_UnknownFails(t *testing.T) {
 
 func TestRun_UnknownMailerStopsAtStartup(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/safestep_test?sslmode=disable")
-	t.Setenv("MAILER", "smtp")
+	t.Setenv("MAILER", "pigeon")
 
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buf, nil))

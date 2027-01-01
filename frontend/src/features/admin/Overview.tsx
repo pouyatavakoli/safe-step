@@ -94,7 +94,7 @@ function LatestActions() {
 
   /** A group of places is stored by its size. */
   function targetOf(item: Activity) {
-    if (item.action !== "opened" && item.action !== "locked") return item.target;
+    if (item.action !== "opened" && item.action !== "locked" && item.action !== "added") return item.target;
     if (/^\d+$/.test(item.target)) return t.group(format.number(Number(item.target)));
     return item.place ? nameOf(item.place) : item.target;
   }

@@ -14,7 +14,7 @@ import { useMessages } from "@/lib/i18n/client";
 import type { Content } from "@/lib/types";
 import { useSubmit } from "@/lib/useSubmit";
 import { contentMessages } from "./messages";
-import { isTitle, limits } from "./rules";
+import { isTitle, isTooLong, limits } from "./rules";
 
 type Props = { content: Content; onClose: () => void };
 
@@ -27,7 +27,7 @@ export function EditDialog({ content, onClose, onSaved }: Props & { onSaved: (co
   const [checked, setChecked] = useState(false);
   const hasTitle = content.kind !== "note" && content.kind !== "comment";
   const titleWrong = hasTitle && !isTitle(title) && !(content.kind === "photo" && !title.trim());
-  const bodyWrong = content.kind === "comment" && !body.trim();
+  const bodyWrong = content.kind === "comment" && !body.trim() ? t.bodyError : isTooLong(body) && t.bodyTooLong;
   const { busy, error, submit } = useSubmit(async () => {
     setChecked(true);
     if (titleWrong || bodyWrong) return;
@@ -38,7 +38,7 @@ export function EditDialog({ content, onClose, onSaved }: Props & { onSaved: (co
     <Dialog title={t.editTitle} unsent={title !== content.title || body !== content.body} onClose={onClose}>
       <form onSubmit={submit} noValidate className="grid gap-4">
         {hasTitle && <TextField label={t.title} value={title} onChange={(e) => setTitle(e.target.value)} error={checked && titleWrong && t.titleError} dir="auto" />}
-        <TextArea label={t.body} value={body} onChange={(e) => setBody(e.target.value)} error={checked && bodyWrong && t.bodyError} dir="auto" />
+        <TextArea label={t.body} value={body} onChange={(e) => setBody(e.target.value)} error={checked && bodyWrong} dir="auto" />
         {Boolean(error) && <FormError>{errorText(error)}</FormError>}
         <Button type="submit" disabled={busy} className="justify-self-start">
           {s.save}
