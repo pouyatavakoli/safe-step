@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -26,8 +27,10 @@ type Config struct {
 	HTTPAddr      string
 	// CookieSecure limits the session cookie to HTTPS. It defaults to true.
 	CookieSecure bool
-	AppURL       string
-	Mailer       string
+	// AppURL is the address of the front end, for links in emails. Requests from
+	// there may change data.
+	AppURL string
+	Mailer string
 }
 
 // Load reads configuration from environment variables, optionally loading a .env
@@ -61,6 +64,9 @@ func Load() (Config, error) {
 	}
 	if cfg.AppURL == "" {
 		cfg.AppURL = defaultAppURL
+	}
+	if site, err := url.Parse(cfg.AppURL); err != nil || site.Hostname() == "" || (site.Scheme != "http" && site.Scheme != "https") {
+		return Config{}, fmt.Errorf("APP_URL must be a full address such as https://example.com, got %q", cfg.AppURL)
 	}
 	if cfg.Mailer == "" {
 		cfg.Mailer = defaultMailer

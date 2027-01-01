@@ -95,7 +95,7 @@ JWT in a cookie would need the same CSRF protection. Keeping a JWT in `localStor
 | `Path` | `/` | The whole site uses one login |
 | Lifetime | 7 or 30 days | Matches the session in the database |
 
-`SameSite` is not enough on its own, so the API also rejects cross-origin requests that change data, using Go's `http.CrossOriginProtection`. That check always allows `GET`, so **a `GET` request must never change data**.
+`SameSite` is not enough on its own, so the API also rejects cross-origin requests that change data, using Go's `http.CrossOriginProtection`. It trusts the address in `APP_URL`. That check always allows `GET`, so **a `GET` request must never change data**.
 
 The browser talks only to Next.js, which forwards `/api` requests to Go. Everything is on one origin, so the cookie needs no CORS setup.
 
