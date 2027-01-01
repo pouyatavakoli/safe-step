@@ -134,6 +134,12 @@ describe("sample rules", () => {
     expect(vote(0)).toEqual({ score: post.score, my_vote: 0 });
   });
 
+  it("refuses a vote on your own post", () => {
+    const session = login("neda");
+    const own = call("POST", "/cities/tehran/neighborhoods/tajrish/contents", { session, body: { kind: "tip", title: "Mine", body: "" } }).body as Content;
+    expect(call("PUT", `/contents/${own.id}/vote`, { session, body: { value: 1 } }).status).toBe(403);
+  });
+
   it("shows no score until there are enough ratings", () => {
     const rating = { overall: 5, day_safety: 5, night_safety: 5, theft_risk: 1, solo_comfort: 5, familiarity: 3 };
     const rate = (name: string) => call("PUT", "/cities/tehran/neighborhoods/jahad/rating", { session: login(name), body: rating }).body as NeighborhoodDetail;
