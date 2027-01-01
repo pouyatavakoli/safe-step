@@ -110,7 +110,7 @@ export function Entry({ content, onChange, details, actions }: { content: Conten
   }
   return (
     <div className="grid grid-cols-[42px_minmax(0,1fr)] gap-3.5">
-      <VoteBox content={content} onChange={(vote) => onChange({ ...content, ...vote })} />
+      <VoteBox content={content} mine={mine} onChange={(vote) => onChange({ ...content, ...vote })} />
       <div className="min-w-0 text-[15px] [overflow-wrap:anywhere]">
         {content.title && (
           <h3 dir="auto" className="text-base leading-snug">
