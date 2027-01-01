@@ -144,7 +144,8 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `GET /api/admin/income`, `PUT /api/admin/cats/prices/{breed}` | Money that arrived, and prices |
 | `GET /api/safety/dimensions` | Choices for safety notes |
 | `GET`, `PATCH /api/admin/cities/{city}/neighborhoods` | List, open and lock |
-| `POST /api/admin/cities`, `PATCH /api/admin/cities/{id}` | Add, open and lock |
+| `POST /api/admin/cities/{city}/neighborhoods`, `PATCH`, `DELETE /api/admin/cities/{city}/neighborhoods/{id}` | Add up to 500 at once, rename, and delete unused ones |
+| `POST /api/admin/cities`, `PATCH`, `DELETE /api/admin/cities/{id}` | Add, rename, open, lock, and delete empty ones |
 | `GET /api/admin/stats`, `GET /api/admin/activity` | Overview |
 | `GET /api/admin/reports?status&kind&query`, `POST /api/admin/reports/{id}/resolve` | Reports, `open` or `decided`, about a `post`, `cat` or `user`. `upheld` can change later |
 | `GET /api/admin/contents?query&kind&status&city` | All posts and replies in the cities of this admin |
@@ -154,8 +155,6 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `GET /api/admin/team`, `DELETE /api/admin/team/{id}`, `POST /api/admin/team/{id}/grants`, `DELETE /api/admin/grants/{id}` | Admins and their permissions. The first `DELETE` makes an admin an ordinary user |
 | `PATCH /api/admin/safety/dimensions/{id}`, `POST /api/admin/safety/dimensions/{id}/options`, `PATCH /api/admin/safety/options/{id}` | Safety choices |
 | `GET /api/admin/settings`, `PUT /api/admin/settings/{key}` | Score settings |
-
-The backend needs one change before it can serve all of this: neighbourhoods have no `status` yet, only cities do.
 
 ## Installing and offline
 

@@ -96,8 +96,12 @@ func NewHandler(
 	mux.Handle("POST /api/admin/reports/{id}/resolve", auth.RequireAdmin(http.HandlerFunc(admin.resolveReport)))
 	mux.Handle("GET /api/admin/cities/{city}/neighborhoods", auth.RequireAdmin(http.HandlerFunc(admin.adminNeighborhoods)))
 	mux.Handle("PATCH /api/admin/cities/{city}/neighborhoods", auth.RequireAdmin(http.HandlerFunc(admin.setNeighborhoodsStatus)))
+	mux.Handle("POST /api/admin/cities/{city}/neighborhoods", auth.RequireAdmin(http.HandlerFunc(admin.addNeighborhoods)))
+	mux.Handle("PATCH /api/admin/cities/{city}/neighborhoods/{id}", auth.RequireAdmin(http.HandlerFunc(admin.renameNeighborhood)))
+	mux.Handle("DELETE /api/admin/cities/{city}/neighborhoods/{id}", auth.RequireAdmin(http.HandlerFunc(admin.deleteNeighborhood)))
 	mux.Handle("POST /api/admin/cities", auth.RequireAdmin(http.HandlerFunc(admin.createCity)))
-	mux.Handle("PATCH /api/admin/cities/{id}", auth.RequireAdmin(http.HandlerFunc(admin.setCityStatus)))
+	mux.Handle("PATCH /api/admin/cities/{id}", auth.RequireAdmin(http.HandlerFunc(admin.updateCity)))
+	mux.Handle("DELETE /api/admin/cities/{id}", auth.RequireAdmin(http.HandlerFunc(admin.deleteCity)))
 	mux.Handle("GET /api/admin/applications", auth.RequireAdmin(http.HandlerFunc(admin.applications)))
 	mux.Handle("POST /api/admin/applications/{id}/decide", auth.RequireAdmin(http.HandlerFunc(admin.decideApplication)))
 	mux.Handle("GET /api/admin/team", auth.RequireAdmin(http.HandlerFunc(admin.team)))
@@ -111,7 +115,10 @@ func NewHandler(
 	mux.HandleFunc("POST /api/auth/email/verify", auth.verifyEmail)
 	mux.HandleFunc("POST /api/auth/email/resend", auth.resendVerification)
 
-	return a.middleware(auth.loadUser(a.routes(mux)))
+	return backgroundHandler{
+		Handler: a.middleware(auth.loadUser(a.routes(mux))),
+		wait:    auth.wait,
+	}
 }
 
 // middleware wraps every request. Logging is outermost, so it also records
@@ -234,6 +241,28 @@ func (p *probeWriter) Header() http.Header         { return p.header }
 func (p *probeWriter) WriteHeader(status int)      { p.status = status }
 func (p *probeWriter) Write(b []byte) (int, error) { return len(b), nil }
 
+// backgroundHandler is a root handler that can wait for work started after a
+// response was sent, such as sending a recovery email.
+type backgroundHandler struct {
+	http.Handler
+	wait func()
+}
+
+func (h backgroundHandler) Wait() { h.wait() }
+
+// waitAtMost runs wait, but gives up after limit.
+func waitAtMost(wait func(), limit time.Duration) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		wait()
+	}()
+	select {
+	case <-done:
+	case <-time.After(limit):
+	}
+}
+
 // NewServer returns a server for handler with every timeout set.
 func NewServer(handler http.Handler, logger *slog.Logger) *http.Server {
 	return &http.Server{
@@ -248,7 +277,12 @@ func NewServer(handler http.Handler, logger *slog.Logger) *http.Server {
 
 // Serve serves on listener until ctx is cancelled, then stops accepting
 // connections and waits up to shutdownTimeout for open requests to finish.
+// It then waits up to shutdownTimeout for background work, so the database
+// stays open for it, but a stuck mail server cannot block the shutdown.
 func Serve(ctx context.Context, server *http.Server, listener net.Listener) error {
+	if worker, ok := server.Handler.(interface{ Wait() }); ok {
+		defer waitAtMost(worker.Wait, shutdownTimeout)
+	}
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(listener) }()
 

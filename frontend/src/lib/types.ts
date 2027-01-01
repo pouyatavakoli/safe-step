@@ -170,7 +170,7 @@ export type Setting = { key: string; value: number };
 export type Activity = {
   id: number;
   actor: string;
-  action: "removed" | "dismissed" | "banned" | "unbanned" | "opened" | "locked" | "restored" | "hidden" | "shown" | "renamed" | "changed" | "deleted_donation" | "removed_admin";
+  action: "removed" | "dismissed" | "banned" | "unbanned" | "opened" | "locked" | "added" | "renamed_place" | "deleted" | "restored" | "hidden" | "shown" | "renamed" | "changed" | "deleted_donation" | "removed_admin";
   target: string;
   /** The neighbourhood that was opened or locked, when it was only one. */
   place: PlaceRef | null;
