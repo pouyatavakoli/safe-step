@@ -142,7 +142,7 @@ func TestMapAreas_OpenCity(t *testing.T) {
 	}
 
 	for i, wantSlug := range []string{"quiet", "river"} {
-		assertKeys(t, rows[i], "id", "slug", "status", "score")
+		assertKeys(t, rows[i], "id", "slug", "name", "status", "score")
 		if rows[i]["slug"] != wantSlug || rows[i]["status"] != "open" {
 			t.Fatalf("area %d = %v, want slug %s status open", i, rows[i], wantSlug)
 		}
