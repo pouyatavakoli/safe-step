@@ -224,17 +224,15 @@ func InvalidateUserTokens(tx *gorm.DB, userID uint, usedAt time.Time) error {
 }
 
 // DeleteUser removes everything that belongs to a user and empties their row.
-// Posts, votes, reports and bans stay, and so does the row they point at.
+// Reviews, comments, votes, reports and bans stay, and so does the row they point at.
 func DeleteUser(tx *gorm.DB, userID uint, now time.Time) error {
 	for _, owned := range []struct {
 		model  any
 		column string
 	}{
-		{&models.Notification{}, "user_id"},
 		{&models.Session{}, "user_id"},
 		{&models.UserToken{}, "user_id"},
 		{&models.UserCity{}, "user_id"},
-		{&models.Rating{}, "user_id"},
 		{&models.Cat{}, "owner_id"},
 		{&models.AdminApplication{}, "user_id"},
 		{&models.AdminGrant{}, "admin_id"},
@@ -243,7 +241,7 @@ func DeleteUser(tx *gorm.DB, userID uint, now time.Time) error {
 			return err
 		}
 	}
-	return tx.Model(&models.User{}).Where("id = ?", userID).Updates(map[string]any{
+	if err := tx.Model(&models.User{}).Where("id = ?", userID).Updates(map[string]any{
 		// Unique, and nobody can register it, because it is no email address.
 		"email":         fmt.Sprintf("deleted:%d", userID),
 		"password_hash": "",
@@ -253,7 +251,12 @@ func DeleteUser(tx *gorm.DB, userID uint, now time.Time) error {
 		"is_verified":   false,
 		"is_admin":      false,
 		"deleted_at":    now,
-	}).Error
+	}).Error; err != nil {
+		return err
+	}
+	// Last, because the change above waits for everybody who is about to notify
+	// this user (LockRecipient).
+	return tx.Where("user_id = ?", userID).Delete(&models.Notification{}).Error
 }
 
 func DeleteUserCity(tx *gorm.DB, userID, cityID uint) error {

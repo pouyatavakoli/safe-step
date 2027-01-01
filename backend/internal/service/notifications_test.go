@@ -111,6 +111,7 @@ func TestNotify_DeletedAccount(t *testing.T) {
 		t.Fatalf("notifications for deleted account = %d; want 0", count)
 	}
 }
+
 func TestNotify_NonexistentUser(t *testing.T) {
 	db := testDB(t)
 	s := testService(db)
@@ -241,7 +242,7 @@ func TestNotifications_RemovedPost(t *testing.T) {
 	neighborhood := testutil.Neighborhood(t, db, city)
 
 	post := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		AuthorID:       author.ID,
 		NeighborhoodID: neighborhood.ID,
 		Title:          "Removed post title",
@@ -268,7 +269,7 @@ func TestNotifications_RemovedPost(t *testing.T) {
 	if items[0].Post == nil {
 		t.Fatal("removed post should remain available in notification")
 	}
-	if items[0].Post.Kind != models.ContentKindPost ||
+	if items[0].Post.Kind != models.ContentKindReview ||
 		items[0].Post.Text != "Removed post title" {
 		t.Fatalf("unexpected post: %+v", items[0].Post)
 	}
@@ -455,7 +456,10 @@ func TestNotify_ConcurrentAccountDeletion(t *testing.T) {
 	deleteTx := db.Begin()
 	requireNoError(t, deleteTx.Error)
 
-	requireNoError(t, repository.LockUserModeration(deleteTx, recipient.ID))
+	if err := repository.DeleteUser(deleteTx, recipient.ID, time.Now()); err != nil {
+		_ = deleteTx.Rollback()
+		t.Fatalf("delete user: %v", err)
+	}
 
 	result := make(chan error, 1)
 	started := make(chan struct{})
@@ -478,11 +482,6 @@ func TestNotify_ConcurrentAccountDeletion(t *testing.T) {
 		_ = deleteTx.Rollback()
 		t.Fatalf("notification finished while deletion lock was held: %v", err)
 	case <-time.After(150 * time.Millisecond):
-	}
-
-	if err := repository.DeleteUser(deleteTx, recipient.ID, time.Now()); err != nil {
-		_ = deleteTx.Rollback()
-		t.Fatalf("delete user: %v", err)
 	}
 
 	requireNoError(t, deleteTx.Commit().Error)
@@ -675,7 +674,7 @@ func TestNotifications_RemovedPostWithoutTitle(t *testing.T) {
 	body := strings.Repeat("a", 70) + " " + strings.Repeat("b", 20)
 
 	post := models.Content{
-		Kind:           models.ContentKindNote,
+		Kind:           models.ContentKindReview,
 		AuthorID:       author.ID,
 		NeighborhoodID: neighborhood.ID,
 		Title:          "",
@@ -703,7 +702,7 @@ func TestNotifications_RemovedPostWithoutTitle(t *testing.T) {
 		t.Fatal("removed content must have post details")
 	}
 
-	if items[0].Post.Kind != models.ContentKindNote {
+	if items[0].Post.Kind != models.ContentKindReview {
 		t.Fatalf("post kind = %q; want note", items[0].Post.Kind)
 	}
 
@@ -797,6 +796,7 @@ func TestNotify_PreservesText(t *testing.T) {
 		t.Fatalf("text = %q; want %q", items[0].Text, original)
 	}
 }
+
 func TestNotify_NULDoesNotAbortTransaction(t *testing.T) {
 	db := testDB(t)
 	s := testService(db)
@@ -829,6 +829,7 @@ func TestNotify_NULDoesNotAbortTransaction(t *testing.T) {
 		t.Fatalf("notifications = %d; want 1", count)
 	}
 }
+
 func TestResolve_NotifiesWriterOnCommentRemoval(t *testing.T) {
 	db := testDB(t)
 	s := testService(db)
@@ -839,12 +840,12 @@ func TestResolve_NotifiesWriterOnCommentRemoval(t *testing.T) {
 	reporter := testutil.User(t, db)
 
 	post := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: area.ID,
 		Title:          "Original post",
 		Body:           "Body",
 	}
-	requireNoError(t, s.CreateContent(postAuthor.ID, &post))
+	requireNoError(t, createReview(s, postAuthor.ID, &post))
 
 	comment, err := s.Reply(commentAuthor.ID, post.ID, "Reported comment")
 	requireNoError(t, err)

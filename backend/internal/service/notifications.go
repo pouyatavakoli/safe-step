@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -37,6 +38,8 @@ type NotificationItem struct {
 	Post      *NotificationPost  `json:"post"`
 }
 
+// notify stores a notification in the transaction of what it is about. A deleted
+// account gets none.
 func (s *Service) notify(tx *gorm.DB, notification models.Notification) error {
 	if tx == nil || notification.UserID == 0 {
 		return ErrInvalid
@@ -67,15 +70,12 @@ func (s *Service) notify(tx *gorm.DB, notification models.Notification) error {
 	if notification.Kind != "reply" {
 		notification.ActorID = nil
 	}
-	if err := repository.LockUserModeration(tx, notification.UserID); err != nil {
-		return mapDBError(err)
-	}
 
-	var recipient models.User
-	if err := tx.Unscoped().First(&recipient, notification.UserID).Error; err != nil {
+	deleted, err := repository.LockRecipient(tx, notification.UserID)
+	if err != nil {
 		return mapDBError(err)
 	}
-	if recipient.DeletedAt.Valid {
+	if deleted {
 		return nil
 	}
 
@@ -164,13 +164,9 @@ func (s *Service) Notifications(userID uint, limit, offset int) ([]NotificationI
 
 		if row.Kind == "post_removed" && row.ContentID != nil {
 			if content, ok := contents[*row.ContentID]; ok {
-				postText := content.Title
-				if postText == "" {
-					postText = notificationExcerpt(content.Body)
-				}
 				item.Post = &NotificationPost{
 					Kind: content.Kind,
-					Text: postText,
+					Text: contentLabel(content.Title, content.Body, content.Neighborhood.Name),
 				}
 			}
 		}
@@ -179,6 +175,18 @@ func (s *Service) Notifications(userID uint, limit, offset int) ([]NotificationI
 	}
 
 	return items, int(total), nil
+}
+
+// contentLabel names a content item: by its title, by the start of its text, or
+// by its neighborhood when it has only stars or images.
+func contentLabel(title, body, neighborhood string) string {
+	if title != "" {
+		return title
+	}
+	if body = strings.TrimSpace(body); body != "" {
+		return notificationExcerpt(body)
+	}
+	return neighborhood
 }
 
 func notificationExcerpt(value string) string {
