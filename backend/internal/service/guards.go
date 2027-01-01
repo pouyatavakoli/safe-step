@@ -15,12 +15,13 @@ const (
 	PermStatsView           = "stats.view"
 
 	// Global-only permissions
-	PermCitiesManage   = "cities.manage"
-	PermUsersView      = "users.view"
-	PermUsersBan       = "users.ban"
-	PermSafetyManage   = "safety.manage"
-	PermSettingsManage = "settings.manage"
-	PermAdminsManage   = "admins.manage"
+	PermCitiesManage    = "cities.manage"
+	PermUsersView       = "users.view"
+	PermUsersBan        = "users.ban"
+	PermSafetyManage    = "safety.manage"
+	PermSettingsManage  = "settings.manage"
+	PermDonationsManage = "donations.manage"
+	PermAdminsManage    = "admins.manage"
 )
 
 func (s *Service) ensureCanWrite(tx *gorm.DB, userID uint) error {
@@ -138,6 +139,7 @@ func isGlobalOnlyPermission(perm string) bool {
 		PermUsersBan,
 		PermSafetyManage,
 		PermSettingsManage,
+		PermDonationsManage,
 		PermAdminsManage:
 		return true
 	default:
@@ -156,6 +158,7 @@ func isKnownPermission(perm string) bool {
 		PermUsersBan,
 		PermSafetyManage,
 		PermSettingsManage,
+		PermDonationsManage,
 		PermAdminsManage:
 		return true
 	default:

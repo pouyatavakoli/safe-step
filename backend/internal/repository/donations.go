@@ -73,3 +73,82 @@ func ListCatDonors(tx *gorm.DB) ([]CatDonor, error) {
 		Scan(&rows).Error
 	return rows, err
 }
+
+// DonationRow is a donation with the names of the giver and of who deleted it.
+type DonationRow struct {
+	models.Donation
+	PersonName    string
+	PersonDeleted bool
+	DeletedByName string
+}
+
+func donationRowsQuery(tx *gorm.DB) *gorm.DB {
+	return tx.Table("donations").
+		Select(`donations.*, people.display_name AS person_name,
+			people.deleted_at IS NOT NULL AS person_deleted,
+			COALESCE(deleters.display_name, '') AS deleted_by_name`).
+		Joins("JOIN users AS people ON people.id = donations.user_id").
+		Joins("LEFT JOIN users AS deleters ON deleters.id = donations.deleted_by_id").
+		Joins("LEFT JOIN cats ON cats.id = donations.cat_id").
+		Joins("LEFT JOIN neighborhoods ON neighborhoods.id = cats.neighborhood_id").
+		Joins("LEFT JOIN cities ON cities.id = neighborhoods.city_id")
+}
+
+// ListAdminDonations returns one page of the donations, newest first, and how
+// many match. A status leaves out the deleted ones, except deleted itself.
+func ListAdminDonations(tx *gorm.DB, search, status string, limit, offset int) ([]DonationRow, int64, error) {
+	matching := func() *gorm.DB {
+		query := donationRowsQuery(tx)
+		switch status {
+		case "":
+		case "deleted":
+			query = query.Where("donations.deleted_at IS NOT NULL")
+		default:
+			query = query.Where("donations.deleted_at IS NULL AND donations.status = ?", status)
+		}
+		if search != "" {
+			query = query.Where(`concat_ws(chr(10), donations.id, people.display_name, cats.name, neighborhoods.name, cities.name)
+				ILIKE ? ESCAPE '\'`, "%"+escapeLike(search)+"%")
+		}
+		return query
+	}
+	var total int64
+	if err := tx.Table("(?) AS found", matching()).Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	rows := []DonationRow{}
+	err := matching().Order("donations.created_at DESC, donations.id DESC").Limit(limit).Offset(offset).Scan(&rows).Error
+	return rows, total, err
+}
+
+// GetAdminDonation returns one donation of anybody, deleted ones too.
+func GetAdminDonation(tx *gorm.DB, donationID uint) (DonationRow, error) {
+	var row DonationRow
+	err := donationRowsQuery(tx).Where("donations.id = ?", donationID).Take(&row).Error
+	return row, err
+}
+
+// DeleteDonation marks a donation as deleted. Its row stays for the accounts.
+func DeleteDonation(tx *gorm.DB, donationID, actorID uint, reason string, now time.Time) error {
+	return tx.Model(&models.Donation{}).Where("id = ?", donationID).Updates(map[string]any{
+		"deleted_at": now, "deleted_by_id": actorID, "delete_reason": reason,
+	}).Error
+}
+
+// PaidDonations is the money that arrived, in toman.
+type PaidDonations struct {
+	Month, Total, Gifts int64
+}
+
+// SumPaidDonations adds up the paid donations, deleted ones too. Month counts
+// those that were paid from start until before end.
+func SumPaidDonations(tx *gorm.DB, start, end time.Time) (PaidDonations, error) {
+	var sums PaidDonations
+	err := tx.Model(&models.Donation{}).
+		Select(`COALESCE(sum(amount) FILTER (WHERE finished_at >= ? AND finished_at < ?), 0) AS month,
+			COALESCE(sum(amount), 0) AS total,
+			COALESCE(sum(amount) FILTER (WHERE kind = 'gift'), 0) AS gifts`, start, end).
+		Where("status = ?", "paid").
+		Scan(&sums).Error
+	return sums, err
+}

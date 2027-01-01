@@ -93,6 +93,11 @@ var activityNames = map[string]string{
 	"city_added":           "added",
 	"city_renamed":         "renamed_place",
 	"city_deleted":         "deleted",
+	"cat_changed":          "changed",
+	"cat_hidden":           "hidden",
+	"cat_shown":            "shown",
+	"cat_report_dismissed": "dismissed",
+	"donation_deleted":     "deleted_donation",
 }
 
 const activityLimit = 8
@@ -164,7 +169,7 @@ type ReportQuery struct {
 	Limit, Offset int
 }
 
-// ReportItem is a report with what it is about: Content or User.
+// ReportItem is a report with what it is about: Content, User or Cat.
 type ReportItem struct {
 	Report repository.ReportRow
 	// OpenReports counts the open reports about the same thing, this one included.
@@ -173,6 +178,7 @@ type ReportItem struct {
 	// an anonymous review stays hidden.
 	Content *ContentItem
 	User    *AdminUser
+	Cat     *AdminCat
 }
 
 // Reports returns one page of the reports that the actor may review, and the
@@ -216,11 +222,14 @@ func (s *Service) Reports(actorID uint, q ReportQuery) ([]ReportItem, int, error
 		return nil, 0, mapDBError(err)
 	}
 
-	var contentIDs, userIDs []uint
+	var contentIDs, userIDs, catIDs []uint
 	for _, row := range rows {
-		if row.ContentID != nil {
+		switch {
+		case row.ContentID != nil:
 			contentIDs = append(contentIDs, *row.ContentID)
-		} else {
+		case row.CatID != nil:
+			catIDs = append(catIDs, *row.CatID)
+		default:
 			userIDs = append(userIDs, *row.TargetUserID)
 		}
 	}
@@ -241,7 +250,20 @@ func (s *Service) Reports(actorID uint, q ReportQuery) ([]ReportItem, int, error
 		return nil, 0, err
 	}
 
-	openAboutContent, openAboutUser, err := repository.CountOpenReportsAbout(s.DB, contentIDs, userIDs)
+	cats, err := adminCatsByID(s.DB, catIDs)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	openAboutContent, err := repository.CountOpenReportsAbout(s.DB, "content_id", contentIDs)
+	if err != nil {
+		return nil, 0, mapDBError(err)
+	}
+	openAboutUser, err := repository.CountOpenReportsAbout(s.DB, "target_user_id", userIDs)
+	if err != nil {
+		return nil, 0, mapDBError(err)
+	}
+	openAboutCat, err := repository.CountOpenReportsAbout(s.DB, "cat_id", catIDs)
 	if err != nil {
 		return nil, 0, mapDBError(err)
 	}
@@ -249,12 +271,18 @@ func (s *Service) Reports(actorID uint, q ReportQuery) ([]ReportItem, int, error
 	items := make([]ReportItem, 0, len(rows))
 	for _, row := range rows {
 		item := ReportItem{Report: row}
-		if row.ContentID != nil {
+		switch {
+		case row.ContentID != nil:
 			item.OpenReports = openAboutContent[*row.ContentID]
 			if content, ok := contentByID[*row.ContentID]; ok {
 				item.Content = &content
 			}
-		} else {
+		case row.CatID != nil:
+			item.OpenReports = openAboutCat[*row.CatID]
+			if cat, ok := cats[*row.CatID]; ok {
+				item.Cat = &cat
+			}
+		default:
 			item.OpenReports = openAboutUser[*row.TargetUserID]
 			if user, ok := users[*row.TargetUserID]; ok {
 				item.User = &user

@@ -443,8 +443,8 @@ func TestAdminTeam_ListsAdmins(t *testing.T) {
 		t.Fatalf("owner row = %v", ownerRow)
 	}
 	ownerPerms := teamPermissions(ownerRow)
-	if len(ownerPerms) != 10 {
-		t.Fatalf("owner permissions = %d, want 10", len(ownerPerms))
+	if len(ownerPerms) != 11 {
+		t.Fatalf("owner permissions = %d, want 11", len(ownerPerms))
 	}
 	for _, perm := range ownerPerms {
 		if perm["id"].(float64) >= 0 || perm["city_id"] != nil || perm["city_slug"] != nil {
@@ -663,7 +663,7 @@ func TestGrant_CityOnGlobalKey(t *testing.T) {
 
 	globalOnlyKeys := []string{
 		service.PermCitiesManage, service.PermUsersView, service.PermUsersBan,
-		service.PermSafetyManage, service.PermSettingsManage, service.PermAdminsManage,
+		service.PermSafetyManage, service.PermSettingsManage, service.PermDonationsManage, service.PermAdminsManage,
 	}
 	for _, key := range globalOnlyKeys {
 		ensureTeamPermission(t, p.svc, key)

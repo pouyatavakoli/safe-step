@@ -23,7 +23,8 @@ type ReportFilter struct {
 	// Kind is post, cat or user. Empty means every kind.
 	Kind   string
 	Search string
-	// HideAbout leaves out the reports about this person and what they wrote.
+	// HideAbout leaves out the reports about this person, what they wrote and
+	// their cats.
 	// Zero leaves out nothing.
 	HideAbout uint
 }
@@ -38,32 +39,26 @@ type ReportRow struct {
 }
 
 // CountOpenReportsAbout returns how many open reports there are about each of
-// these content items and people, by their IDs.
-func CountOpenReportsAbout(tx *gorm.DB, contentIDs, userIDs []uint) (contents, users map[uint]int, err error) {
-	count := func(column string, ids []uint) (map[uint]int, error) {
-		counts := make(map[uint]int, len(ids))
-		if len(ids) == 0 {
-			return counts, nil
-		}
-		var rows []struct {
-			ID    uint
-			Count int
-		}
-		err := tx.Model(&models.Report{}).
-			Select(column+" AS id, count(*) AS count").
-			Where("status = ? AND "+column+" IN ?", "open", ids).
-			Group(column).
-			Scan(&rows).Error
-		for _, row := range rows {
-			counts[row.ID] = row.Count
-		}
-		return counts, err
+// these IDs. The column says what they are: content_id, target_user_id or cat_id.
+func CountOpenReportsAbout(tx *gorm.DB, column string, ids []uint) (map[uint]int, error) {
+	counts := make(map[uint]int, len(ids))
+	if len(ids) == 0 {
+		return counts, nil
 	}
-	if contents, err = count("content_id", contentIDs); err != nil {
-		return nil, nil, err
+	var rows []struct {
+		ID    uint
+		Count int
 	}
-	users, err = count("target_user_id", userIDs)
-	return contents, users, err
+	about := clause.Column{Name: column}
+	err := tx.Model(&models.Report{}).
+		Select("? AS id, count(*) AS count", about).
+		Where("status = ? AND ? IN ?", "open", about, ids).
+		Group(column).
+		Scan(&rows).Error
+	for _, row := range rows {
+		counts[row.ID] = row.Count
+	}
+	return counts, err
 }
 
 // reportScope starts a query over the reports that match filter. A report about
@@ -74,15 +69,16 @@ func reportScope(tx *gorm.DB, filter ReportFilter) *gorm.DB {
 		Joins("LEFT JOIN users AS deciders ON deciders.id = reports.resolved_by_id").
 		Joins("LEFT JOIN users AS targets ON targets.id = reports.target_user_id").
 		Joins("LEFT JOIN contents ON contents.id = reports.content_id").
-		Joins("LEFT JOIN neighborhoods ON neighborhoods.id = contents.neighborhood_id").
+		Joins("LEFT JOIN cats ON cats.id = reports.cat_id").
+		Joins("LEFT JOIN neighborhoods ON neighborhoods.id = COALESCE(contents.neighborhood_id, cats.neighborhood_id)").
 		Joins("LEFT JOIN cities ON cities.id = neighborhoods.city_id").
 		Where("(reports.target_user_id IS NULL OR targets.deleted_at IS NULL)")
 	if !filter.Scope.All {
 		query = query.Where("neighborhoods.city_id IN ?", filter.Scope.IDs)
 	}
 	if filter.HideAbout != 0 {
-		query = query.Where("reports.target_user_id IS DISTINCT FROM ? AND contents.author_id IS DISTINCT FROM ?",
-			filter.HideAbout, filter.HideAbout)
+		query = query.Where(`reports.target_user_id IS DISTINCT FROM ? AND contents.author_id IS DISTINCT FROM ?
+			AND cats.owner_id IS DISTINCT FROM ?`, filter.HideAbout, filter.HideAbout, filter.HideAbout)
 	}
 	if filter.Decided {
 		query = query.Where("reports.status != ?", "open")
@@ -95,11 +91,10 @@ func reportScope(tx *gorm.DB, filter ReportFilter) *gorm.DB {
 	case "user":
 		query = query.Where("reports.target_user_id IS NOT NULL")
 	case "cat":
-		// There are no reports about cats until T113 adds their table.
-		query = query.Where("1 = 0")
+		query = query.Where("reports.cat_id IS NOT NULL")
 	}
 	if filter.Search != "" {
-		query = query.Where(`concat_ws(chr(10), contents.title, contents.body, targets.display_name, reports.reason,
+		query = query.Where(`concat_ws(chr(10), contents.title, contents.body, targets.display_name, cats.name, reports.reason,
 			reports.details, reporters.display_name, neighborhoods.name, cities.name) ILIKE ? ESCAPE '\'`,
 			"%"+escapeLike(filter.Search)+"%")
 	}
@@ -139,8 +134,8 @@ func DecideReports(tx *gorm.DB, report models.Report, status string, actorID uin
 
 	if status == "upheld" && report.Status == "open" {
 		query = query.Where(`id = ? OR (status = 'open' AND content_id IS NOT DISTINCT FROM ?
-			AND target_user_id IS NOT DISTINCT FROM ?)`,
-			report.ID, report.ContentID, report.TargetUserID)
+			AND target_user_id IS NOT DISTINCT FROM ? AND cat_id IS NOT DISTINCT FROM ?)`,
+			report.ID, report.ContentID, report.TargetUserID, report.CatID)
 	} else {
 		query = query.Where("id = ?", report.ID)
 	}
@@ -174,14 +169,16 @@ type ActivityRow struct {
 // ListActivity returns the newest entries with one of these actions. Entries
 // about a content item must be in scope, and never say who wrote it. Upholding a
 // report about a person has its own entry for the ban.
-// Place actions keep their target label in reason. Single-neighborhood place
+// Actions on places, cats and donations keep their target label in reason. Single-neighborhood place
 // actions carry that neighborhood as place and are limited to the admin's cities
-// like content entries; batch and whole-city actions have no single place and are
+// like content entries; batch and whole-city actions, and those on
+// cats and donations, have no single place and are
 // visible in every scope, as in the sample handler.
 func ListActivity(tx *gorm.DB, scope CityScope, actions []string, limit int) ([]ActivityRow, error) {
 	query := tx.Table("moderation_actions AS m").
 		Select(`m.id, actors.display_name AS actor, m.action, m.content_id,
 			CASE WHEN m.action LIKE 'neighborhood\_%' OR m.action LIKE 'city\_%'
+				OR m.action LIKE 'cat\_%' OR m.action = 'donation_deleted'
 				THEN m.reason
 				WHEN m.content_id IS NOT NULL THEN contents.title
 				ELSE targets.display_name

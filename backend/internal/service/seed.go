@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// ownerPermissionKeys are the ten permission keys the seed creates, in a
+// ownerPermissionKeys are the permission keys the seed creates, in a
 // fixed order so the result is deterministic.
 var ownerPermissionKeys = []string{
 	PermNeighborhoodsManage,
@@ -25,6 +25,7 @@ var ownerPermissionKeys = []string{
 	PermUsersBan,
 	PermSafetyManage,
 	PermSettingsManage,
+	PermDonationsManage,
 	PermAdminsManage,
 }
 
@@ -40,6 +41,7 @@ var permissionDescriptions = map[string]string{
 	PermUsersBan:            "Ban users",
 	PermSafetyManage:        "Manage the aspects that reviews rate",
 	PermSettingsManage:      "Manage settings",
+	PermDonationsManage:     "Manage cats, donations and prices",
 	PermAdminsManage:        "Manage admins and their grants",
 }
 

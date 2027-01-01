@@ -56,20 +56,19 @@ func newAdminUserResponse(user service.AdminUser) adminUserResponse {
 
 // reportResponse matches the frontend Report type.
 type reportResponse struct {
-	ID          uint             `json:"id"`
-	Kind        string           `json:"kind"`
-	Reason      string           `json:"reason"`
-	Details     string           `json:"details"`
-	Status      string           `json:"status"`
-	OpenReports int              `json:"open_reports"`
-	CreatedAt   time.Time        `json:"created_at"`
-	DecidedBy   *string          `json:"decided_by"`
-	DecidedAt   *time.Time       `json:"decided_at"`
-	Reporter    *contentAuthor   `json:"reporter"`
-	Content     *contentResponse `json:"content"`
-	// Cat stays null until T113 adds cats.
-	Cat  any                `json:"cat"`
-	User *adminUserResponse `json:"user"`
+	ID          uint               `json:"id"`
+	Kind        string             `json:"kind"`
+	Reason      string             `json:"reason"`
+	Details     string             `json:"details"`
+	Status      string             `json:"status"`
+	OpenReports int                `json:"open_reports"`
+	CreatedAt   time.Time          `json:"created_at"`
+	DecidedBy   *string            `json:"decided_by"`
+	DecidedAt   *time.Time         `json:"decided_at"`
+	Reporter    *contentAuthor     `json:"reporter"`
+	Content     *contentResponse   `json:"content"`
+	Cat         *service.AdminCat  `json:"cat"`
+	User        *adminUserResponse `json:"user"`
 }
 
 type reportsResponse struct {
@@ -100,6 +99,10 @@ func newReportResponse(item service.ReportItem) reportResponse {
 	if report.TargetUserID != nil {
 		response.Kind = "user"
 	}
+	if report.CatID != nil {
+		response.Kind = "cat"
+	}
+	response.Cat = item.Cat
 	if item.User != nil {
 		user := newAdminUserResponse(*item.User)
 		response.User = &user

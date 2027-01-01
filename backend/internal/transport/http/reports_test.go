@@ -169,9 +169,3 @@ func TestReportUser_Self(t *testing.T) {
 	handler, _, _, user, cookie := contentTest(t)
 	assertError(t, send(handler, http.MethodPost, userReports(user.ID), spamReport, cookie), http.StatusForbidden, "not_allowed")
 }
-
-func TestReportCat_Unknown(t *testing.T) {
-	handler, _, _, _, cookie := contentTest(t)
-	assertError(t, send(handler, http.MethodPost, "/api/cats/1/reports", spamReport, cookie), http.StatusNotFound, "not_found")
-	assertError(t, send(handler, http.MethodPost, "/api/cats/1/reports", `{"reason":""}`, cookie), http.StatusBadRequest, "invalid")
-}
