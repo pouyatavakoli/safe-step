@@ -374,3 +374,18 @@ func sameString(a, b *string) bool {
 	return *a == *b
 }
 func strPtr(s string) *string { return &s }
+
+func TestConnect_LimitsConnections(t *testing.T) {
+	db, err := database.Connect(os.Getenv("TEST_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if got := pool.Stats().MaxOpenConnections; got != 25 {
+		t.Fatalf("open connections = %d; want at most 25", got)
+	}
+}
