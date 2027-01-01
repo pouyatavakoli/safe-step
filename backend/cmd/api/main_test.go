@@ -109,3 +109,50 @@ func TestCleanSessions_AtStartAndAgain(t *testing.T) {
 		t.Fatal("cleanSessions did not stop")
 	}
 }
+
+func TestRefreshEndedBans_AtStartAndAgain(t *testing.T) {
+	svc := service.New(testutil.NewDB(t))
+	user := testutil.User(t, svc.DB)
+
+	addEnded := func() {
+		t.Helper()
+		end := time.Now().Add(-time.Hour)
+		testutil.Ban(t, svc.DB, user, &end)
+	}
+	waitUntilRefreshed := func() {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			var count int64
+			if err := svc.DB.Model(&models.Ban{}).Where("scores_refreshed_at IS NULL").Count(&count).Error; err != nil {
+				t.Fatalf("count bans: %v", err)
+			}
+			if count == 0 {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%d ended bans left", count)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+
+	addEnded()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		refreshEndedBans(ctx, svc, 20*time.Millisecond, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	}()
+
+	waitUntilRefreshed() // at start
+	addEnded()
+	waitUntilRefreshed() // on a later tick
+
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("refreshEndedBans did not stop")
+	}
+}

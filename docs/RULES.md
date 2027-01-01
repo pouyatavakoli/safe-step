@@ -21,8 +21,8 @@ Karma = post_karma + comment_karma. Contributions = visible content. Removed = c
 - Weight = trust × 0.5^(age in days / half_life_days) × familiarity factor (1 → 0.8, 2 → 1.0, 3 → 1.2).
 - Each score is the weighted mean. Theft safety uses `6 - theft_risk`.
 - Fewer than min_ratings ratings: all scores are null. Confidence = total weight / (total weight + 10).
-- Ratings by users with an active ban do not count.
-- Stored scores refresh when a rating, ban or setting changes. Age decay applies at that moment.
+- Ratings by users with an active ban do not count. After a ban ends by itself they count again within ten minutes.
+- Stored scores refresh when a rating, ban or setting changes, and after a ban ends. Age decay applies at that moment.
 
 ## Safety summary
 - Group visible notes by their exact set of chosen options.

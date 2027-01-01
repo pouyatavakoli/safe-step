@@ -134,6 +134,29 @@ func GetBan(tx *gorm.DB, banID uint) (models.Ban, error) {
 	return ban, err
 }
 
+// endedBans finds the bans that ended by themselves and whose scores have not
+// been refreshed since.
+func endedBans(tx *gorm.DB, now time.Time) *gorm.DB {
+	return tx.Model(&models.Ban{}).
+		Where("lifted_at IS NULL AND ends_at <= ? AND scores_refreshed_at IS NULL", now)
+}
+
+// ListEndedBans returns every ban that waits for a refresh of the scores.
+func ListEndedBans(tx *gorm.DB, now time.Time) ([]models.Ban, error) {
+	var bans []models.Ban
+	err := endedBans(tx, now).Order("id ASC").Find(&bans).Error
+	return bans, err
+}
+
+// SetBanScoresRefreshed marks a ban that waits for a refresh of the scores. It
+// reports false when the ban does not wait any more.
+func SetBanScoresRefreshed(tx *gorm.DB, banID uint, now time.Time) (bool, error) {
+	result := endedBans(tx, now).
+		Where("id = ?", banID).
+		Update("scores_refreshed_at", now)
+	return result.RowsAffected > 0, result.Error
+}
+
 func SetBanLifted(tx *gorm.DB, banID uint, liftedAt time.Time) error {
 	return tx.Model(&models.Ban{}).
 		Where("id = ? AND lifted_at IS NULL", banID).

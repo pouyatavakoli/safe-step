@@ -21,6 +21,9 @@ import (
 // sessionCleanupInterval is how often expired sessions are deleted.
 const sessionCleanupInterval = time.Hour
 
+// endedBansInterval is how often the scores are refreshed after bans that ended.
+const endedBansInterval = 10 * time.Minute
+
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	if err := run(logger); err != nil {
@@ -62,6 +65,18 @@ func run(logger *slog.Logger) error {
 	}
 	logger.Info("listening", "address", listener.Addr().String())
 
+	// This job stops, and is waited for, before the database closes.
+	endedBansCtx, stopEndedBans := context.WithCancel(ctx)
+	endedBansDone := make(chan struct{})
+	go func() {
+		defer close(endedBansDone)
+		refreshEndedBans(endedBansCtx, svc, endedBansInterval, logger)
+	}()
+	defer func() {
+		stopEndedBans()
+		<-endedBansDone
+	}()
+
 	// The clean-up stops, and is waited for, before the database closes.
 	cleanupCtx, stopCleanup := context.WithCancel(ctx)
 	cleanupDone := make(chan struct{})
@@ -88,6 +103,25 @@ func setupMailer(cfg config.Config, logger *slog.Logger) (mail.Mailer, error) {
 		logger.Warn("log mailer is for development only: logged links give access to accounts")
 	}
 	return mailer, nil
+}
+
+// refreshEndedBans refreshes the scores after bans that ended, at once and then
+// every interval, until ctx is cancelled. A failure is logged and tried again
+// next time.
+func refreshEndedBans(ctx context.Context, svc *service.Service, interval time.Duration, logger *slog.Logger) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		if err := svc.RefreshEndedBans(); err != nil {
+			logger.Error("refresh scores after ended bans", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 // cleanSessions deletes expired sessions at once and then every interval,
