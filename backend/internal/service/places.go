@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"regexp"
 	"strconv"
@@ -30,6 +31,15 @@ const (
 // slugRe validates city and neighborhood slugs.
 var slugRe = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
+// validName reports whether a trimmed name of a city or neighborhood is usable.
+func validName(name string) bool {
+	return name != "" && validText(name) && utf8.RuneCountInString(name) <= maxNameLen
+}
+
+func validSlug(slug string) bool {
+	return len(slug) <= maxSlugLen && slugRe.MatchString(slug)
+}
+
 // SaveCity creates or updates one city inside a single transaction.
 // Creating with ID 0 inserts; updating loads the existing row and returns an
 // ErrNotFound when it is missing. Requires the cities.manage permission.
@@ -49,10 +59,7 @@ func (s *Service) saveCity(tx *gorm.DB, actorID uint, city *models.City) error {
 
 	name := strings.TrimSpace(city.Name)
 	slug := strings.TrimSpace(city.Slug)
-	if name == "" || !validText(name) || utf8.RuneCountInString(name) > maxNameLen {
-		return ErrInvalid
-	}
-	if slug == "" || utf8.RuneCountInString(slug) > maxSlugLen || !slugRe.MatchString(slug) {
+	if !validName(name) || !validSlug(slug) {
 		return ErrInvalid
 	}
 	if err := validateCenter(city.CenterLat, city.CenterLng); err != nil {
@@ -119,10 +126,7 @@ func (s *Service) SaveNeighborhood(actorID uint, neighborhood *models.Neighborho
 	return s.DB.Transaction(func(tx *gorm.DB) error {
 		name := strings.TrimSpace(neighborhood.Name)
 		slug := strings.TrimSpace(neighborhood.Slug)
-		if name == "" || utf8.RuneCountInString(name) > maxNameLen {
-			return ErrInvalid
-		}
-		if slug == "" || utf8.RuneCountInString(slug) > maxSlugLen || !slugRe.MatchString(slug) {
+		if !validName(name) || !validSlug(slug) {
 			return ErrInvalid
 		}
 
@@ -144,9 +148,6 @@ func (s *Service) SaveNeighborhood(actorID uint, neighborhood *models.Neighborho
 			if err := s.can(tx, actorID, PermNeighborhoodsManage, &cityID); err != nil {
 				return err
 			}
-			if city.Status != statusOpen {
-				return ErrNotAllowed
-			}
 			neighborhood.Name, neighborhood.Slug = name, slug
 			neighborhood.CityID = cityID
 			if err := tx.Create(neighborhood).Error; err != nil {
@@ -163,15 +164,8 @@ func (s *Service) SaveNeighborhood(actorID uint, neighborhood *models.Neighborho
 			return ErrInvalid
 		}
 		cityID := existing.CityID
-		var city models.City
-		if err := tx.First(&city, cityID).Error; err != nil {
-			return mapDBError(err)
-		}
 		if err := s.can(tx, actorID, PermNeighborhoodsManage, &cityID); err != nil {
 			return err
-		}
-		if city.Status != statusOpen {
-			return ErrNotAllowed
 		}
 
 		existing.Name = name
@@ -187,51 +181,170 @@ func (s *Service) SaveNeighborhood(actorID uint, neighborhood *models.Neighborho
 }
 
 // DeleteNeighborhood removes one neighborhood and its stored score inside a
-// single transaction, unless the neighborhood has ratings or contents.
+// single transaction, unless the neighborhood has ratings, contents or cats.
 func (s *Service) DeleteNeighborhood(actorID, neighborhoodID uint) error {
 	return s.DB.Transaction(func(tx *gorm.DB) error {
 		var neighborhood models.Neighborhood
 		if err := tx.First(&neighborhood, neighborhoodID).Error; err != nil {
 			return mapDBError(err)
 		}
-
-		var city models.City
-		if err := tx.First(&city, neighborhood.CityID).Error; err != nil {
-			return mapDBError(err)
-		}
-
 		if err := s.can(tx, actorID, PermNeighborhoodsManage, &neighborhood.CityID); err != nil {
 			return err
 		}
-		if city.Status != statusOpen {
-			return ErrNotAllowed
-		}
+		return deleteNeighborhood(tx, neighborhood)
+	})
+}
 
-		var ratingsCount int64
-		if err := tx.Model(&models.Rating{}).
-			Where("neighborhood_id = ?", neighborhoodID).Count(&ratingsCount).Error; err != nil {
-			return mapDBError(err)
+func deleteNeighborhood(tx *gorm.DB, neighborhood models.Neighborhood) error {
+	for _, user := range []any{&models.Rating{}, &models.Content{}, &models.Cat{}} {
+		if err := refuseIfUsed(tx, user, "neighborhood_id = ?", neighborhood.ID); err != nil {
+			return err
 		}
-		if ratingsCount > 0 {
-			return ErrConflict
-		}
-		var contentsCount int64
-		if err := tx.Model(&models.Content{}).
-			Where("neighborhood_id = ?", neighborhoodID).Count(&contentsCount).Error; err != nil {
-			return mapDBError(err)
-		}
-		if contentsCount > 0 {
-			return ErrConflict
-		}
+	}
+	if err := tx.Where("neighborhood_id = ?", neighborhood.ID).
+		Delete(&models.NeighborhoodScore{}).Error; err != nil {
+		return mapDBError(err)
+	}
+	return mapDeleteError(tx.Delete(&neighborhood).Error)
+}
 
-		if err := tx.Where("neighborhood_id = ?", neighborhoodID).
-			Delete(&models.NeighborhoodScore{}).Error; err != nil {
+// refuseIfUsed returns ErrConflict when a row of model matches the condition.
+func refuseIfUsed(tx *gorm.DB, model any, condition string, id uint) error {
+	var count int64
+	if err := tx.Model(model).Where(condition, id).Limit(1).Count(&count).Error; err != nil {
+		return mapDBError(err)
+	}
+	if count > 0 {
+		return ErrConflict
+	}
+	return nil
+}
+
+// mapDeleteError is mapDBError for a delete. There, a broken foreign key means
+// that somebody started to use the row a moment ago.
+func mapDeleteError(err error) error {
+	if errors.Is(err, gorm.ErrForeignKeyViolated) {
+		return fmt.Errorf("%w: %w", ErrConflict, err)
+	}
+	return mapDBError(err)
+}
+
+// maxNewNeighborhoods is how many neighborhoods one request can add.
+const maxNewNeighborhoods = 500
+
+// NewNeighborhood is a neighborhood that an admin adds.
+type NewNeighborhood struct {
+	Name, Slug string
+}
+
+// managedCity finds a city by slug for an actor with neighborhoods.manage
+// there. An unknown slug has no grant, so it fails with ErrNotAllowed.
+func (s *Service) managedCity(tx *gorm.DB, actorID uint, citySlug string) (models.City, error) {
+	var city models.City
+	if !validText(citySlug) {
+		return city, ErrNotAllowed
+	}
+	err := tx.Where("slug = ?", citySlug).First(&city).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return city, ErrNotAllowed
+	}
+	if err != nil {
+		return city, mapDBError(err)
+	}
+	return city, s.can(tx, actorID, PermNeighborhoodsManage, &city.ID)
+}
+
+// managedNeighborhood finds a neighborhood of the city with this slug, under the
+// same permission. One of another city is ErrNotFound.
+func (s *Service) managedNeighborhood(tx *gorm.DB, actorID uint, citySlug string, id uint) (models.Neighborhood, error) {
+	var neighborhood models.Neighborhood
+	city, err := s.managedCity(tx, actorID, citySlug)
+	if err != nil {
+		return neighborhood, err
+	}
+	if id > math.MaxInt64 {
+		return neighborhood, ErrNotFound
+	}
+	err = tx.Where("city_id = ? AND id = ?", city.ID, id).First(&neighborhood).Error
+	return neighborhood, mapDBError(err)
+}
+
+// AddNeighborhoods adds neighborhoods to the city with this slug, all or none,
+// and writes one log entry. An empty status means locked. A name or slug that
+// the city already has, or that is given twice, is ErrConflict. Works in locked
+// cities too, because a new city needs neighborhoods before it can open.
+func (s *Service) AddNeighborhoods(actorID uint, citySlug string, added []NewNeighborhood, status string) ([]models.Neighborhood, error) {
+	rows := []models.Neighborhood{}
+	err := s.DB.Transaction(func(tx *gorm.DB) error {
+		city, err := s.managedCity(tx, actorID, citySlug)
+		if err != nil {
+			return err
+		}
+		if status == "" {
+			status = statusLocked
+		}
+		if status != statusOpen && status != statusLocked || len(added) == 0 || len(added) > maxNewNeighborhoods {
+			return ErrInvalid
+		}
+		for _, one := range added {
+			name, slug := strings.TrimSpace(one.Name), strings.TrimSpace(one.Slug)
+			if !validName(name) || !validSlug(slug) {
+				return ErrInvalid
+			}
+			rows = append(rows, models.Neighborhood{CityID: city.ID, Name: name, Slug: slug, Status: status})
+		}
+		if err := tx.Create(&rows).Error; err != nil {
 			return mapDBError(err)
 		}
-		if err := tx.Delete(&neighborhood).Error; err != nil {
+		entry := models.ModerationAction{ActorID: actorID, Action: "neighborhood_added", CityID: &city.ID, Reason: strconv.Itoa(len(rows)), CreatedAt: s.Now()}
+		if len(rows) == 1 {
+			entry.NeighborhoodID, entry.Reason = &rows[0].ID, rows[0].Name
+		}
+		return s.logAction(tx, entry)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// RenameNeighborhood changes the name of a neighborhood. Its slug stays, because
+// shared links and the shapes on the map use it.
+func (s *Service) RenameNeighborhood(actorID uint, citySlug string, id uint, name string) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		neighborhood, err := s.managedNeighborhood(tx, actorID, citySlug, id)
+		if err != nil {
+			return err
+		}
+		name = strings.TrimSpace(name)
+		if !validName(name) {
+			return ErrInvalid
+		}
+		if err := tx.Model(&neighborhood).Update("name", name).Error; err != nil {
 			return mapDBError(err)
 		}
-		return nil
+		return s.logPlace(tx, actorID, "neighborhood_renamed", neighborhood.CityID, &neighborhood.ID, name)
+	})
+}
+
+// RemoveNeighborhood deletes an unused neighborhood of the city with this slug.
+// One with ratings, contents or cats is ErrConflict: an admin can lock it.
+func (s *Service) RemoveNeighborhood(actorID uint, citySlug string, id uint) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		neighborhood, err := s.managedNeighborhood(tx, actorID, citySlug, id)
+		if err != nil {
+			return err
+		}
+		if err := deleteNeighborhood(tx, neighborhood); err != nil {
+			return err
+		}
+		return s.logPlace(tx, actorID, "neighborhood_deleted", neighborhood.CityID, &neighborhood.ID, neighborhood.Name)
+	})
+}
+
+func (s *Service) logPlace(tx *gorm.DB, actorID uint, action string, cityID uint, neighborhoodID *uint, name string) error {
+	return s.logAction(tx, models.ModerationAction{
+		ActorID: actorID, Action: action, CityID: &cityID, NeighborhoodID: neighborhoodID, Reason: name, CreatedAt: s.Now(),
 	})
 }
 
@@ -307,20 +420,10 @@ func (s *Service) OpenNeighborhoodCounts() (map[uint]int, error) {
 // neighborhoods.manage for that city; an unknown city slug has no grant, so it
 // fails with ErrNotAllowed.
 func (s *Service) AdminNeighborhoods(actorID uint, citySlug string) ([]MapArea, error) {
-	if !validText(citySlug) {
-		return nil, ErrNotAllowed
-	}
 	areas := []MapArea{}
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
-		var city models.City
-		err := tx.Where("slug = ?", citySlug).First(&city).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ErrNotAllowed
-		}
+		city, err := s.managedCity(tx, actorID, citySlug)
 		if err != nil {
-			return mapDBError(err)
-		}
-		if err := s.can(tx, actorID, PermNeighborhoodsManage, &city.ID); err != nil {
 			return err
 		}
 
@@ -367,18 +470,8 @@ const maxStatusChanges = 2000
 // prepared before or after opening it. Requires neighborhoods.manage for that city.
 func (s *Service) SetNeighborhoodsStatus(actorID uint, citySlug string, ids []uint, status string) error {
 	return s.DB.Transaction(func(tx *gorm.DB) error {
-		if !validText(citySlug) {
-			return ErrNotAllowed
-		}
-		var city models.City
-		err := tx.Where("slug = ?", citySlug).First(&city).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ErrNotAllowed
-		}
+		city, err := s.managedCity(tx, actorID, citySlug)
 		if err != nil {
-			return mapDBError(err)
-		}
-		if err := s.can(tx, actorID, PermNeighborhoodsManage, &city.ID); err != nil {
 			return err
 		}
 
@@ -436,25 +529,39 @@ func (s *Service) SetNeighborhoodsStatus(actorID uint, citySlug string, ids []ui
 	})
 }
 
-// SetCityStatus opens or locks one city and logs the action in one transaction.
-// A city without neighborhoods cannot be opened (ErrConflict). Requires
-// cities.manage.
-func (s *Service) SetCityStatus(actorID uint, cityID uint, status string) error {
-	return s.DB.Transaction(func(tx *gorm.DB) error {
-		if err := s.can(tx, actorID, PermCitiesManage, nil); err != nil {
+// AddCity adds a locked city and logs it. Requires cities.manage.
+func (s *Service) AddCity(actorID uint, name, slug string) (models.City, error) {
+	city := models.City{Name: name, Slug: slug, Status: statusLocked}
+	err := s.DB.Transaction(func(tx *gorm.DB) error {
+		if err := s.saveCity(tx, actorID, &city); err != nil {
 			return err
 		}
-		if cityID == 0 {
-			return ErrNotFound
+		return s.logPlace(tx, actorID, "city_added", city.ID, nil, city.Name)
+	})
+	if err != nil {
+		return models.City{}, err
+	}
+	return city, nil
+}
+
+// SetCityStatus opens or locks one city. See UpdateCity.
+func (s *Service) SetCityStatus(actorID uint, cityID uint, status string) error {
+	return s.UpdateCity(actorID, cityID, nil, &status)
+}
+
+// UpdateCity changes the name of a city, opens or locks it, or does both, and
+// logs each change in the same transaction. A city without neighborhoods cannot
+// be opened (ErrConflict). Requires cities.manage.
+func (s *Service) UpdateCity(actorID uint, cityID uint, name, status *string) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		city, err := s.cityToChange(tx, actorID, cityID)
+		if err != nil {
+			return err
 		}
-		var city models.City
-		if err := tx.First(&city, cityID).Error; err != nil {
-			return mapDBError(err)
-		}
-		if status != statusOpen && status != statusLocked {
+		if name == nil && status == nil || status != nil && *status != statusOpen && *status != statusLocked {
 			return ErrInvalid
 		}
-		if status == statusOpen {
+		if status != nil && *status == statusOpen {
 			var count int64
 			if err := tx.Model(&models.Neighborhood{}).
 				Where("city_id = ?", city.ID).Count(&count).Error; err != nil {
@@ -466,22 +573,62 @@ func (s *Service) SetCityStatus(actorID uint, cityID uint, status string) error 
 		}
 
 		updated := city
-		updated.Status = status
+		if name != nil {
+			updated.Name = *name
+		}
+		if status != nil {
+			updated.Status = *status
+		}
 		if err := s.saveCity(tx, actorID, &updated); err != nil {
 			return err
 		}
+		if name != nil {
+			if err := s.logPlace(tx, actorID, "city_renamed", city.ID, nil, updated.Name); err != nil {
+				return err
+			}
+		}
+		if status == nil {
+			return nil
+		}
 		action := "city_locked"
-		if status == statusOpen {
+		if *status == statusOpen {
 			action = "city_opened"
 		}
-		return s.logAction(tx, models.ModerationAction{
-			ActorID:   actorID,
-			Action:    action,
-			CityID:    &city.ID,
-			Reason:    city.Name,
-			CreatedAt: s.Now(),
-		})
+		return s.logPlace(tx, actorID, action, city.ID, nil, updated.Name)
 	})
+}
+
+// DeleteCity deletes a city without neighborhoods. Permissions that were ever
+// given for it stay in the records, so such a city is ErrConflict too. Requires
+// cities.manage.
+func (s *Service) DeleteCity(actorID, cityID uint) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		city, err := s.cityToChange(tx, actorID, cityID)
+		if err != nil {
+			return err
+		}
+		for _, user := range []any{&models.Neighborhood{}, &models.AdminGrant{}} {
+			if err := refuseIfUsed(tx, user, "city_id = ?", city.ID); err != nil {
+				return err
+			}
+		}
+		if err := tx.Delete(&city).Error; err != nil {
+			return mapDeleteError(err)
+		}
+		return s.logPlace(tx, actorID, "city_deleted", city.ID, nil, city.Name)
+	})
+}
+
+// cityToChange checks cities.manage before it says whether the city exists.
+func (s *Service) cityToChange(tx *gorm.DB, actorID, cityID uint) (models.City, error) {
+	var city models.City
+	if err := s.can(tx, actorID, PermCitiesManage, nil); err != nil {
+		return city, err
+	}
+	if cityID == 0 || cityID > math.MaxInt64 {
+		return city, ErrNotFound
+	}
+	return city, mapDBError(tx.First(&city, cityID).Error)
 }
 
 // normalizeBoundary returns nil (SQL NULL) for empty or JSON null input, and

@@ -634,8 +634,24 @@ type createCityRequest struct {
 	Slug string `json:"slug"`
 }
 
-type cityStatusRequest struct {
-	Status string `json:"status"`
+// cityChangeRequest changes what it names. A missing field stays nil.
+type cityChangeRequest struct {
+	Name   *string `json:"name"`
+	Status *string `json:"status"`
+}
+
+type newNeighborhoodRequest struct {
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+}
+
+type addNeighborhoodsRequest struct {
+	Neighborhoods []newNeighborhoodRequest `json:"neighborhoods"`
+	Status        string                   `json:"status"`
+}
+
+type renameRequest struct {
+	Name string `json:"name"`
 }
 
 type neighborhoodStatusRequest struct {
@@ -673,6 +689,7 @@ func (a *adminAPI) adminNeighborhoods(w http.ResponseWriter, r *http.Request) {
 		response = append(response, mapAreaResponse{
 			ID:     area.Neighborhood.ID,
 			Slug:   area.Neighborhood.Slug,
+			Name:   area.Neighborhood.Name,
 			Status: area.Neighborhood.Status,
 			Score:  newAdminScoreResponse(area.Score),
 		})
@@ -700,31 +717,82 @@ func (a *adminAPI) createCity(w http.ResponseWriter, r *http.Request) {
 		a.writeError(w, err)
 		return
 	}
-	city := models.City{Name: req.Name, Slug: req.Slug, Status: "locked"}
 	user, _ := currentUser(r.Context())
-	if err := a.service.SaveCity(user.ID, &city); err != nil {
+	if _, err := a.service.AddCity(user.ID, req.Name, req.Slug); err != nil {
 		a.writeError(w, err)
 		return
 	}
 	a.writeJSON(w, http.StatusCreated, struct{}{})
 }
 
-func (a *adminAPI) setCityStatus(w http.ResponseWriter, r *http.Request) {
-	var req cityStatusRequest
-	if err := readJSON(w, r, &req); err != nil {
-		a.writeError(w, err)
-		return
-	}
-	// A non-numeric, zero or overflowing ID names no city. Pass 0 so the service
-	// checks cities.manage before reporting not found.
+// placeID reads an ID from the path. One that is not a number names nothing, so
+// it becomes 0, and the service checks the permission before it says so.
+func placeID(r *http.Request) uint {
 	id, err := strconv.ParseUint(r.PathValue("id"), 10, 63)
 	if err != nil {
-		id = 0
+		return 0
 	}
-	user, _ := currentUser(r.Context())
-	if err := a.service.SetCityStatus(user.ID, uint(id), req.Status); err != nil {
+	return uint(id)
+}
+
+// done answers 204, or the error.
+func (a *adminAPI) done(w http.ResponseWriter, err error) {
+	if err != nil {
 		a.writeError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *adminAPI) updateCity(w http.ResponseWriter, r *http.Request) {
+	var req cityChangeRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	a.done(w, a.service.UpdateCity(user.ID, placeID(r), req.Name, req.Status))
+}
+
+func (a *adminAPI) deleteCity(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	a.done(w, a.service.DeleteCity(user.ID, placeID(r)))
+}
+
+func (a *adminAPI) addNeighborhoods(w http.ResponseWriter, r *http.Request) {
+	var req addNeighborhoodsRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	added := make([]service.NewNeighborhood, 0, len(req.Neighborhoods))
+	for _, one := range req.Neighborhoods {
+		added = append(added, service.NewNeighborhood(one))
+	}
+	user, _ := currentUser(r.Context())
+	rows, err := a.service.AddNeighborhoods(user.ID, r.PathValue("city"), added, req.Status)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	response := make([]mapAreaResponse, 0, len(rows))
+	for _, row := range rows {
+		response = append(response, mapAreaResponse{ID: row.ID, Slug: row.Slug, Name: row.Name, Status: row.Status})
+	}
+	a.writeJSON(w, http.StatusCreated, response)
+}
+
+func (a *adminAPI) renameNeighborhood(w http.ResponseWriter, r *http.Request) {
+	var req renameRequest
+	if err := readJSON(w, r, &req); err != nil {
+		a.writeError(w, err)
+		return
+	}
+	user, _ := currentUser(r.Context())
+	a.done(w, a.service.RenameNeighborhood(user.ID, r.PathValue("city"), placeID(r), req.Name))
+}
+
+func (a *adminAPI) deleteNeighborhood(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r.Context())
+	a.done(w, a.service.RemoveNeighborhood(user.ID, r.PathValue("city"), placeID(r)))
 }

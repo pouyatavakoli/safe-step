@@ -132,7 +132,7 @@ type ActivityRow struct {
 func ListActivity(tx *gorm.DB, scope CityScope, actions []string, limit int) ([]ActivityRow, error) {
 	query := tx.Table("moderation_actions AS m").
 		Select(`m.id, actors.display_name AS actor, m.action,
-			CASE WHEN m.action IN ('neighborhood_opened', 'neighborhood_locked', 'city_opened', 'city_locked')
+			CASE WHEN m.action LIKE 'neighborhood\_%' OR m.action LIKE 'city\_%'
 				THEN m.reason
 				ELSE COALESCE(NULLIF(contents.title, ''), neighborhoods.name, targets.display_name)
 			END AS target,
