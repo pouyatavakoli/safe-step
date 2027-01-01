@@ -256,8 +256,7 @@ func (s *Service) Resolve(actorID, reportID uint, upheld bool) error {
 
 		if upheld &&
 			report.ContentID != nil &&
-			content.Status == models.ContentStatusVisible &&
-			content.Kind == models.ContentKindPost {
+			content.Status == models.ContentStatusVisible {
 
 			contentID := content.ID
 			neighborhoodID := content.NeighborhoodID
