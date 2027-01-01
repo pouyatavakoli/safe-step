@@ -10,6 +10,7 @@ import (
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/repository"
+	"github.com/pouyatavakoli/safe-step/backend/internal/scoring"
 	"gorm.io/gorm"
 )
 
@@ -516,13 +517,20 @@ func (s *Service) safetySummary(tx *gorm.DB, neighborhoodID uint) ([]SummaryLine
 	}
 	sort.Slice(userIDs, func(i, j int) bool { return userIDs[i] < userIDs[j] })
 
-	users, err := repository.ListEligibleSafetySummaryUsers(tx, userIDs, s.Now())
+	now := s.Now()
+	users, err := repository.ListEligibleSafetySummaryUsers(tx, userIDs, now)
 	if err != nil {
 		return nil, mapDBError(err)
 	}
-	trustByUser := make(map[uint]float64, len(users))
-	for _, user := range users {
-		trustByUser[user.ID] = user.TrustScore
+	trustMax, err := s.setting(tx, "trust_max")
+	if err != nil {
+		return nil, err
+	}
+	// users.trust_score is from the last time a rating of theirs was counted,
+	// so it can be old.
+	trustByUser, err := trustOfAll(tx, users, now, scoring.Settings{TrustMax: trustMax})
+	if err != nil {
+		return nil, err
 	}
 
 	minConfirmations, err := s.setting(tx, "min_confirmations")
