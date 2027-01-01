@@ -173,11 +173,19 @@ func (s *Service) OpenReports(actorID, cityID uint) ([]models.Report, error) {
 
 // canResolve checks reports.review for the city of the reported content. People
 // belong to no city, so a report about one needs it for every city, and
-// upholding it also needs users.ban.
+// upholding it also needs users.ban. Nobody but the owner decides about
+// themselves or what they wrote.
 func (s *Service) canResolve(tx *gorm.DB, actorID uint, report models.Report, upheld bool) error {
+	hidden, err := s.hideAbout(tx, actorID)
+	if err != nil {
+		return err
+	}
 	if report.ContentID == nil {
 		if err := s.can(tx, actorID, PermReportsReview, nil); err != nil {
 			return err
+		}
+		if hidden != 0 && *report.TargetUserID == hidden {
+			return ErrNotAllowed
 		}
 		if upheld {
 			return s.can(tx, actorID, PermUsersBan, nil)
@@ -188,6 +196,10 @@ func (s *Service) canResolve(tx *gorm.DB, actorID uint, report models.Report, up
 	content, err := repository.GetReportContent(tx, *report.ContentID)
 	if err != nil {
 		return mapDBError(err)
+	}
+
+	if hidden != 0 && content.AuthorID == hidden {
+		return ErrNotAllowed
 	}
 
 	var neighborhood models.Neighborhood

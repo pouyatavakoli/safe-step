@@ -143,7 +143,7 @@ describe("sample rules", () => {
   it("shows no score until there are enough ratings", () => {
     const rating = { overall: 5, day_safety: 5, night_safety: 5, theft_risk: 1, solo_comfort: 5, familiarity: 3 };
     const rate = (name: string) => call("PUT", "/cities/tehran/neighborhoods/jahad/rating", { session: login(name), body: rating }).body as NeighborhoodDetail;
-    expect(rate("neda").score?.overall).toBeNull();
+    expect(rate("neda").score).toBeNull();
     expect(rate("mina").score?.overall).toBeCloseTo(4.67);
   });
 
@@ -185,7 +185,7 @@ describe("sample admin", () => {
     const areas = call("GET", "/admin/cities/tehran/neighborhoods", { session }).body as { id: number; slug: string }[];
     const punak = areas.find((a) => a.slug === "punak")!;
     expect(call("PATCH", "/admin/cities/tehran/neighborhoods", { session, body: { ids: [punak.id], status: "open" } }).status).toBe(204);
-    expect((call("GET", "/cities/tehran/neighborhoods/punak").body as NeighborhoodDetail).score?.overall).toBeNull();
+    expect((call("GET", "/cities/tehran/neighborhoods/punak").body as NeighborhoodDetail).score).toBeNull();
   });
 
   it("stops a banned admin and protects the owner", () => {

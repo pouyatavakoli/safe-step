@@ -20,16 +20,16 @@ type Mailer interface {
 	Send(ctx context.Context, m Message) error
 }
 
-// Adding an SMTP provider: implement Mailer (e.g. SMTPMailer using net/smtp with
-// host, port, credentials and a sender address), add its name to the switch in
-// FromConfig alongside the "log" case, and load its settings in config.Load.
-// Authentication and message building need no changes.
-func FromConfig(mailer string, logger *slog.Logger) (Mailer, error) {
+// FromConfig returns the mailer with this name. Only "smtp" uses the settings of
+// the SMTP server.
+func FromConfig(mailer string, server SMTPConfig, logger *slog.Logger) (Mailer, error) {
 	switch strings.TrimSpace(mailer) {
 	case "log":
 		return NewLogMailer(logger), nil
+	case "smtp":
+		return NewSMTPMailer(server)
 	default:
-		return nil, fmt.Errorf("unsupported MAILER %q: only \"log\" is supported", mailer)
+		return nil, fmt.Errorf("unsupported MAILER %q: use \"log\" or \"smtp\"", mailer)
 	}
 }
 

@@ -83,6 +83,9 @@ A guest can see the city list, the map and content in open cities without loggin
 ## Cities
 A locked city is listed but its neighbourhoods cannot be opened, rated or written in.
 A locked neighbourhood stays on the map without a score, and cannot be opened, rated or written in either.
+Admins can add, rename and delete neighbourhoods in a locked city too. A city needs at least one before it can open.
+New cities and neighbourhoods start locked. Their address names never change.
+A neighbourhood with ratings, posts or cats cannot be deleted, only locked. A city can be deleted while it has no neighbourhoods and no admin ever had a permission for it.
 
 ## Permissions
 | Key | Can be limited to a city |
@@ -112,6 +115,7 @@ A user may apply when not banned, not already an admin, with karma >= min_karma_
 - Upholding a report removes the post, hides the cat or bans the person. It also answers the other open reports about the same thing.
 - An admin can decide again later. Taking a decision back shows the post or cat again, or lifts the ban.
 - Everyone who reported gets the decision, never the name of the admin. The reported person never learns who reported them.
+- An admin neither sees nor decides reports about themselves or what they wrote. Only the owner does.
 - reports.review counts per city for posts and cats. People belong to no city, so reports about them need it for every city, and upholding one also needs users.ban.
 
 ## Donations and cats

@@ -957,3 +957,18 @@ func TestDetail_NoScoreAndRestrictions(t *testing.T) {
 	_, err = s.NeighborhoodDetail(lockedNeighborhood.ID)
 	requireErrorIs(t, err, ErrNotAllowed)
 }
+
+func TestCreateNote_TooManyOptions(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	_, neighborhood := safetySetup(t, tx, "open")
+	author := testutil.User(t, tx)
+	for _, count := range []int{maxNoteOptions + 1, 70_000} {
+		ids := make([]uint, count)
+		for i := range ids {
+			ids[i] = uint(i + 1)
+		}
+		_, err := s.CreateNote(author.ID, neighborhood.ID, ids, "")
+		requireErrorIs(t, err, ErrInvalid)
+	}
+}

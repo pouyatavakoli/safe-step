@@ -3,11 +3,13 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
 
 	"github.com/joho/godotenv"
+	"github.com/pouyatavakoli/safe-step/backend/internal/mail"
 )
 
 const (
@@ -16,6 +18,8 @@ const (
 	defaultHTTPAddr = "127.0.0.1:8080"
 	defaultAppURL   = "http://localhost:3000"
 	defaultMailer   = "log"
+	smtpMailer      = "smtp"
+	defaultSMTPPort = "587"
 )
 
 // Config holds application configuration loaded from environment variables.
@@ -28,6 +32,8 @@ type Config struct {
 	CookieSecure bool
 	AppURL       string
 	Mailer       string
+	// SMTP is filled when Mailer is smtp.
+	SMTP mail.SMTPConfig
 }
 
 // Load reads configuration from environment variables, optionally loading a .env
@@ -62,6 +68,9 @@ func Load() (Config, error) {
 	if cfg.AppURL == "" {
 		cfg.AppURL = defaultAppURL
 	}
+	if site, err := url.Parse(cfg.AppURL); err != nil || site.Hostname() == "" || (site.Scheme != "http" && site.Scheme != "https") {
+		return Config{}, fmt.Errorf("APP_URL must be a full address such as https://example.com, got %q", cfg.AppURL)
+	}
 	if cfg.Mailer == "" {
 		cfg.Mailer = defaultMailer
 	}
@@ -69,9 +78,37 @@ func Load() (Config, error) {
 	if strings.TrimSpace(cfg.DatabaseURL) == "" {
 		return Config{}, errors.New("DATABASE_URL is required")
 	}
-	if cfg.Mailer != defaultMailer {
-		return Config{}, fmt.Errorf("unsupported MAILER %q: only %q is supported", cfg.Mailer, defaultMailer)
+	switch cfg.Mailer {
+	case defaultMailer:
+	case smtpMailer:
+		if cfg.SMTP, err = loadSMTP(); err != nil {
+			return Config{}, err
+		}
+	default:
+		return Config{}, fmt.Errorf("unsupported MAILER %q: use %q or %q", cfg.Mailer, defaultMailer, smtpMailer)
 	}
 
 	return cfg, nil
+}
+
+// loadSMTP reads and checks the settings of the SMTP server. Its errors name the
+// setting, and never contain the password.
+func loadSMTP() (mail.SMTPConfig, error) {
+	server := mail.SMTPConfig{
+		Host:     strings.TrimSpace(os.Getenv("SMTP_HOST")),
+		Port:     strings.TrimSpace(os.Getenv("SMTP_PORT")),
+		Username: strings.TrimSpace(os.Getenv("SMTP_USERNAME")),
+		Password: os.Getenv("SMTP_PASSWORD"),
+		From:     strings.TrimSpace(os.Getenv("MAIL_FROM")),
+	}
+	if server.Port == "" {
+		server.Port = defaultSMTPPort
+	}
+	if port, err := strconv.ParseUint(server.Port, 10, 16); err != nil || port == 0 {
+		return mail.SMTPConfig{}, fmt.Errorf("SMTP_PORT must be a port number, got %q", server.Port)
+	}
+	if _, err := mail.NewSMTPMailer(server); err != nil {
+		return mail.SMTPConfig{}, err
+	}
+	return server, nil
 }

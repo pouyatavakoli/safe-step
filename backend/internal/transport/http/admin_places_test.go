@@ -65,7 +65,7 @@ func TestAdminNeighborhoods_List(t *testing.T) {
 
 	byID := make(map[uint]map[string]any, len(rows))
 	for _, row := range rows {
-		assertKeys(t, row, "id", "slug", "status", "score")
+		assertKeys(t, row, "id", "slug", "name", "status", "score")
 		byID[uint(row["id"].(float64))] = row
 	}
 
@@ -492,9 +492,10 @@ func TestCreateCity_Valid(t *testing.T) {
 	// Owner passes without a cities.manage grant row.
 	decodeObject(t, send(p.handler, http.MethodPost, "/api/admin/cities", `{"name":"Owner City","slug":"owner-city"}`, p.ownerCookie), http.StatusCreated)
 
-	// Creating cities writes no activity log entry.
-	if rows := adminActivity(t, p.handler, p.ownerCookie); len(rows) != 0 {
-		t.Fatalf("city creation wrote activity rows: %v", rows)
+	// Each new city is in the activity log.
+	rows := adminActivity(t, p.handler, p.ownerCookie)
+	if len(rows) == 0 || rows[0]["action"] != "added" || rows[0]["target"] != "Owner City" {
+		t.Fatalf("activity = %v; want the added city first", rows)
 	}
 }
 
