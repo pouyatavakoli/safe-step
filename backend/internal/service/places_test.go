@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -138,9 +139,6 @@ func TestSaveNeighborhood_CreateUpdateAndScope(t *testing.T) {
 	admin := testutil.Admin(t, tx)
 	testutil.Grant(t, tx, admin, testutil.AdminGrantSpec{PermissionKey: PermNeighborhoodsManage, GrantedByID: owner.ID, CityID: &cityA.ID})
 	neigh := models.Neighborhood{CityID: cityA.ID, Name: "  North End ", Slug: " north-end ", Description: "first"}
-	requireErrorIs(t, s.SaveNeighborhood(admin.ID, &neigh), ErrNotAllowed) // city is locked until opened
-	cityA.Status = "open"
-	requireNoError(t, s.SaveCity(owner.ID, &cityA))
 	requireNoError(t, s.SaveNeighborhood(admin.ID, &neigh))
 	if neigh.Name != "North End" || neigh.Slug != "north-end" || neigh.ID == 0 {
 		t.Fatalf("bad neighborhood create: %+v", neigh)
@@ -183,22 +181,17 @@ func TestSaveNeighborhood_BoundaryValidation(t *testing.T) {
 	}
 }
 
-func TestLockedCities_BlockNeighborhoodChangesForEveryone(t *testing.T) {
+func TestLockedCities_AllowNeighborhoodChanges(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
 	owner := testutil.Owner(t, tx)
 	city := models.City{Name: "Locked Rules", Slug: "locked-rules"}
 	requireNoError(t, s.SaveCity(owner.ID, &city))
-	n := models.Neighborhood{CityID: city.ID, Name: "Blocked", Slug: "blocked"}
-	requireErrorIs(t, s.SaveNeighborhood(owner.ID, &n), ErrNotAllowed)
-	city.Status = "open"
-	requireNoError(t, s.SaveCity(owner.ID, &city))
+	n := models.Neighborhood{CityID: city.ID, Name: "Prepared", Slug: "prepared"}
 	requireNoError(t, s.SaveNeighborhood(owner.ID, &n))
-	city.Status = "locked"
-	requireNoError(t, s.SaveCity(owner.ID, &city))
-	n.Name = "Blocked Update"
-	requireErrorIs(t, s.SaveNeighborhood(owner.ID, &n), ErrNotAllowed)
-	requireErrorIs(t, s.DeleteNeighborhood(owner.ID, n.ID), ErrNotAllowed)
+	n.Name = "Prepared Update"
+	requireNoError(t, s.SaveNeighborhood(owner.ID, &n))
+	requireNoError(t, s.DeleteNeighborhood(owner.ID, n.ID))
 }
 
 func TestDeleteNeighborhood_UsageAndCascade(t *testing.T) {
@@ -299,5 +292,24 @@ func TestMapAreas_SearchAndScores(t *testing.T) {
 	requireNoError(t, err)
 	if len(got) != 0 {
 		t.Fatalf("locked city neighborhood leaked: %#v (id %d)", got, hidden.ID)
+	}
+}
+
+func TestSetNeighborhoodsStatus_TooManyOrTooLarge(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	owner := testutil.Owner(t, tx)
+	city := testutil.City(t, tx, "open")
+	area := testutil.Neighborhood(t, tx, city)
+	many := make([]uint, 70_000)
+	for i := range many {
+		many[i] = uint(i + 1)
+	}
+	requireErrorIs(t, s.SetNeighborhoodsStatus(owner.ID, city.Slug, many, "locked"), ErrInvalid)
+	requireErrorIs(t, s.SetNeighborhoodsStatus(owner.ID, city.Slug, []uint{area.ID, math.MaxUint64}, "locked"), ErrInvalid)
+	var stored models.Neighborhood
+	requireNoError(t, tx.First(&stored, area.ID).Error)
+	if stored.Status != area.Status {
+		t.Fatalf("status = %s; want %s", stored.Status, area.Status)
 	}
 }

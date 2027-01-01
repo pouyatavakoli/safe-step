@@ -15,6 +15,7 @@ import { useApi } from "@/lib/useApi";
 import { useUnsent } from "@/lib/useUnsent";
 import { useSubmit } from "@/lib/useSubmit";
 import { contentMessages } from "./messages";
+import { isTooLong } from "./rules";
 import { ActionButton, Entry } from "./PostCard";
 
 const deepest = 4;
@@ -61,9 +62,10 @@ function ReplyForm({ parent, onSent }: { parent: Content; onSent: () => void }) 
   const [body, setBody] = useState("");
   useUnsent(body.trim() !== "");
   const [checked, setChecked] = useState(false);
+  const wrong = body.trim() ? isTooLong(body) && t.bodyTooLong : t.bodyError;
   const { busy, error, submit } = useSubmit(async () => {
     setChecked(true);
-    if (!body.trim()) return;
+    if (wrong) return;
     await api.post(`/contents/${parent.id}/replies`, { body: body.trim() });
     setBody("");
     setChecked(false);
@@ -85,7 +87,7 @@ function ReplyForm({ parent, onSent }: { parent: Content; onSent: () => void }) 
       }}
       className="mt-2 grid gap-2"
     >
-      <TextArea label={t.replyLabel} rows={2} dir="auto" value={body} onChange={(e) => setBody(e.target.value)} error={checked && !body.trim() && t.bodyError} />
+      <TextArea label={t.replyLabel} rows={2} dir="auto" value={body} onChange={(e) => setBody(e.target.value)} error={checked && wrong} />
       {Boolean(error) && <FormError>{errorText(error)}</FormError>}
       <Button type="submit" size="sm" variant="plain" disabled={busy} className="justify-self-start">
         {t.sendReply}

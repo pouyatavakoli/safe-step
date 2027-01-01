@@ -1,6 +1,7 @@
 package service
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
@@ -79,10 +80,11 @@ func TestFlow_EndToEnd(t *testing.T) {
 	requireNoError(t, err)
 	areas, err := s.MapAreas("")
 	requireNoError(t, err)
-	if len(areas) == 0 {
+	first := slices.IndexFunc(areas, func(area MapArea) bool { return area.Neighborhood.Status == statusOpen })
+	if first < 0 {
 		t.Fatal("seed created no open neighborhood")
 	}
-	place := areas[0].Neighborhood
+	place := areas[first].Neighborhood
 
 	// 1. Register three users.
 	register := func(email, name string) models.User {
