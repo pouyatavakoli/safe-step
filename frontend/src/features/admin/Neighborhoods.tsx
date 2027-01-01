@@ -279,18 +279,20 @@ function PlaceTable({ city, areas, setStatus, add, onChanged }: TableProps) {
                   </td>
                   <td data-label={t.ratings}>{format.number(area.score?.rating_count ?? 0)}</td>
                   <td className="actions">
-                    <Button size="sm" variant="plain" aria-label={isOpen ? t.lockPlace(name) : t.openPlace(name)} onClick={() => void setStatus([area], other(area.status))}>
-                      {isOpen ? t.lock : t.open}
-                    </Button>
-                    {/* The site has its own names in two languages for the others, so a new name would not show. */}
-                    {!hasPlace({ city_slug: city.slug, neighborhood_slug: area.slug }) && (
-                      <Button size="sm" variant="plain" aria-label={t.renamePlace(name)} onClick={() => setRenaming(area)}>
-                        {t.rename}
+                    <span className="flex flex-wrap justify-end gap-2">
+                      <Button size="sm" variant="plain" aria-label={isOpen ? t.lockPlace(name) : t.openPlace(name)} onClick={() => void setStatus([area], other(area.status))}>
+                        {isOpen ? t.lock : t.open}
                       </Button>
-                    )}
-                    <Button size="sm" variant="plain" aria-label={t.deletePlace(name)} onClick={() => setDeleting(area)}>
-                      {t.delete}
-                    </Button>
+                      {/* The site has its own names in two languages for the others, so a new name would not show. */}
+                      {!hasPlace({ city_slug: city.slug, neighborhood_slug: area.slug }) && (
+                        <Button size="sm" variant="plain" aria-label={t.renamePlace(name)} onClick={() => setRenaming(area)}>
+                          {t.rename}
+                        </Button>
+                      )}
+                      <Button size="sm" variant="plain" aria-label={t.deletePlace(name)} onClick={() => setDeleting(area)}>
+                        {t.delete}
+                      </Button>
+                    </span>
                   </td>
                 </tr>
               );

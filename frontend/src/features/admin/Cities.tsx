@@ -103,30 +103,32 @@ export function Cities() {
               </td>
               <td data-label={t.openCount}>{city.total_count ? t.openOf(format.number(city.open_count), format.number(city.total_count)) : t.noPlacesYet}</td>
               <td className="actions">
-                {city.status === "open" ? (
-                  <Button size="sm" variant="plain" aria-label={t.lockPlace(nameOf(city))} onClick={() => setLocking(city)}>
-                    {t.lock}
-                  </Button>
-                ) : (
-                  <Button size="sm" variant="plain" disabled={!city.total_count} aria-label={t.openPlace(nameOf(city))} onClick={() => void open(city)}>
-                    {t.open}
-                  </Button>
-                )}
-                {can(me, "neighborhoods.manage", city.slug) && (
-                  <ButtonLink size="sm" variant="plain" href={placesPath(city.slug)} aria-label={t.placesOf(nameOf(city))}>
-                    {t.neighborhoods}
-                  </ButtonLink>
-                )}
-                {!hasOwnName(city.slug) && (
-                  <Button size="sm" variant="plain" aria-label={t.renamePlace(nameOf(city))} onClick={() => setRenaming(city)}>
-                    {t.rename}
-                  </Button>
-                )}
-                {!city.total_count && (
-                  <Button size="sm" variant="plain" aria-label={t.deletePlace(nameOf(city))} onClick={() => setDeleting(city)}>
-                    {t.delete}
-                  </Button>
-                )}
+                <span className="flex flex-wrap justify-end gap-2">
+                  {city.status === "open" ? (
+                    <Button size="sm" variant="plain" aria-label={t.lockPlace(nameOf(city))} onClick={() => setLocking(city)}>
+                      {t.lock}
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="plain" disabled={!city.total_count} aria-label={t.openPlace(nameOf(city))} onClick={() => void open(city)}>
+                      {t.open}
+                    </Button>
+                  )}
+                  {can(me, "neighborhoods.manage", city.slug) && (
+                    <ButtonLink size="sm" variant="plain" href={placesPath(city.slug)} aria-label={t.placesOf(nameOf(city))}>
+                      {t.neighborhoods}
+                    </ButtonLink>
+                  )}
+                  {!hasOwnName(city.slug) && (
+                    <Button size="sm" variant="plain" aria-label={t.renamePlace(nameOf(city))} onClick={() => setRenaming(city)}>
+                      {t.rename}
+                    </Button>
+                  )}
+                  {!city.total_count && (
+                    <Button size="sm" variant="plain" aria-label={t.deletePlace(nameOf(city))} onClick={() => setDeleting(city)}>
+                      {t.delete}
+                    </Button>
+                  )}
+                </span>
               </td>
             </tr>
           ))}
