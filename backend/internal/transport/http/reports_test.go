@@ -56,7 +56,7 @@ func TestVote_Upvote(t *testing.T) {
 	for _, body := range []string{`{"value":2}`, `{"value":-2}`, `{"value":0.5}`, `{"value":null}`, `{}`} {
 		assertError(t, send(handler, http.MethodPut, contentPath(post.ID, "/vote"), body, cookie), http.StatusBadRequest, "invalid")
 	}
-	removed := userTestPost(t, svc, author.ID, area.ID, models.ContentKindPost, models.ContentStatusRemoved, testNow)
+	removed := userTestPost(t, svc, author.ID, area.ID, models.ContentKindReview, models.ContentStatusRemoved, testNow)
 	locked := userTestPlace(t, svc, "locked", "briar", "old-gate")
 	lockedPost := scorePost(t, svc, author.ID, locked.ID, "locked", 0, 0)
 	for _, id := range []uint{removed.ID, lockedPost.ID, 999999} {
@@ -130,7 +130,7 @@ func TestReportContent_Valid(t *testing.T) {
 		report.Reason != "Spam" || report.Details != "This is an advertisement" || report.Status != "open" {
 		t.Fatalf("report = %+v", report)
 	}
-	removed := userTestPost(t, svc, user.ID, area.ID, models.ContentKindPost, models.ContentStatusRemoved, testNow)
+	removed := userTestPost(t, svc, user.ID, area.ID, models.ContentKindReview, models.ContentStatusRemoved, testNow)
 	assertError(t, send(handler, http.MethodPost, contentPath(removed.ID, "/reports"), spamReport, cookie), http.StatusNotFound, "not_found")
 }
 

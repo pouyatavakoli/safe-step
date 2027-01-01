@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { cityCookie, cityPath, firstCity, hasMap, placePath } from "@/features/cities/cities";
+import { cityCookie, cityPath, firstCity, isCitySlug, placePath } from "@/features/cities/cities";
 
 /**
  * Opens the city that the visitor saw last. This answers before any page is sent, so nobody sees one page and then another.
@@ -8,7 +8,7 @@ import { cityCookie, cityPath, firstCity, hasMap, placePath } from "@/features/c
 export function proxy({ cookies, nextUrl }: NextRequest) {
   const place = nextUrl.searchParams.get("place");
   const last = cookies.get(cityCookie)?.value;
-  const path = place ? placePath({ city_slug: firstCity, neighborhood_slug: encodeURIComponent(place) }) : cityPath(last && hasMap(last) ? last : firstCity);
+  const path = place ? placePath({ city_slug: firstCity, neighborhood_slug: encodeURIComponent(place) }) : cityPath(last && isCitySlug(last) ? last : firstCity);
   return NextResponse.redirect(new URL(path, nextUrl), 307);
 }
 

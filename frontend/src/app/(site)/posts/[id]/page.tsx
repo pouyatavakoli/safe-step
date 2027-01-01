@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { contentMessages } from "@/features/content/messages";
 import { PostPage } from "@/features/content/PostPage";
 import { shared } from "@/components/messages";
-import { cityName, hasPlace, placeName } from "@/features/cities/cities";
+import { cityName, hasMap, hasPlace, placeName } from "@/features/cities/cities";
 import { readApi } from "@/lib/serverApi";
 import { sharePicture } from "@/lib/share";
 import type { Content } from "@/lib/types";
@@ -13,7 +13,7 @@ export async function generateMetadata({ params }: PageProps<"/posts/[id]">): Pr
   const [{ id }, locale] = [await params, await getLocale()];
   const t = contentMessages[locale];
   const post = /^\d{1,15}$/.test(id) ? await readApi<Content>(`/contents/${id}`) : null;
-  if (post?.status !== "visible" || !hasPlace(post)) return { title: t.kinds.post };
+  if (post?.status !== "visible" || (hasMap(post.city_slug) && !hasPlace(post))) return { title: t.review };
   const city = cityName(post.city_slug, locale);
   return {
     title: post.title || t.postIn(placeName(post, locale)),

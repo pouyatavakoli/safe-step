@@ -6,11 +6,11 @@ import (
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/repository"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 // Vote records or withdraws a user's vote on one content item inside a single
-// transaction. Value must be -1, 0 or 1; 0 withdraws an existing vote.
+// transaction. Value must be -1, 0 or 1; 0 withdraws an existing vote. A vote on
+// a review with stars changes the scores of the neighborhood.
 func (s *Service) Vote(userID, contentID uint, value int) error {
 	if value != -1 && value != 0 && value != 1 {
 		return ErrInvalid
@@ -21,9 +21,9 @@ func (s *Service) Vote(userID, contentID uint, value int) error {
 			return err
 		}
 
-		var content models.Content
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&content, contentID).Error; err != nil {
-			return mapDBError(err)
+		content, err := lockContent(tx, contentID)
+		if err != nil {
+			return err
 		}
 
 		if content.AuthorID == userID {
@@ -49,6 +49,21 @@ func (s *Service) Vote(userID, contentID uint, value int) error {
 
 		if oldValue == value {
 			return nil
+		}
+
+		rated, err := repository.HasStars(tx, contentID)
+		if err != nil {
+			return mapDBError(err)
+		}
+		// Lock the authors before the new vote points at the voter: a voter who
+		// deletes their account at this moment waits for both.
+		if rated {
+			err = lockForScores(tx, []uint{content.NeighborhoodID})
+		} else {
+			err = mapDBError(repository.LockAuthor(tx, content.AuthorID))
+		}
+		if err != nil {
+			return err
 		}
 
 		switch value {
@@ -84,13 +99,17 @@ func (s *Service) Vote(userID, contentID uint, value int) error {
 			return mapDBError(err)
 		}
 
-		karmaDelta := value - oldValue
-		if karmaDelta != 0 {
-			if err := repository.IncrementAuthorKarma(tx, content.AuthorID, content.Kind, karmaDelta); err != nil {
+		// The karma of a person is public. It must not move with the votes on a
+		// review that hides its author.
+		if !content.IsAnonymous {
+			if err := repository.IncrementAuthorKarma(tx, content.AuthorID, content.Kind, value-oldValue); err != nil {
 				return mapDBError(err)
 			}
 		}
 
+		if rated {
+			return s.recalculate(tx, content.NeighborhoodID)
+		}
 		return nil
 	})
 }

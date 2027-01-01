@@ -1,7 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { shared } from "../src/components/messages";
+import { pictures } from "../src/sample/pictures";
 import { expect, test } from "./site";
+
+/** In both languages. */
+const write = /^(Write a review|نوشتن نقد)$/;
 
 /** Every page, with the account that sees the most of it, and windows that open on it. */
 const pages: { path: string; as?: string; open?: (page: Page) => Promise<void> }[] = [
@@ -13,12 +17,28 @@ const pages: { path: string; as?: string; open?: (page: Page) => Promise<void> }
     path: "/tehran?place=bazaar",
     as: "neda",
     open: async (page) => {
-      await page.getByRole("tab").nth(1).click();
-      await page.getByRole("tabpanel").locator("button").first().click();
+      await page.getByRole("button", { name: write }).click();
       await page.getByRole("dialog").getByRole("radio").nth(2).check({ force: true });
+      await page.getByRole("dialog").locator("input[type=file]").setInputFiles([{ name: "a.jpg", mimeType: "image/jpeg", buffer: Buffer.from(pictures.park, "base64") }, { name: "b.txt", mimeType: "image/png", buffer: Buffer.from("no picture") }]);
+      await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+      await expect(page.getByRole("dialog").getByRole("img")).toBeVisible();
     },
   },
-  { path: "/tehran?place=tajrish", as: "neda", open: (page) => page.getByRole("tabpanel").getByRole("button").first().click() },
+  {
+    path: "/tehran?place=bazaar&aspect=phone",
+    open: async (page) => {
+      await page.locator("summary").click();
+      await expect(page.getByRole("article")).toHaveCount(3);
+    },
+  },
+  { path: "/tehran?place=jahad" },
+  {
+    path: "/tehran?place=bazaar",
+    open: async (page) => {
+      await page.getByRole("article").getByRole("button").filter({ has: page.locator("img") }).first().click();
+      await expect(page.getByRole("dialog").getByRole("img")).toBeVisible();
+    },
+  },
   { path: "/tehran", as: "admin", open: (page) => page.getByRole("button", { pressed: false }).nth(1).click() },
   { path: "/hamedan" },
   { path: "/hamedan?place=hegmataneh", as: "neda" },
@@ -51,7 +71,10 @@ const pages: { path: string; as?: string; open?: (page: Page) => Promise<void> }
     await expect(page.getByRole("listitem").first()).toBeVisible();
   } },
   { path: "/admin/posts", as: "owner" },
-  { path: "/tehran?place=bazaar", open: (page) => page.locator("section button:has(.cat-art)").first().click() },
+  { path: "/tehran?place=bazaar", open: async (page) => {
+    await page.getByRole("tab").nth(1).click();
+    await page.locator("section button:has(.cat-art)").first().click();
+  } },
   { path: "/cats/give", as: "neda" },
   { path: "/cats/pay/404", as: "neda" },
   {

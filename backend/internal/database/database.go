@@ -17,6 +17,23 @@ import (
 //go:embed constraints.sql
 var constraintsSQL string
 
+// The two halves of the step that turned ratings, notes, tips, photos and posts
+// into reviews. AutoMigrate runs between them.
+var (
+	//go:embed reviews_before.sql
+	reviewsBeforeSQL string
+	//go:embed reviews_after.sql
+	reviewsAfterSQL string
+)
+
+// Requests wait for a free connection instead of using up the 100 that
+// PostgreSQL allows by default.
+const (
+	maxOpenConnections = 25
+	maxIdleConnections = 10
+	connectionLifetime = 30 * time.Minute
+)
+
 // Connect opens a connection to the PostgreSQL database at the given URL.
 func Connect(url string) (*gorm.DB, error) {
 	return ConnectWithLogger(url, os.Stderr)
@@ -26,7 +43,7 @@ func Connect(url string) (*gorm.DB, error) {
 // Parameter values are never logged, so emails and password hashes stay out of
 // the server log; record-not-found lookups are not logged as errors either.
 func ConnectWithLogger(url string, out io.Writer) (*gorm.DB, error) {
-	return gorm.Open(postgres.Open(url), &gorm.Config{
+	db, err := gorm.Open(postgres.Open(url), &gorm.Config{
 		TranslateError: true,
 		Logger: logger.New(log.New(out, "", log.LstdFlags), logger.Config{
 			SlowThreshold:             200 * time.Millisecond,
@@ -35,11 +52,23 @@ func ConnectWithLogger(url string, out io.Writer) (*gorm.DB, error) {
 			ParameterizedQueries:      true,
 		}),
 	})
+	if err != nil {
+		return nil, err
+	}
+	pool, err := db.DB()
+	if err != nil {
+		return nil, err
+	}
+	pool.SetMaxOpenConns(maxOpenConnections)
+	pool.SetMaxIdleConns(maxIdleConnections)
+	pool.SetConnMaxLifetime(connectionLifetime)
+	return db, nil
 }
 
 // Migrate runs the full schema migration inside a single PostgreSQL transaction:
 // it detects a legacy admins table, transfers its rows into users, drops the
-// legacy table, auto-migrates all models, and applies constraints.sql. Any
+// legacy table, turns content from before reviews into reviews, auto-migrates
+// all models, and applies constraints.sql. Any
 // error rolls back every DDL and data change, so a fresh or repeated migration
 // always succeeds and stays idempotent.
 func Migrate(db *gorm.DB) error {
@@ -73,8 +102,26 @@ func Migrate(db *gorm.DB) error {
 			}
 		}
 
+		// Only databases from before reviews still have this column.
+		beforeReviews := tx.Migrator().HasTable("contents") && tx.Migrator().HasColumn("contents", "url")
+		if beforeReviews {
+			if err := tx.Exec(reviewsBeforeSQL).Error; err != nil {
+				return fmt.Errorf("prepare reviews: %w", err)
+			}
+		}
+
 		if err := tx.AutoMigrate(models.All()...); err != nil {
 			return err
+		}
+
+		if beforeReviews {
+			aspects := models.DefaultAspects()
+			if err := tx.Create(&aspects).Error; err != nil {
+				return fmt.Errorf("create aspects: %w", err)
+			}
+			if err := tx.Exec(reviewsAfterSQL).Error; err != nil {
+				return fmt.Errorf("move old content to reviews: %w", err)
+			}
 		}
 
 		if legacyAdmins {

@@ -190,8 +190,8 @@ describe("reports page", () => {
   });
 });
 
-describe("posts for admins", () => {
-  it("finds a post, hides it with a reason and shows it again", async () => {
+describe("reviews for admins", () => {
+  it("finds a review, hides it with a reason and shows it again", async () => {
     const api = signIn("owner");
     const { user } = show(<PostsAdmin />, { me: api.me });
     await user.type(await screen.findByRole("searchbox"), "taxi fare bazaar");
@@ -206,12 +206,12 @@ describe("posts for admins", () => {
     // Admins still read what they removed.
     const restore = await screen.findByRole("button", { name: "Restore: Agree the taxi fare first" });
     await user.selectOptions(screen.getByLabelText("Status"), "removed");
-    expect(await screen.findByText("1 post")).toBeInTheDocument();
+    expect(await screen.findByText("1 result")).toBeInTheDocument();
     expect(restore).toBeDefined();
     await user.click(await screen.findByRole("button", { name: "Restore: Agree the taxi fare first" }));
     await user.type(screen.getByLabelText("Reason"), "Right after all");
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Restore" }));
-    expect(await screen.findByText(/No post matches/)).toBeInTheDocument();
+    expect(await screen.findByText(/Nothing matches/)).toBeInTheDocument();
   });
 
   it("shows admins only the cities they look after", () => {

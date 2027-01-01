@@ -28,8 +28,8 @@ func TestMe_FullShape(t *testing.T) {
 	handler, svc := authTest(t)
 	area := userTestPlace(t, svc, "open", "ashford", "market")
 	user := userTestUser(t, svc)
-	userTestPost(t, svc, user.ID, area.ID, models.ContentKindPost, models.ContentStatusVisible, testNow)
-	userTestPost(t, svc, user.ID, area.ID, models.ContentKindPost, models.ContentStatusRemoved, testNow)
+	userTestPost(t, svc, user.ID, area.ID, models.ContentKindReview, models.ContentStatusVisible, testNow)
+	userTestPost(t, svc, user.ID, area.ID, models.ContentKindReview, models.ContentStatusRemoved, testNow)
 
 	me := getMe(t, handler, userSession(t, svc, user.ID))
 
@@ -151,9 +151,9 @@ func TestMe_TrustScore(t *testing.T) {
 		t.Fatalf("update user: %v", err)
 	}
 	for range 4 {
-		userTestPost(t, svc, user.ID, area.ID, models.ContentKindPost, models.ContentStatusVisible, testNow)
+		userTestPost(t, svc, user.ID, area.ID, models.ContentKindReview, models.ContentStatusVisible, testNow)
 	}
-	userTestPost(t, svc, user.ID, area.ID, models.ContentKindPost, models.ContentStatusRemoved, testNow)
+	userTestPost(t, svc, user.ID, area.ID, models.ContentKindReview, models.ContentStatusRemoved, testNow)
 
 	// Age 73 of 365 days, verified, karma 99, 4 of 20 contributions, 1 removed.
 	want := 1 + 0.5*0.2 + 0.5 + 2.0/3 + 0.25*0.2 - 0.25

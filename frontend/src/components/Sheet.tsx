@@ -95,7 +95,8 @@ export function Sheet({ label, header, page, onClose, children }: Props) {
         />
         {header}
       </div>
-      <div key={page} className="min-h-0 flex-1 overflow-auto overscroll-contain px-5 pb-8 pt-4">{children}</div>
+      {/* Relative, so that words for screen readers stay inside. Otherwise they make the page taller, and scrolling to something would move the whole sheet. */}
+      <div key={page} className="relative min-h-0 flex-1 overflow-auto overscroll-contain px-5 pb-8 pt-4">{children}</div>
     </section>
   );
 }

@@ -18,7 +18,7 @@ describe("post page", () => {
     show(<PostPage id={String(post.id)} />);
     expect(await screen.findByRole("heading", { name: post.title })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /repl(y|ies)/ })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("link", { name: /See scores and more posts/ })).toHaveAttribute("href", "/tehran?place=bazaar");
+    expect(screen.getByRole("link", { name: /See scores and more reviews/ })).toHaveAttribute("href", "/tehran?place=bazaar");
   });
 
   it("leads to the posts beside it, from new to old", async () => {
@@ -39,9 +39,17 @@ describe("post page", () => {
     expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/posts/${post.id}`);
   });
 
+  it("names a neighbour without a title by the start of its text", async () => {
+    const { call } = connectSampleApi();
+    const posts = (call("GET", "/api/cities/tehran/neighborhoods/bazaar/contents?sort=new&limit=100").body as Page<Content>).items;
+    const at = posts.findIndex((post) => post.body === "Lovely but watch your phone.");
+    show(<PostPage id={String(posts[at - 1]!.id)} />);
+    expect(await screen.findByRole("link", { name: "Next: Lovely but watch your phone." })).toBeInTheDocument();
+  });
+
   it("says when a post is gone", async () => {
     connectSampleApi();
     show(<PostPage id="1" />);
-    expect(await screen.findByText("This post is no longer here.")).toBeInTheDocument();
+    expect(await screen.findByText("This review is no longer here.")).toBeInTheDocument();
   });
 });

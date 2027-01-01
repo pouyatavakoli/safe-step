@@ -6,6 +6,7 @@ import (
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/config"
 	"github.com/pouyatavakoli/safe-step/backend/internal/database"
+	"github.com/pouyatavakoli/safe-step/backend/internal/service"
 )
 
 func main() {
@@ -29,6 +30,11 @@ func main() {
 
 	if err := database.Migrate(db); err != nil {
 		log.Printf("migrate: %v", err)
+		os.Exit(1)
+	}
+
+	if err := service.New(db).RecalculateMissing(); err != nil {
+		log.Printf("recalculate scores: %v", err)
 		os.Exit(1)
 	}
 }

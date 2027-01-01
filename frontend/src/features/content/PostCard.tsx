@@ -1,35 +1,37 @@
 "use client";
 
-import { PhotoIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
-import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useGate } from "@/components/useGate";
 import { placePath } from "@/features/cities/cities";
 import { useFullPlaceName, usePlaceName } from "@/features/map/usePlaceName";
-import { useSafety } from "@/features/safety/useSafety";
+import { AspectChips } from "@/features/reviews/AspectChips";
+import { ReviewImages } from "@/features/reviews/ReviewImages";
 import { can } from "@/lib/access";
-import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
-import { useFreshAnswers } from "@/lib/saved";
+import { useFormat, useMessages } from "@/lib/i18n/client";
 import { useSession } from "@/lib/session";
 import type { Content } from "@/lib/types";
-import { DeleteDialog, EditDialog, ModerateDialog, ReportDialog } from "./dialogs";
+import { DeleteDialog, EditReplyDialog, ModerateDialog, ReportDialog } from "./dialogs";
 import { contentMessages } from "./messages";
 import { shared } from "@/components/messages";
 import { useShare } from "@/components/useShare";
 import { Thread } from "./Thread";
 import { VoteBox } from "./VoteBox";
+import { WriteDialog } from "./WriteDialog";
 
 type Props = {
   content: Content;
   onChange: (content: Content) => void;
+  /** Called when the scores of the neighbourhood may have changed. */
+  onScores?: () => void;
   /** Shows the neighbourhood's name, for lists that mix places. */
   withPlace?: boolean;
   /** Shows the replies from the start. */
   expanded?: boolean;
 };
 
-/** One post with its votes, actions and replies. A reply in a list of its own links to its conversation instead. */
-export function PostCard({ content, onChange, withPlace, expanded = false }: Props) {
+/** One review with its votes, actions and replies. A reply in a list of its own links to its conversation instead. */
+export function PostCard({ content, onChange, onScores, withPlace, expanded = false }: Props) {
   const t = useMessages(contentMessages);
   const format = useFormat();
   const nameOf = usePlaceName();
@@ -42,15 +44,13 @@ export function PostCard({ content, onChange, withPlace, expanded = false }: Pro
       <Entry
         content={content}
         onChange={onChange}
+        onScores={onScores}
         details={
-          <>
-            {content.kind !== "comment" && <span>{t.kinds[content.kind]}</span>}
-            {withPlace && (
-              <Link href={placePath(content)} className="link inline-flex min-h-6 items-center">
-                {fullNameOf(content)}
-              </Link>
-            )}
-          </>
+          withPlace && (
+            <Link href={placePath(content)} className="link inline-flex min-h-6 items-center">
+              {fullNameOf(content)}
+            </Link>
+          )
         }
         actions={
           content.kind === "comment" ? (
@@ -83,8 +83,10 @@ export function ActionButton({ onClick, expanded, children }: { onClick: () => v
   );
 }
 
-/** The part that posts and replies share. */
-export function Entry({ content, onChange, details, actions }: { content: Content; onChange: (content: Content) => void; details?: ReactNode; actions?: ReactNode }) {
+type EntryProps = { content: Content; onChange: (content: Content) => void; onScores?: () => void; details?: ReactNode; actions?: ReactNode };
+
+/** The part that reviews and replies share. */
+export function Entry({ content, onChange, onScores, details, actions }: EntryProps) {
   const t = useMessages(contentMessages);
   const format = useFormat();
   const me = useSession();
@@ -93,8 +95,15 @@ export function Entry({ content, onChange, details, actions }: { content: Conten
   const close = () => setDialog(null);
   const mine = me !== null && content.author?.id === me.id;
 
+  // Only stars count for a score.
+  const voted = () => content.aspects.length > 0 && onScores?.();
+  const saved = (next: Content) => {
+    onChange(next);
+    if (content.aspects.length || next.aspects.length) onScores?.();
+  };
+
   const moderator = can(me, "content.moderate", content.city_slug);
-  const moderate = dialog === "moderate" && <ModerateDialog content={content} onClose={close} onSaved={onChange} />;
+  const moderate = dialog === "moderate" && <ModerateDialog content={content} onClose={close} onSaved={saved} />;
 
   if (content.status !== "visible") {
     return (
@@ -110,20 +119,20 @@ export function Entry({ content, onChange, details, actions }: { content: Conten
   }
   return (
     <div className="grid grid-cols-[42px_minmax(0,1fr)] gap-3.5">
-      <VoteBox content={content} onChange={(vote) => onChange({ ...content, ...vote })} />
+      <VoteBox content={content} mine={mine} onChange={(vote) => onChange({ ...content, ...vote })} onSaved={voted} />
       <div className="min-w-0 text-[15px] [overflow-wrap:anywhere]">
         {content.title && (
           <h3 dir="auto" className="text-base leading-snug">
             {content.title}
           </h3>
         )}
-        {content.option_ids.length > 0 && <NoteChoices ids={content.option_ids} />}
-        {content.url && <PostPhoto key={content.url} url={content.url} alt={content.title || t.photo} />}
+        <AspectChips aspects={content.aspects} />
         {content.body && (
           <p dir="auto" className="whitespace-pre-line text-muted">
             {content.body}
           </p>
         )}
+        <ReviewImages images={content.images} />
         <div className="mt-1 flex flex-wrap items-center gap-x-3.5 text-[13px] text-muted">
           {content.author ? (
             <Link href={`/users/${content.author.id}`} className="inline-flex min-h-6 items-center gap-1 font-semibold hover:text-ink hover:underline">
@@ -131,11 +140,12 @@ export function Entry({ content, onChange, details, actions }: { content: Conten
               {mine && <span>({t.you})</span>}
             </Link>
           ) : (
-            <span>{t.formerMember}</span>
+            <span>{content.anonymous ? t.unnamed : t.formerMember}</span>
           )}
           {details}
           <time dateTime={content.created_at}>{format.date(content.created_at)}</time>
           {content.edited_at && <span>{t.edited}</span>}
+          {mine && content.anonymous && <span>{t.unnamedToOthers}</span>}
         </div>
         <div className="flex flex-wrap items-center gap-x-4 text-[13px] text-muted">
           {actions}
@@ -152,60 +162,11 @@ export function Entry({ content, onChange, details, actions }: { content: Conten
           )}
         </div>
       </div>
-      {dialog === "edit" && <EditDialog content={content} onClose={close} onSaved={onChange} />}
-      {dialog === "delete" && <DeleteDialog content={content} onClose={close} onDeleted={() => onChange({ ...content, status: "deleted" })} />}
+      {dialog === "edit" &&
+        (content.kind === "comment" ? <EditReplyDialog content={content} onClose={close} onSaved={onChange} /> : <WriteDialog place={content} review={content} onClose={close} onSaved={saved} />)}
+      {dialog === "delete" && <DeleteDialog content={content} onClose={close} onDeleted={() => saved({ ...content, status: "deleted" })} />}
       {moderate}
       {dialog === "report" && <ReportDialog about="contents" id={content.id} onClose={close} />}
     </div>
   );
-}
-
-/** A photo from any site. It tells when it cannot load, also when that happened before React started. */
-export function Photo({ url, alt, lazy, onFail }: { url: string; alt: string; lazy?: boolean; onFail: () => void }) {
-  const check = (image: HTMLImageElement | null) => {
-    if (image?.complete && image.naturalWidth === 0) onFail();
-  };
-  return (
-    // The image optimiser cannot know the address in advance.
-    // eslint-disable-next-line @next/next/no-img-element
-    <img ref={check} src={url} alt={alt} loading={lazy ? "lazy" : undefined} referrerPolicy="no-referrer" onError={onFail} className="my-2 max-h-72 w-full rounded-lg bg-line object-cover" />
-  );
-}
-
-function PostPhoto({ url, alt }: { url: string; alt: string }) {
-  const [failed, setFailed] = useState(false);
-  useFreshAnswers(url, failed, useCallback(() => setFailed(false), []));
-  return failed ? <MissingPhoto url={url} /> : <Photo url={url} alt={alt} lazy onFail={() => setFailed(true)} />;
-}
-
-const watchConnection = (tell: () => void) => {
-  window.addEventListener("online", tell);
-  window.addEventListener("offline", tell);
-  return () => {
-    window.removeEventListener("online", tell);
-    window.removeEventListener("offline", tell);
-  };
-};
-
-function MissingPhoto({ url }: { url: string }) {
-  const t = useMessages(contentMessages);
-  const s = useMessages(shared);
-  const online = useSyncExternalStore(watchConnection, () => navigator.onLine, () => true);
-  return (
-    <div className="my-2 flex min-h-24 items-center gap-3 rounded-lg bg-wash px-4 py-3">
-      <PhotoIcon className="size-7 shrink-0 text-muted" />
-      <div>
-        <p>{online ? t.photoMissing : s.needsConnection}</p>
-        <a href={url} target="_blank" rel="noopener noreferrer nofollow ugc" className="link inline-flex min-h-11 items-center">
-          {t.openPhoto}
-        </a>
-      </div>
-    </div>
-  );
-}
-
-function NoteChoices({ ids }: { ids: number[] }) {
-  const { describe } = useSafety();
-  const list = new Intl.ListFormat(useLocale(), { type: "unit", style: "short" });
-  return <h3 className="text-base leading-snug">{list.format(describe(ids))}</h3>;
 }

@@ -26,7 +26,7 @@ export function useSetStatus(city: string, reload: () => void): SetStatus {
     const send = (next: PlaceStatus) => api.patch(`/admin/cities/${city}/neighborhoods`, { ids: changed.map((area) => area.id), status: next });
     try {
       await send(status);
-      const what = changed.length === 1 ? nameOf({ city_slug: city, neighborhood_slug: changed[0]!.slug }) : t.many(format.number(changed.length));
+      const what = changed.length === 1 ? nameOf({ city_slug: city, neighborhood_slug: changed[0]!.slug, neighborhood_name: changed[0]!.name }) : t.many(format.number(changed.length));
       toast({
         text: status === "open" ? t.opened(what) : t.locked(what),
         action: {

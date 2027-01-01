@@ -17,7 +17,12 @@ export type PermissionKey =
   | "admins.manage";
 
 /** A neighbourhood. Its slug is unique inside its city only. */
-export type PlaceRef = { city_slug: string; neighborhood_slug: string };
+export type PlaceRef = {
+  city_slug: string;
+  neighborhood_slug: string;
+  /** The name that the API stores. The site has better ones for the cities it has a map of. */
+  neighborhood_name?: string;
+};
 
 /** Without a city it works everywhere. */
 export type Permission = { id: number; key: PermissionKey; city_id: number | null; city_slug: string | null };
@@ -52,62 +57,46 @@ export type Me = PublicUser & {
 
 export type City = { id: number; name: string; slug: string; status: PlaceStatus; open_count: number; /** All neighbourhoods. 0 when the city has no map yet. */ total_count: number };
 
+/** One thing people can rate in a review, such as night safety. */
+export type Aspect = { id: number; key: string; label: string; is_active: boolean; sort_order: number };
+/** `enough` is false while too few reviews rate it. The site then shows the score in grey. */
+export type AspectScore = { aspect_id: number; key: string; label: string; score: number; review_count: number; enough: boolean };
+/** Worked out from reviews and their votes. Aspects that nobody rated are left out. */
 export type Score = {
-  overall: number | null;
-  day: number | null;
-  night: number | null;
-  theft_safety: number | null;
-  solo_comfort: number | null;
-  confidence: number;
-  rating_count: number;
-};
-
-export type MapArea = { id: number; slug: string; status: PlaceStatus; score: Score | null };
-
-export type Rating = {
   overall: number;
-  day_safety: number;
-  night_safety: number;
-  theft_risk: number;
-  solo_comfort: number;
-  familiarity: number;
+  enough: boolean;
+  confidence: number;
+  /** Reviews that rate at least one aspect. */
+  review_count: number;
+  aspects: AspectScore[];
 };
 
-export type SafetyOption = {
-  id: number;
-  dimension_id: number;
-  key: string;
-  label: string;
-  is_active: boolean;
-  sort_order: number;
-};
-export type SafetyDimension = {
-  id: number;
-  key: string;
-  label: string;
-  is_required: boolean;
-  is_active: boolean;
-  sort_order: number;
-  options: SafetyOption[];
-};
-export type SafetyLine = { option_ids: number[]; supporters: number; opposers: number; confirmed: boolean };
+export type MapArea = { id: number; slug: string; name?: string; status: PlaceStatus; score: Score | null };
 
-export type NeighborhoodDetail = MapArea & { city_slug: string } & { safety: SafetyLine[]; my_rating: Rating | null };
+export type NeighborhoodDetail = MapArea & { city_slug: string };
 
-export type PostKind = "post" | "review" | "tip" | "note" | "photo";
+/** 5 stars is always best. */
+export type AspectRating = { aspect_id: number; key: string; label: string; stars: number };
+export type ReviewImage = { id: number; url: string };
+/** What people send to write or change a review. At least one of the three is filled. */
+export type ReviewDraft = { body: string; aspects: { aspect_id: number; stars: number }[]; image_ids: number[] };
+
 export type SortKey = "hot" | "new" | "top";
 
 export type Content = PlaceRef & {
   id: number;
-  kind: PostKind | "comment";
+  kind: "review" | "comment";
+  /** Empty when that account is deleted, and for other people when `anonymous`. */
   author: { id: number; display_name: string } | null;
+  anonymous: boolean;
   parent_id: number | null;
   root_id: number | null;
   depth: number;
+  /** Only older reviews have one. */
   title: string;
   body: string;
-  url: string;
-  option_ids: number[];
+  aspects: AspectRating[];
+  images: ReviewImage[];
   status: "visible" | "removed" | "deleted";
   score: number;
   my_vote: -1 | 0 | 1;
@@ -116,8 +105,8 @@ export type Content = PlaceRef & {
   created_at: string;
 };
 
-/** A post beside another one, in the order from new to old. */
-export type PostNeighbor = Pick<Content, "id" | "title"> & { kind: PostKind };
+/** A review beside another one, in the order from new to old. Without a title, `title` is the start of its text. */
+export type PostNeighbor = Pick<Content, "id" | "title">;
 export type PostNeighbors = { previous: PostNeighbor | null; next: PostNeighbor | null };
 
 export type Notification = {
@@ -146,6 +135,8 @@ export type Report = {
   reason: string;
   details: string;
   status: ReportStatus;
+  /** All open reports about the same thing, this one included. */
+  open_reports: number;
   created_at: string;
   /** Who decided and when, once somebody has. */
   decided_by: string | null;
@@ -170,7 +161,7 @@ export type Setting = { key: string; value: number };
 export type Activity = {
   id: number;
   actor: string;
-  action: "removed" | "dismissed" | "banned" | "unbanned" | "opened" | "locked" | "restored" | "hidden" | "shown" | "renamed" | "changed" | "deleted_donation" | "removed_admin";
+  action: "removed" | "dismissed" | "banned" | "unbanned" | "opened" | "locked" | "added" | "renamed_place" | "deleted" | "restored" | "hidden" | "shown" | "renamed" | "changed" | "deleted_donation" | "removed_admin";
   target: string;
   /** The neighbourhood that was opened or locked, when it was only one. */
   place: PlaceRef | null;

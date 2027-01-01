@@ -5,8 +5,9 @@
  * - "pages": the page for lost connections, and the chosen language.
  * - "data": lists that belong to no city.
  * - "city-<slug>": the map of a city that somebody opened, with its scores, neighbourhoods and cats.
+ * Pictures of reviews are never saved: some belong to one person, and a removed one must be gone everywhere.
  * Pages are saved without cookies. Answers are saved only from the public addresses below, and without the
- * visitor's own votes and ratings. So nothing about an account, an admin, a login or a payment is ever saved. */
+ * visitor's own votes and name. So nothing about an account, an admin, a login or a payment is ever saved. */
 
 const files = "files";
 const pages = "pages";
@@ -23,7 +24,7 @@ const patience = 4000;
 const isFile = (url) => url.origin === self.location.origin && url.pathname.startsWith("/_next/static/");
 const pageKey = (path, language) => `${path}?language=${language}`;
 const needsKey = (key) => `/needs${key}`;
-const sharedData = new Set(["/api/cities", "/api/safety/dimensions", "/api/cats/friends"]);
+const sharedData = new Set(["/api/cities", "/api/aspects", "/api/cats/friends"]);
 const cityData = /^\/api\/cities\/([a-z0-9-]+)\/(?:map|cats|neighborhoods\/[a-z0-9-]+(\/contents)?)$/;
 
 /** Where an answer may be saved. Null for everything that is not public, or not worth it. */
@@ -32,8 +33,8 @@ function cacheOf(url) {
   if (sharedData.has(url.pathname)) return data;
   const [, slug, posts] = cityData.exec(url.pathname) ?? [];
   if (!slug) return null;
-  // Of long lists only the start, and no searches.
-  if (posts && (url.searchParams.get("query") || url.searchParams.get("offset") !== "0")) return null;
+  // Of long lists only the start, and no searches or filters.
+  if (posts && (url.searchParams.get("query") || url.searchParams.get("aspect") || url.searchParams.get("offset") !== "0")) return null;
   return cityCache(slug);
 }
 
@@ -66,8 +67,11 @@ async function keepPage(cacheName, path, language, moreFiles = []) {
 async function keepAnswer(cacheName, url, answer) {
   // Other pages ask for cities too. Only one that somebody opened is worth the room.
   if (cacheName !== data && !(await caches.has(cacheName))) return;
-  const own = { my_rating: null, my_vote: 0 };
-  const body = JSON.parse(await answer.text(), (key, value) => (key in own ? own[key] : value));
+  const body = JSON.parse(await answer.text(), (key, value) => {
+    if (key === "my_vote") return 0;
+    // Writers see their own name on a review that is unnamed for everybody else.
+    return value?.anonymous === true && "author" in value ? { ...value, author: null } : value;
+  });
   const headers = { "Content-Type": "application/json", "X-Saved-At": new Date().toISOString() };
   await (await caches.open(cacheName)).put(url.pathname + url.search, new Response(JSON.stringify(body), { headers }));
   await stayAway(cacheName);
@@ -88,6 +92,22 @@ async function keepCity({ slug, language, files: used }) {
   );
   await stayAway(cityCache(slug));
   await (await caches.open(pages)).put("/last-city", new Response(slug));
+}
+
+/** Raise this when the answers of the API change, so that a new version never reads what an older one saved. */
+const shape = "2";
+
+/** Removes answers that an older version of the site saved in another form. The cities stay, and fill again when somebody opens them. */
+async function dropOldAnswers() {
+  if ((await setting("/shape", "1")) === shape) return;
+  for (const name of await caches.keys()) {
+    if (name !== data && !name.startsWith("city-")) continue;
+    const cache = await caches.open(name);
+    for (const request of await cache.keys()) if (new URL(request.url).pathname.startsWith("/api/")) await cache.delete(request);
+    // It is not complete any more.
+    await cache.delete("/whole");
+  }
+  await (await caches.open(pages)).put("/shape", new Response(shape));
 }
 
 /** Removes files of older versions that no saved page needs. */
@@ -173,6 +193,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       await self.registration.navigationPreload?.enable();
+      await dropOldAnswers();
       await clean();
       await self.clients.claim();
     })(),

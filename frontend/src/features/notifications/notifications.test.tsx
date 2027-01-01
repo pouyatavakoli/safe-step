@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Content, Me, Notification, Page } from "@/lib/types";
+import type { Aspect, Content, Me, Notification, Page } from "@/lib/types";
 import { samplePassword } from "@/sample/data";
 import { signIn } from "@/test/api";
 import { person, show } from "@/test/render";
@@ -49,43 +49,44 @@ describe("notifications", () => {
   it("names the post that was removed", async () => {
     const { call, me } = signIn("neda");
     const lamp = "The lamp by the bridge has been out for a week, so take the other street after dark, please.";
-    const { items } = call("GET", "/api/cities/tehran/neighborhoods/bazaar/contents").body as Page<Content>;
-    const url = "https://example.test/lamp.jpg";
-    removed(call, { kind: "tip", title: "Carry small notes for the bakery", body: "They have no change." });
-    removed(call, { kind: "photo", title: "", url, body: lamp });
-    removed(call, { kind: "photo", title: "", url, body: "a".repeat(90) });
-    removed(call, { kind: "note", body: "", option_ids: items.find((item) => item.kind === "note")!.option_ids });
-    removed(call, { body: "Not true at all" }, `/api/contents/${items[0]!.id}/replies`);
+    const first = (call("GET", "/api/cities/tehran/neighborhoods/bazaar/contents").body as Page<Content>).items[0]!;
+    const night = (call("GET", "/api/aspects").body as Aspect[]).find(({ key }) => key === "night")!;
+    const review = (body: string, stars?: number) => ({ body, aspects: stars ? [{ aspect_id: night.id, stars }] : [], image_ids: [] });
+    removed(call, review("Carry small notes for the bakery"));
+    removed(call, review(lamp));
+    removed(call, review("a".repeat(90)));
+    removed(call, review("", 2));
+    removed(call, { body: "Not true at all" }, `/api/contents/${first.id}/replies`);
 
     const news = newsOf(call, "neda").filter((item) => item.kind === "post_removed").sort((a, b) => a.id - b.id);
     const start = "The lamp by the bridge has been out for a week, so take the other street after…";
     expect(news.map((item) => item.post)).toEqual([
-      { kind: "tip", text: "Carry small notes for the bakery" },
-      { kind: "photo", text: start },
-      { kind: "photo", text: `${"a".repeat(80)}…` },
-      { kind: "note", text: "" },
+      { kind: "review", text: "Carry small notes for the bakery" },
+      { kind: "review", text: start },
+      { kind: "review", text: `${"a".repeat(80)}…` },
+      { kind: "review", text: "" },
       { kind: "comment", text: "Not true at all" },
     ]);
     expect(newsOf(call, "neda").filter((item) => item.kind !== "post_removed").every((item) => item.post === null)).toBe(true);
 
     show(<Notifications />, { me });
-    const row = await screen.findByRole("link", { name: /Tip: Carry small notes for the bakery Reason: Spam/ });
+    const row = await screen.findByRole("link", { name: /Review: Carry small notes for the bakery Reason: Spam/ });
     expect(row).toHaveAttribute("href", "/rules");
     expect(screen.getByText(start)).toHaveAttribute("dir", "auto");
-    expect(screen.getByText("Safety note")).toBeInTheDocument();
+    expect(screen.getByText("Review")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Reply: Not true at all/ })).toBeInTheDocument();
   });
 
   it("still works when the removed post is deleted", async () => {
     const { call, me } = signIn("neda");
-    const id = removed(call, { kind: "tip", title: "Carry small notes for the bakery", body: "" });
+    const id = removed(call, { body: "Carry small notes for the bakery", aspects: [], image_ids: [] });
     // Only a post that an admin restored can be deleted by its writer.
     call("PATCH", `/api/admin/contents/${id}`, { removed: false, reason: "A mistake" });
     newsOf(call, "neda");
     expect(call("DELETE", `/api/contents/${id}`).status).toBe(204);
     expect(newsOf(call, "neda")[0]).toMatchObject({ kind: "post_removed", post: null });
     show(<Notifications />, { me });
-    const row = await screen.findByRole("link", { name: /An admin removed your post in Bazaar Reason: Spam/ });
+    const row = await screen.findByRole("link", { name: /An admin removed something you wrote in Bazaar Reason: Spam/ });
     expect(row).not.toHaveTextContent("bakery");
   });
 

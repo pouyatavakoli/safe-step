@@ -1,6 +1,8 @@
 package service
 
 import (
+	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -36,7 +38,7 @@ var permissionDescriptions = map[string]string{
 	PermCitiesManage:        "Manage cities",
 	PermUsersView:           "View users",
 	PermUsersBan:            "Ban users",
-	PermSafetyManage:        "Manage safety dimensions and options",
+	PermSafetyManage:        "Manage the aspects that reviews rate",
 	PermSettingsManage:      "Manage settings",
 	PermAdminsManage:        "Manage admins and their grants",
 }
@@ -45,72 +47,31 @@ var permissionDescriptions = map[string]string{
 // in setting, so the two cannot differ.
 var seedSettings = []models.ScoringSetting{
 	{Key: "trust_max", Description: "Highest trust score a user can reach"},
-	{Key: "half_life_days", Description: "Days until a rating counts half as much"},
-	{Key: "min_ratings", Description: "Ratings needed before a neighbourhood shows a score"},
-	{Key: "min_confirmations", Description: "Supporters minus opposers needed to confirm a safety warning"},
+	{Key: "half_life_days", Description: "Days until a review counts half as much"},
+	{Key: "min_ratings", Description: "Reviews needed before a score counts as enough"},
 	{Key: "ban_base_days", Description: "Length of a first ban in days"},
 	{Key: "max_timed_bans", Description: "Number of timed bans before a ban is permanent"},
 	{Key: "min_karma_to_apply", Description: "Karma needed to apply as an admin"},
 }
 
+// seedCitiesJSON holds the real cities and neighbourhoods that the site has maps
+// for. frontend/scripts/city/seed.mjs writes it.
+//
+//go:embed seed/cities.json
+var seedCitiesJSON []byte
+
 type seedCity struct {
-	name, slug, status string
-	neighborhoods      []seedNeighborhood
+	Slug          string             `json:"slug"`
+	Name          string             `json:"name"`
+	Latitude      float64            `json:"latitude"`
+	Longitude     float64            `json:"longitude"`
+	Neighborhoods []seedNeighborhood `json:"neighborhoods"`
 }
 
 type seedNeighborhood struct {
-	name, slug, description string
-}
-
-// seedCities holds invented places.
-var seedCities = []seedCity{
-	{
-		name: "Marenfold", slug: "marenfold", status: statusOpen,
-		neighborhoods: []seedNeighborhood{
-			{"Lantern Hill", "lantern-hill", "Quiet streets above the old town, with steep stairs."},
-			{"Old Harbour", "old-harbour", "Cafes and small shops along the water."},
-			{"Willow Market", "willow-market", "Busy market streets around the main square."},
-		},
-	},
-	{name: "Oskerby", slug: "oskerby", status: statusLocked},
-	{name: "Tarnwick", slug: "tarnwick", status: statusLocked},
-}
-
-type seedDimension struct {
-	key, label string
-	required   bool
-	options    []seedOption
-}
-
-type seedOption struct {
-	key, label string
-}
-
-// seedDimensions holds the safety options from RULES.md, in display order.
-var seedDimensions = []seedDimension{
-	{"what", "What is the problem?", true, []seedOption{
-		{"theft", "Theft or pickpocketing"},
-		{"robbery", "Robbery or threats"},
-		{"harassment", "Harassment"},
-		{"disorder", "Fights or disorder"},
-		{"poor_lighting", "Poor lighting"},
-		{"traffic", "Dangerous traffic"},
-	}},
-	{"who", "Who is most at risk?", false, []seedOption{
-		{"women", "Women"},
-		{"alone", "People on their own"},
-		{"visitors", "Visitors and tourists"},
-		{"children", "Children and teenagers"},
-	}},
-	{"when", "When does it happen?", false, []seedOption{
-		{"day", "Daytime"},
-		{"night", "After dark"},
-	}},
-	{"level", "How serious is it?", true, []seedOption{
-		{"low", "Be aware"},
-		{"medium", "Take care"},
-		{"high", "Avoid if possible"},
-	}},
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+	Open bool   `json:"open"`
 }
 
 // Seed creates the owner, the permissions and the initial data in one
@@ -132,8 +93,8 @@ func (s *Service) Seed(email, password string) (models.User, error) {
 		if err := createMissingCities(tx); err != nil {
 			return fmt.Errorf("cities: %w", err)
 		}
-		if err := createMissingDimensions(tx); err != nil {
-			return fmt.Errorf("safety dimensions: %w", err)
+		if err := createMissingAspects(tx); err != nil {
+			return fmt.Errorf("aspects: %w", err)
 		}
 		if err := createMissingCatPrices(tx); err != nil {
 			return fmt.Errorf("cat prices: %w", err)
@@ -170,11 +131,8 @@ func (s *Service) SeedOwner(email, password string) (models.User, error) {
 		}
 
 		if owner.ID != 0 {
-			if owner.Email != normalizedEmail {
-				return fmt.Errorf("%w: another owner already exists with a different email", ErrConflict)
-			}
-			// Same email: return the existing owner untouched, but still create
-			// any missing permissions.
+			// The owner may have changed their email and password on the site, so
+			// what was configured for the first start no longer counts.
 			owner.PasswordHash = ""
 			return createMissingPermissions(tx)
 		}
@@ -265,62 +223,59 @@ func (s *Service) createMissingSettings(tx *gorm.DB) error {
 	return nil
 }
 
+// createMissingCities adds the cities that are missing. Only a city without
+// neighbourhoods gets them, so a place that an admin deleted stays away.
 func createMissingCities(tx *gorm.DB) error {
-	for _, seed := range seedCities {
-		city := models.City{Name: seed.name, Slug: seed.slug, Status: seed.status}
+	var cities []seedCity
+	if err := json.Unmarshal(seedCitiesJSON, &cities); err != nil {
+		return err
+	}
+	for _, seed := range cities {
+		city := models.City{
+			Name:      seed.Name,
+			Slug:      seed.Slug,
+			Status:    statusOpen,
+			CenterLat: &seed.Latitude,
+			CenterLng: &seed.Longitude,
+		}
 		if err := createIfMissing(tx, &city); err != nil {
 			return err
 		}
 		if city.ID == 0 {
 			// The city exists. An admin may have changed its name or its slug.
-			if err := tx.Where("slug = ? OR name = ?", seed.slug, seed.name).
+			if err := tx.Where("slug = ? OR name = ?", seed.Slug, seed.Name).
+				Order(clause.Expr{SQL: "slug = ? DESC", Vars: []any{seed.Slug}}).
 				First(&city).Error; err != nil {
 				return mapDBError(err)
 			}
 		}
 
-		for _, area := range seed.neighborhoods {
-			if err := createIfMissing(tx, &models.Neighborhood{
-				CityID:      city.ID,
-				Name:        area.name,
-				Slug:        area.slug,
-				Description: area.description,
-			}); err != nil {
-				return err
+		var places int64
+		if err := tx.Model(&models.Neighborhood{}).Where("city_id = ?", city.ID).Count(&places).Error; err != nil {
+			return mapDBError(err)
+		}
+		if places > 0 {
+			continue
+		}
+		rows := make([]models.Neighborhood, 0, len(seed.Neighborhoods))
+		for _, place := range seed.Neighborhoods {
+			status := statusLocked
+			if place.Open {
+				status = statusOpen
 			}
+			rows = append(rows, models.Neighborhood{CityID: city.ID, Name: place.Name, Slug: place.Slug, Status: status})
+		}
+		if err := tx.CreateInBatches(&rows, 200).Error; err != nil {
+			return mapDBError(err)
 		}
 	}
 	return nil
 }
 
-func createMissingDimensions(tx *gorm.DB) error {
-	for i, seed := range seedDimensions {
-		dimension := models.SafetyDimension{
-			Key:        seed.key,
-			Label:      seed.label,
-			IsRequired: seed.required,
-			IsActive:   true,
-			SortOrder:  i + 1,
-		}
-		if err := createIfMissing(tx, &dimension); err != nil {
+func createMissingAspects(tx *gorm.DB) error {
+	for _, aspect := range models.DefaultAspects() {
+		if err := createIfMissing(tx, &aspect); err != nil {
 			return err
-		}
-		if dimension.ID == 0 {
-			if err := tx.Where("key = ?", seed.key).First(&dimension).Error; err != nil {
-				return mapDBError(err)
-			}
-		}
-
-		for j, option := range seed.options {
-			if err := createIfMissing(tx, &models.SafetyOption{
-				DimensionID: dimension.ID,
-				Key:         option.key,
-				Label:       option.label,
-				IsActive:    true,
-				SortOrder:   j + 1,
-			}); err != nil {
-				return err
-			}
 		}
 	}
 	return nil

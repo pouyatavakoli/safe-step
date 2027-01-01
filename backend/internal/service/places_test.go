@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -138,9 +139,6 @@ func TestSaveNeighborhood_CreateUpdateAndScope(t *testing.T) {
 	admin := testutil.Admin(t, tx)
 	testutil.Grant(t, tx, admin, testutil.AdminGrantSpec{PermissionKey: PermNeighborhoodsManage, GrantedByID: owner.ID, CityID: &cityA.ID})
 	neigh := models.Neighborhood{CityID: cityA.ID, Name: "  North End ", Slug: " north-end ", Description: "first"}
-	requireErrorIs(t, s.SaveNeighborhood(admin.ID, &neigh), ErrNotAllowed) // city is locked until opened
-	cityA.Status = "open"
-	requireNoError(t, s.SaveCity(owner.ID, &cityA))
 	requireNoError(t, s.SaveNeighborhood(admin.ID, &neigh))
 	if neigh.Name != "North End" || neigh.Slug != "north-end" || neigh.ID == 0 {
 		t.Fatalf("bad neighborhood create: %+v", neigh)
@@ -183,22 +181,17 @@ func TestSaveNeighborhood_BoundaryValidation(t *testing.T) {
 	}
 }
 
-func TestLockedCities_BlockNeighborhoodChangesForEveryone(t *testing.T) {
+func TestLockedCities_AllowNeighborhoodChanges(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
 	owner := testutil.Owner(t, tx)
 	city := models.City{Name: "Locked Rules", Slug: "locked-rules"}
 	requireNoError(t, s.SaveCity(owner.ID, &city))
-	n := models.Neighborhood{CityID: city.ID, Name: "Blocked", Slug: "blocked"}
-	requireErrorIs(t, s.SaveNeighborhood(owner.ID, &n), ErrNotAllowed)
-	city.Status = "open"
-	requireNoError(t, s.SaveCity(owner.ID, &city))
+	n := models.Neighborhood{CityID: city.ID, Name: "Prepared", Slug: "prepared"}
 	requireNoError(t, s.SaveNeighborhood(owner.ID, &n))
-	city.Status = "locked"
-	requireNoError(t, s.SaveCity(owner.ID, &city))
-	n.Name = "Blocked Update"
-	requireErrorIs(t, s.SaveNeighborhood(owner.ID, &n), ErrNotAllowed)
-	requireErrorIs(t, s.DeleteNeighborhood(owner.ID, n.ID), ErrNotAllowed)
+	n.Name = "Prepared Update"
+	requireNoError(t, s.SaveNeighborhood(owner.ID, &n))
+	requireNoError(t, s.DeleteNeighborhood(owner.ID, n.ID))
 }
 
 func TestDeleteNeighborhood_UsageAndCascade(t *testing.T) {
@@ -208,32 +201,32 @@ func TestDeleteNeighborhood_UsageAndCascade(t *testing.T) {
 	city := models.City{Name: "Delete City", Slug: "delete-city", Status: "open"}
 	requireNoError(t, s.SaveCity(owner.ID, &city))
 	user := testutil.User(t, tx)
-	for _, kind := range []string{"rating", "content", "hidden content"} {
+	for _, kind := range []string{"content", "hidden content"} {
 		n := models.Neighborhood{CityID: city.ID, Name: "Delete " + kind, Slug: "delete-" + strings.ReplaceAll(kind, " ", "-")}
 		requireNoError(t, s.SaveNeighborhood(owner.ID, &n))
-		if kind == "rating" {
-			r := models.Rating{UserID: user.ID, NeighborhoodID: n.ID, Overall: 3, DaySafety: 3, NightSafety: 3, TheftRisk: 3, SoloComfort: 3, Familiarity: 2}
-			requireNoError(t, tx.Create(&r).Error)
-		} else {
-			status := models.ContentStatusVisible
-			if kind == "hidden content" {
-				status = models.ContentStatusDeleted
-			}
-			c := models.Content{Kind: models.ContentKindPost, AuthorID: user.ID, NeighborhoodID: n.ID, Title: "post", Body: "body", URL: "", Status: status}
-			requireNoError(t, tx.Create(&c).Error)
+		status := models.ContentStatusVisible
+		if kind == "hidden content" {
+			status = models.ContentStatusDeleted
 		}
+		c := models.Content{Kind: models.ContentKindReview, AuthorID: user.ID, NeighborhoodID: n.ID, Body: "body", Status: status}
+		requireNoError(t, tx.Create(&c).Error)
 		requireErrorIs(t, s.DeleteNeighborhood(owner.ID, n.ID), ErrConflict)
 	}
 	clean := models.Neighborhood{CityID: city.ID, Name: "Clean", Slug: "clean"}
 	requireNoError(t, s.SaveNeighborhood(owner.ID, &clean))
-	score := models.NeighborhoodScore{NeighborhoodID: clean.ID, Confidence: 0.2, RatingCount: 0, ComputedAt: testNow}
+	score := models.NeighborhoodScore{NeighborhoodID: clean.ID, Confidence: 0.2, ReviewCount: 0, ComputedAt: testNow}
 	requireNoError(t, tx.Create(&score).Error)
+	requireNoError(t, tx.Create(&models.AspectScore{NeighborhoodID: clean.ID, AspectID: testAspects(t, tx)[0], Score: 4}).Error)
 	requireNoError(t, s.DeleteNeighborhood(owner.ID, clean.ID))
 	requireErrorIs(t, s.DeleteNeighborhood(owner.ID, clean.ID), ErrNotFound)
 	var count int64
 	requireNoError(t, tx.Model(&models.NeighborhoodScore{}).Where("neighborhood_id = ?", clean.ID).Count(&count).Error)
 	if count != 0 {
 		t.Fatalf("score not cascaded: %d", count)
+	}
+	requireNoError(t, tx.Model(&models.AspectScore{}).Where("neighborhood_id = ?", clean.ID).Count(&count).Error)
+	if count != 0 {
+		t.Fatalf("aspect scores not cascaded: %d", count)
 	}
 }
 
@@ -274,8 +267,13 @@ func TestMapAreas_SearchAndScores(t *testing.T) {
 	hidden := models.Neighborhood{CityID: locked.ID, Name: "Locked North", Slug: "locked-north"}
 	requireNoError(t, tx.Create(&hidden).Error)
 	wantOverall := 4.25
-	score := models.NeighborhoodScore{NeighborhoodID: a.ID, Overall: &wantOverall, Confidence: .8, RatingCount: 4, ComputedAt: testNow}
+	score := models.NeighborhoodScore{NeighborhoodID: a.ID, Overall: &wantOverall, Confidence: .8, ReviewCount: 4, ComputedAt: testNow}
 	requireNoError(t, tx.Create(&score).Error)
+	ids := testAspects(t, tx)
+	requireNoError(t, tx.Create(&[]models.AspectScore{
+		{NeighborhoodID: a.ID, AspectID: ids[1], Score: 4.5, ReviewCount: 2},
+		{NeighborhoodID: a.ID, AspectID: ids[0], Score: 4, ReviewCount: 3},
+	}).Error)
 	areas, err := s.MapAreas("  ")
 	requireNoError(t, err)
 	if len(areas) != 3 || areas[0].Neighborhood.ID != a.ID || areas[1].Neighborhood.ID != b.ID || areas[2].Neighborhood.ID != noScore.ID {
@@ -283,6 +281,10 @@ func TestMapAreas_SearchAndScores(t *testing.T) {
 	}
 	if areas[0].Score == nil || areas[0].Score.Overall == nil || *areas[0].Score.Overall != wantOverall || areas[2].Score != nil {
 		t.Fatalf("score attachment wrong: %#v", areas)
+	}
+	day, night := areas[0].Score.Aspects[0], areas[0].Score.Aspects[1]
+	if !areas[0].Score.Enough || day.Key != "day" || day.Score != 4 || !day.Enough || night.Key != "night" || night.Enough {
+		t.Fatalf("aspect scores wrong: %+v", areas[0].Score)
 	}
 	for query, id := range map[string]uint{"NORTH": a.ID, "beta": b.ID, "NORTH%": 0, "north\\": 0} {
 		got, e := s.MapAreas(query)
@@ -299,5 +301,38 @@ func TestMapAreas_SearchAndScores(t *testing.T) {
 	requireNoError(t, err)
 	if len(got) != 0 {
 		t.Fatalf("locked city neighborhood leaked: %#v (id %d)", got, hidden.ID)
+	}
+}
+
+func TestSetNeighborhoodsStatus_TooManyOrTooLarge(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	owner := testutil.Owner(t, tx)
+	city := testutil.City(t, tx, "open")
+	area := testutil.Neighborhood(t, tx, city)
+	many := make([]uint, 70_000)
+	for i := range many {
+		many[i] = uint(i + 1)
+	}
+	requireErrorIs(t, s.SetNeighborhoodsStatus(owner.ID, city.Slug, many, "locked"), ErrInvalid)
+	requireErrorIs(t, s.SetNeighborhoodsStatus(owner.ID, city.Slug, []uint{area.ID, math.MaxUint64}, "locked"), ErrInvalid)
+	var stored models.Neighborhood
+	requireNoError(t, tx.First(&stored, area.ID).Error)
+	if stored.Status != area.Status {
+		t.Fatalf("status = %s; want %s", stored.Status, area.Status)
+	}
+}
+
+func TestCityMap_OnlyThisCity(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	author, here := contentPlace(t, tx, "open")
+	_, elsewhere := contentPlace(t, tx, "open")
+	publish(t, s, author.ID, here.ID, 5)
+	publish(t, s, author.ID, elsewhere.ID, 1)
+	areas, err := s.CityMap(here.CityID)
+	requireNoError(t, err)
+	if len(areas) != 1 || areas[0].Neighborhood.ID != here.ID || *areas[0].Score.Overall != 5 || len(areas[0].Score.Aspects) != 1 {
+		t.Fatalf("areas = %+v; want only %d", areas, here.ID)
 	}
 }

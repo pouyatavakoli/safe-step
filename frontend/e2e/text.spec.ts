@@ -35,7 +35,9 @@ for (const language of ["en", "fa"] as const) {
               range.selectNodeContents(node);
               // Lines after the third of a long text are not shown.
               const end = of.closest("[class*=line-clamp]")?.getBoundingClientRect().bottom ?? Infinity;
-              for (const { left, right, top, bottom, width } of range.getClientRects()) if (width > 2 && top < end - 3) words.push({ left, right, top: top + 3, bottom: bottom - 3, text, of, floats: floats(of) });
+              // Nor are the rows that a list with its own scroll bar has scrolled away.
+              const box = of.closest("ul[class*=overflow-auto]")?.getBoundingClientRect();
+              for (const { left, right, top, bottom, width } of range.getClientRects()) if (width > 2 && top < end - 3 && (!box || (bottom > box.top + 3 && top < box.bottom - 3))) words.push({ left, right, top: top + 3, bottom: Math.min(bottom, box?.bottom ?? Infinity) - 3, text, of, floats: floats(of) });
               if (getComputedStyle(of).textOverflow === "ellipsis" && of.scrollWidth > of.clientWidth + 1) found.add(`"${text}" is cut`);
             }
             const pen = document.createElement("canvas").getContext("2d")!;

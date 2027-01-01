@@ -3,7 +3,9 @@
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { CatDrawing } from "@/components/Cat";
 import { CatOnTile } from "@/features/cats/CatScene";
+import { hasMap } from "@/features/cities/cities";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
+import { enoughScore, knownScore } from "@/lib/score";
 import type { Cat as MapCat, MapArea } from "@/lib/types";
 import type { CityMap, Place } from "./city";
 import { Piece, PieceDefinitions } from "./drawings";
@@ -252,10 +254,10 @@ export function Board({ city, areas, cats = noCats, onCat, here = null, label, t
   });
 
   const nameOf = (place: Place) => place[locale === "fa" ? "fa" : "en"];
-  const scoreOf = (slug: string) => areaOf.get(slug)?.score?.[time] ?? null;
-  const ratingsOf = (slug: string) => areaOf.get(slug)?.score?.rating_count ?? 0;
-  /** The chosen place first, then the ones that most people rated. */
-  const withTokens = managing ? [] : [...openPlaces].sort((a, b) => Number(b.slug === selected) - Number(a.slug === selected) || ratingsOf(b.slug) - ratingsOf(a.slug));
+  const scoreOf = (slug: string) => enoughScore(areaOf.get(slug)?.score, time);
+  const confidenceOf = (slug: string) => knownScore(areaOf.get(slug)?.score)?.confidence ?? 0;
+  /** The chosen place first, then the ones with the most reviews and votes. */
+  const withTokens = managing ? [] : [...openPlaces].sort((a, b) => Number(b.slug === selected) - Number(a.slug === selected) || confidenceOf(b.slug) - confidenceOf(a.slug));
   const arrangement = arrange({
     tokens: withTokens.map((place) => ({ slug: place.slug, at: tokenPoint(place), name: nameOf(place), room: layout.rooms.get(place.slug)!, pin: interactive && place.slug === selected })),
     landmarks: standing.landmarks,
@@ -382,7 +384,7 @@ export function Board({ city, areas, cats = noCats, onCat, here = null, label, t
                 const pinned = interactive && place.slug === selected;
                 const [x, y] = tokenPoint(place);
                 const scored = !dot && scoreOf(place.slug) !== null;
-                const dots = confidenceDots(ratingsOf(place.slug));
+                const dots = confidenceDots(confidenceOf(place.slug));
                 return (
                   <g key={place.slug} transform={`translate(${x} ${y}) scale(${scale})`} className={`${hovered === place.slug ? "is-raised" : ""} ${pinned ? "is-pinned" : ""}`}>
                     <g className="token">
@@ -421,7 +423,7 @@ export function Board({ city, areas, cats = noCats, onCat, here = null, label, t
         {tag()}
       </div>
       {controls?.({ zoomIn: () => zoomBy(1.5), zoomOut: () => zoomBy(1 / 1.5), home: goHome, closest, furthest })}
-      {interactive ? (
+      {!hasMap(city.slug) ? null : interactive ? (
         <a href="https://www.openstreetmap.org/copyright" className="credit">
           © OpenStreetMap contributors
         </a>

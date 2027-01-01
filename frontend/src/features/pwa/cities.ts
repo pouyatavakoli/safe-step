@@ -24,7 +24,7 @@ export async function keepOpened(slug: string, language: Locale) {
   await keep(slug, language);
 }
 
-/** Saves every open neighbourhood of a city with its newest posts. `onProgress` goes from 0 to 1. */
+/** Saves every open neighbourhood of a city with its first reviews. `onProgress` goes from 0 to 1. */
 export async function saveCity(slug: string, language: Locale, onProgress: (part: number) => void) {
   await loadCity(slug);
   if (!(await keep(slug, language))) throw new Error("not saved");

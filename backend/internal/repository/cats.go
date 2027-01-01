@@ -1,0 +1,183 @@
+package repository
+
+import (
+	"time"
+
+	"github.com/pouyatavakoli/safe-step/backend/internal/models"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+// CatRow is a cat together with the slugs of its place and its owner's name.
+type CatRow struct {
+	models.Cat
+	CitySlug         string
+	NeighborhoodSlug string
+	OwnerName        string
+	OwnerDeleted     bool
+}
+
+// CatHomeRow is an open neighborhood with the number of free cat places.
+type CatHomeRow struct {
+	NeighborhoodID   uint
+	CitySlug         string
+	NeighborhoodSlug string
+	Free             int
+}
+
+// LockNeighborhoodForCats serializes cat place counts in one neighborhood.
+func LockNeighborhoodForCats(tx *gorm.DB, neighborhoodID uint) error {
+	var neighborhood models.Neighborhood
+	return tx.Clauses(clause.Locking{
+		Strength: "NO KEY UPDATE",
+	}).Select("id").Where("id = ?", neighborhoodID).First(&neighborhood).Error
+}
+
+// GetOpenCityBySlug returns the open city with this slug, or gorm.ErrRecordNotFound.
+func GetOpenCityBySlug(tx *gorm.DB, slug string) (models.City, error) {
+	var city models.City
+	err := tx.Where("slug = ? AND status = ?", slug, "open").First(&city).Error
+	return city, err
+}
+
+// CountTakenPlaces counts cats that live in a neighborhood or have a held,
+// pending donation there. A cat counts once even when it is both living and
+// being extended.
+func CountTakenPlaces(tx *gorm.DB, neighborhoodID uint, now, holdCutoff time.Time) (int64, error) {
+	var count int64
+	err := tx.Table("cats").
+		Where("cats.neighborhood_id = ?", neighborhoodID).
+		Where(`(
+			(cats.ends_at IS NOT NULL AND cats.ends_at > ?)
+			OR EXISTS (
+				SELECT 1 FROM donations
+				WHERE donations.cat_id = cats.id
+				  AND donations.status = 'pending'
+				  AND donations.deleted_at IS NULL
+				  AND donations.created_at > ?
+			)
+		)`, now, holdCutoff).
+		Count(&count).Error
+	return count, err
+}
+
+// ListOpenCatHomes returns every open neighborhood in an open city with its
+// free cat places, never below zero.
+func ListOpenCatHomes(tx *gorm.DB, now, holdCutoff time.Time) ([]CatHomeRow, error) {
+	rows := []CatHomeRow{}
+	err := tx.Table("neighborhoods AS n").
+		Select(`n.id AS neighborhood_id, c.slug AS city_slug, n.slug AS neighborhood_slug,
+			GREATEST(0, 3 - (
+				SELECT count(*) FROM cats
+				WHERE cats.neighborhood_id = n.id
+				  AND (
+					(cats.ends_at IS NOT NULL AND cats.ends_at > ?)
+					OR EXISTS (
+						SELECT 1 FROM donations
+						WHERE donations.cat_id = cats.id
+						  AND donations.status = 'pending'
+						  AND donations.deleted_at IS NULL
+						  AND donations.created_at > ?
+					)
+				  )
+			)) AS free`, now, holdCutoff).
+		Joins("JOIN cities AS c ON c.id = n.city_id").
+		Where("c.status = ? AND n.status = ?", "open", "open").
+		Order("c.name ASC, c.id ASC, n.name ASC, n.id ASC").
+		Scan(&rows).Error
+	return rows, err
+}
+
+func catRowsQuery(tx *gorm.DB) *gorm.DB {
+	return tx.Table("cats").
+		Select(`cats.*, cities.slug AS city_slug, neighborhoods.slug AS neighborhood_slug,
+			COALESCE(users.display_name, '') AS owner_name,
+			(users.id IS NULL OR users.deleted_at IS NOT NULL) AS owner_deleted`).
+		Joins("JOIN neighborhoods ON neighborhoods.id = cats.neighborhood_id").
+		Joins("JOIN cities ON cities.id = neighborhoods.city_id").
+		Joins("LEFT JOIN users ON users.id = cats.owner_id")
+}
+
+func shownCatsQuery(tx *gorm.DB, now time.Time) *gorm.DB {
+	return catRowsQuery(tx).
+		Where("cats.ends_at IS NOT NULL AND cats.ends_at > ? AND cats.hidden_reason IS NULL", now).
+		Where("cities.status = ? AND neighborhoods.status = ?", "open", "open")
+}
+
+// GetCatRow returns one cat with its place slugs and owner name.
+func GetCatRow(tx *gorm.DB, catID uint) (CatRow, error) {
+	var row CatRow
+	err := catRowsQuery(tx).Where("cats.id = ?", catID).Take(&row).Error
+	return row, err
+}
+
+// ListCatsByIDs returns cats with their place slugs and owner names.
+func ListCatsByIDs(tx *gorm.DB, ids []uint) ([]CatRow, error) {
+	rows := []CatRow{}
+	if len(ids) == 0 {
+		return rows, nil
+	}
+	err := catRowsQuery(tx).Where("cats.id IN ?", ids).Scan(&rows).Error
+	return rows, err
+}
+
+// ListShownCityCats returns the shown cats of one open city, oldest id first.
+func ListShownCityCats(tx *gorm.DB, citySlug string, now time.Time) ([]CatRow, error) {
+	rows := []CatRow{}
+	err := shownCatsQuery(tx, now).
+		Where("cities.slug = ?", citySlug).
+		Order("cats.id ASC").
+		Scan(&rows).Error
+	return rows, err
+}
+
+// ListShownFriendsCats returns every shown cat, newest id first.
+func ListShownFriendsCats(tx *gorm.DB, now time.Time) ([]CatRow, error) {
+	rows := []CatRow{}
+	err := shownCatsQuery(tx, now).
+		Order("cats.id DESC").
+		Scan(&rows).Error
+	return rows, err
+}
+
+// ListMyCats returns every cat of a person that was ever paid for, latest end first.
+func ListMyCats(tx *gorm.DB, ownerID uint) ([]CatRow, error) {
+	rows := []CatRow{}
+	err := catRowsQuery(tx).
+		Where("cats.owner_id = ? AND cats.ends_at IS NOT NULL", ownerID).
+		Order("cats.ends_at DESC, cats.id DESC").
+		Scan(&rows).Error
+	return rows, err
+}
+
+// GetCatForUpdate locks and returns one cat.
+func GetCatForUpdate(tx *gorm.DB, catID uint) (models.Cat, error) {
+	var cat models.Cat
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&cat, catID).Error
+	return cat, err
+}
+
+// GetOwnLivingCat returns a living cat owned by userID, or gorm.ErrRecordNotFound.
+func GetOwnLivingCat(tx *gorm.DB, ownerID, catID uint, now time.Time) (models.Cat, error) {
+	var cat models.Cat
+	err := tx.Where("id = ? AND owner_id = ? AND ends_at IS NOT NULL AND ends_at > ?", catID, ownerID, now).
+		First(&cat).Error
+	return cat, err
+}
+
+// CreateCat inserts one cat without touching its associations.
+func CreateCat(tx *gorm.DB, cat *models.Cat) error {
+	return tx.Omit(clause.Associations).Create(cat).Error
+}
+
+// UpdateCat updates columns of one cat.
+func UpdateCat(tx *gorm.DB, catID uint, updates map[string]any) error {
+	result := tx.Model(&models.Cat{}).Where("id = ?", catID).Updates(updates)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}

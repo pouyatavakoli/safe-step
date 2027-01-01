@@ -23,13 +23,13 @@ func TestReport_Duplicate(t *testing.T) {
 	reporter := testutil.User(t, tx)
 
 	content := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: neighborhood.ID,
 		Title:          "Test post",
 		Body:           "Content for reporting",
 	}
 
-	requireNoError(t, s.CreateContent(author.ID, &content))
+	requireNoError(t, createReview(s, author.ID, &content))
 
 	requireNoError(t, s.Report(
 		reporter.ID,
@@ -93,13 +93,13 @@ func TestReport_BannedUser(t *testing.T) {
 	reporter := testutil.User(t, tx)
 
 	content := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: neighborhood.ID,
 		Title:          "Test post",
 		Body:           "Content for reporting",
 	}
 
-	requireNoError(t, s.CreateContent(author.ID, &content))
+	requireNoError(t, createReview(s, author.ID, &content))
 	testutil.Ban(t, tx, reporter, nil)
 
 	requireErrorIs(t, s.Report(
@@ -129,7 +129,7 @@ func TestReport_LockedCity(t *testing.T) {
 	reporter := testutil.User(t, tx)
 
 	content := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		AuthorID:       author.ID,
 		NeighborhoodID: neighborhood.ID,
 		Title:          "Locked city post",
@@ -168,13 +168,13 @@ func TestReport_PersianTextLimits(t *testing.T) {
 	reporter := testutil.User(t, tx)
 
 	content := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: neighborhood.ID,
 		Title:          "Test post",
 		Body:           "Content for reporting",
 	}
 
-	requireNoError(t, s.CreateContent(author.ID, &content))
+	requireNoError(t, createReview(s, author.ID, &content))
 
 	requireErrorIs(t, s.Report(
 		reporter.ID,
@@ -229,13 +229,13 @@ func TestReport_ConcurrentDuplicate(t *testing.T) {
 	reporter := testutil.User(t, db)
 
 	content := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: neighborhood.ID,
 		Title:          "Concurrent report test",
 		Body:           "Content for concurrent reporting",
 	}
 
-	requireNoError(t, s.CreateContent(author.ID, &content))
+	requireNoError(t, createReview(s, author.ID, &content))
 
 	t.Cleanup(func() {
 		requireNoError(t, db.Where("content_id = ?", content.ID).
@@ -332,20 +332,20 @@ func TestOpenReports_CityScope(t *testing.T) {
 	reporter := testutil.User(t, tx)
 
 	contentA := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: neighborhoodA.ID,
 		Title:          "City A content",
 		Body:           "Content in city A",
 	}
 	contentB := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: neighborhoodB.ID,
 		Title:          "City B content",
 		Body:           "Content in city B",
 	}
 
-	requireNoError(t, s.CreateContent(author.ID, &contentA))
-	requireNoError(t, s.CreateContent(author.ID, &contentB))
+	requireNoError(t, createReview(s, author.ID, &contentA))
+	requireNoError(t, createReview(s, author.ID, &contentB))
 
 	requireNoError(t, s.Report(reporter.ID, contentA.ID, "Reason A", "Details A"))
 	requireNoError(t, s.Report(reporter.ID, contentB.ID, "Reason B", "Details B"))
@@ -392,13 +392,13 @@ func TestResolve_Upheld(t *testing.T) {
 	reporter := testutil.User(t, tx)
 
 	content := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: neighborhood.ID,
 		Title:          "Reported post",
 		Body:           "Content under review",
 	}
 
-	requireNoError(t, s.CreateContent(author.ID, &content))
+	requireNoError(t, createReview(s, author.ID, &content))
 	requireNoError(t, s.Report(reporter.ID, content.ID, "Spam", "Unwanted content"))
 
 	var report models.Report
@@ -470,20 +470,20 @@ func TestResolve_CityScopeAndDismiss(t *testing.T) {
 	reporter := testutil.User(t, tx)
 
 	contentA := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: neighborhoodA.ID,
 		Title:          "City A post",
 		Body:           "Content in city A",
 	}
 	contentB := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: neighborhoodB.ID,
 		Title:          "City B post",
 		Body:           "Content in city B",
 	}
 
-	requireNoError(t, s.CreateContent(author.ID, &contentA))
-	requireNoError(t, s.CreateContent(author.ID, &contentB))
+	requireNoError(t, createReview(s, author.ID, &contentA))
+	requireNoError(t, createReview(s, author.ID, &contentB))
 
 	requireNoError(t, s.Report(reporter.ID, contentA.ID, "Spam A", "Details A"))
 	requireNoError(t, s.Report(reporter.ID, contentB.ID, "Spam B", "Details B"))
@@ -540,13 +540,13 @@ func TestResolve_RollbackOnLogFailure(t *testing.T) {
 	reporter := testutil.User(t, tx)
 
 	content := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: neighborhood.ID,
 		Title:          "Rollback test",
 		Body:           "Content must remain unchanged",
 	}
 
-	requireNoError(t, s.CreateContent(author.ID, &content))
+	requireNoError(t, createReview(s, author.ID, &content))
 	requireNoError(t, s.Report(reporter.ID, content.ID, "Spam", "Rollback test"))
 
 	var report models.Report
@@ -607,13 +607,13 @@ func TestRemoveRestore(t *testing.T) {
 	author := testutil.User(t, tx)
 
 	content := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: neighborhood.ID,
 		Title:          "Moderation test",
 		Body:           "Content to remove and restore",
 	}
 
-	requireNoError(t, s.CreateContent(author.ID, &content))
+	requireNoError(t, createReview(s, author.ID, &content))
 
 	requireNoError(t, s.SetRemoved(owner.ID, content.ID, true, "Violates content rules"))
 
@@ -680,13 +680,13 @@ func TestRemoveRestore_AuthorDeleted(t *testing.T) {
 	author := testutil.User(t, tx)
 
 	content := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: neighborhood.ID,
 		Title:          "Author deleted post",
 		Body:           "Content deleted by its author",
 	}
 
-	requireNoError(t, s.CreateContent(author.ID, &content))
+	requireNoError(t, createReview(s, author.ID, &content))
 	requireNoError(t, s.Delete(author.ID, content.ID))
 
 	var deleted models.Content
@@ -743,20 +743,20 @@ func TestRemoveRestore_CityScope(t *testing.T) {
 	author := testutil.User(t, tx)
 
 	contentA := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: neighborhoodA.ID,
 		Title:          "City A content",
 		Body:           "Content in city A",
 	}
 	contentB := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: neighborhoodB.ID,
 		Title:          "City B content",
 		Body:           "Content in city B",
 	}
 
-	requireNoError(t, s.CreateContent(author.ID, &contentA))
-	requireNoError(t, s.CreateContent(author.ID, &contentB))
+	requireNoError(t, createReview(s, author.ID, &contentA))
+	requireNoError(t, createReview(s, author.ID, &contentB))
 
 	requireNoError(t, s.SetRemoved(admin.ID, contentA.ID, true, "Valid city A removal"))
 
@@ -811,13 +811,13 @@ func TestRemoveRestore_RollbackOnLogFailure(t *testing.T) {
 	author := testutil.User(t, tx)
 
 	content := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: neighborhood.ID,
 		Title:          "Rollback test",
 		Body:           "Content must remain visible",
 	}
 
-	requireNoError(t, s.CreateContent(author.ID, &content))
+	requireNoError(t, createReview(s, author.ID, &content))
 
 	requireNoError(t, tx.Exec(`
 		CREATE FUNCTION reject_content_removed_action()
@@ -1154,23 +1154,14 @@ func TestBan_UpdatesScores(t *testing.T) {
 			score = 1
 		}
 
-		requireNoError(t, s.SaveRating(models.Rating{
-			UserID:         users[i].ID,
-			NeighborhoodID: neighborhood.ID,
-			Overall:        score,
-			DaySafety:      score,
-			NightSafety:    score,
-			TheftRisk:      6 - score,
-			SoloComfort:    score,
-			Familiarity:    2,
-		}))
+		requireNoError(t, rate(s, users[i].ID, neighborhood.ID, score))
 	}
 
 	var before models.NeighborhoodScore
 	requireNoError(t, tx.First(&before, "neighborhood_id = ?", neighborhood.ID).Error)
 
-	if before.RatingCount != 4 || before.Overall == nil {
-		t.Fatalf("before ban: count = %d, overall = %v", before.RatingCount, before.Overall)
+	if before.ReviewCount != 4 || before.Overall == nil {
+		t.Fatalf("before ban: count = %d, overall = %v", before.ReviewCount, before.Overall)
 	}
 
 	beforeOverall := *before.Overall
@@ -1181,8 +1172,8 @@ func TestBan_UpdatesScores(t *testing.T) {
 	var during models.NeighborhoodScore
 	requireNoError(t, tx.First(&during, "neighborhood_id = ?", neighborhood.ID).Error)
 
-	if during.RatingCount != 3 {
-		t.Fatalf("during ban: rating count = %d; want 3", during.RatingCount)
+	if during.ReviewCount != 3 {
+		t.Fatalf("during ban: rating count = %d; want 3", during.ReviewCount)
 	}
 
 	if during.Overall == nil {
@@ -1199,8 +1190,8 @@ func TestBan_UpdatesScores(t *testing.T) {
 	var after models.NeighborhoodScore
 	requireNoError(t, tx.First(&after, "neighborhood_id = ?", neighborhood.ID).Error)
 
-	if after.RatingCount != 4 {
-		t.Fatalf("after lift: rating count = %d; want 4", after.RatingCount)
+	if after.ReviewCount != 4 {
+		t.Fatalf("after lift: rating count = %d; want 4", after.ReviewCount)
 	}
 
 	if after.Overall == nil {
@@ -1213,7 +1204,7 @@ func TestBan_UpdatesScores(t *testing.T) {
 	}
 }
 
-func TestBan_ConcurrentSaveRating(t *testing.T) {
+func TestBan_ConcurrentReview(t *testing.T) {
 	db := testutil.NewDB(t)
 	s := testService(db)
 
@@ -1226,16 +1217,7 @@ func TestBan_ConcurrentSaveRating(t *testing.T) {
 	for i := range users {
 		users[i] = testutil.User(t, db)
 
-		requireNoError(t, s.SaveRating(models.Rating{
-			UserID:         users[i].ID,
-			NeighborhoodID: neighborhood.ID,
-			Overall:        5,
-			DaySafety:      5,
-			NightSafety:    5,
-			TheftRisk:      1,
-			SoloComfort:    5,
-			Familiarity:    2,
-		}))
+		requireNoError(t, rate(s, users[i].ID, neighborhood.ID, 5))
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -1255,16 +1237,7 @@ func TestBan_ConcurrentSaveRating(t *testing.T) {
 
 	go func() {
 		<-start
-		ratingResult <- concurrentService.SaveRating(models.Rating{
-			UserID:         users[0].ID,
-			NeighborhoodID: neighborhood.ID,
-			Overall:        1,
-			DaySafety:      1,
-			NightSafety:    1,
-			TheftRisk:      5,
-			SoloComfort:    1,
-			Familiarity:    2,
-		})
+		ratingResult <- rate(concurrentService, users[0].ID, neighborhood.ID, 1)
 	}()
 
 	close(start)
@@ -1279,10 +1252,10 @@ func TestBan_ConcurrentSaveRating(t *testing.T) {
 	select {
 	case err := <-ratingResult:
 		if err != nil && !errors.Is(err, ErrNotAllowed) {
-			t.Fatalf("unexpected SaveRating error: %v", err)
+			t.Fatalf("unexpected CreateReview error: %v", err)
 		}
 	case <-ctx.Done():
-		t.Fatalf("SaveRating timed out: %v", ctx.Err())
+		t.Fatalf("CreateReview timed out: %v", ctx.Err())
 	}
 
 	var score models.NeighborhoodScore
@@ -1292,8 +1265,8 @@ func TestBan_ConcurrentSaveRating(t *testing.T) {
 		neighborhood.ID,
 	).Error)
 
-	if score.RatingCount != 3 {
-		t.Fatalf("rating count = %d; want 3", score.RatingCount)
+	if score.ReviewCount != 3 {
+		t.Fatalf("rating count = %d; want 3", score.ReviewCount)
 	}
 
 	if score.Overall == nil || math.Abs(*score.Overall-5) > 1e-9 {
@@ -1436,29 +1409,20 @@ func TestStats_City(t *testing.T) {
 	neighA2 := testutil.Neighborhood(t, tx, cityA)
 	neighB := testutil.Neighborhood(t, tx, cityB)
 
-	rate := func(neighborhoodID uint, overall int) []models.User {
+	rateAll := func(neighborhoodID uint, overall int) []models.User {
 		users := make([]models.User, 3)
 
 		for i := range users {
 			users[i] = testutil.User(t, tx)
-			requireNoError(t, s.SaveRating(models.Rating{
-				UserID:         users[i].ID,
-				NeighborhoodID: neighborhoodID,
-				Overall:        overall,
-				DaySafety:      overall,
-				NightSafety:    overall,
-				TheftRisk:      6 - overall,
-				SoloComfort:    overall,
-				Familiarity:    2,
-			}))
+			requireNoError(t, rate(s, users[i].ID, neighborhoodID, overall))
 		}
 
 		return users
 	}
 
-	ratersA1 := rate(neighA1.ID, 2)
-	ratersA2 := rate(neighA2.ID, 4)
-	ratersB := rate(neighB.ID, 5)
+	ratersA1 := rateAll(neighA1.ID, 2)
+	ratersA2 := rateAll(neighA2.ID, 4)
+	ratersB := rateAll(neighB.ID, 5)
 
 	authorA := testutil.User(t, tx)
 	contentA := models.Content{
@@ -1467,16 +1431,16 @@ func TestStats_City(t *testing.T) {
 		Title:          "City A review",
 		Body:           "Review in city A",
 	}
-	requireNoError(t, s.CreateContent(authorA.ID, &contentA))
+	requireNoError(t, createReview(s, authorA.ID, &contentA))
 
 	authorB := testutil.User(t, tx)
 	contentB := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: neighB.ID,
 		Title:          "City B post",
 		Body:           "Post in city B",
 	}
-	requireNoError(t, s.CreateContent(authorB.ID, &contentB))
+	requireNoError(t, createReview(s, authorB.ID, &contentB))
 
 	requireNoError(t, s.Report(authorB.ID, contentA.ID, "Spam A", "Report in city A"))
 	requireNoError(t, s.Report(authorA.ID, contentB.ID, "Spam B", "Report in city B"))
@@ -1499,8 +1463,8 @@ func TestStats_City(t *testing.T) {
 		if stats.Users != users {
 			t.Fatalf("users = %d; want %d", stats.Users, users)
 		}
-		if stats.Ratings != ratings {
-			t.Fatalf("ratings = %d; want %d", stats.Ratings, ratings)
+		if stats.RatedReviews != ratings {
+			t.Fatalf("ratings = %d; want %d", stats.RatedReviews, ratings)
 		}
 		if stats.Reviews != reviews {
 			t.Fatalf("reviews = %d; want %d", stats.Reviews, reviews)
@@ -1524,7 +1488,7 @@ func TestStats_City(t *testing.T) {
 	requireNoError(t, err)
 	assertStats(statsA,
 		int64(len(ratersA1)+len(ratersA2)+1),
-		6, 1, 1,
+		6, 7, 1,
 		map[int]int64{2: 1, 4: 1},
 	)
 
@@ -1532,7 +1496,7 @@ func TestStats_City(t *testing.T) {
 	requireNoError(t, err)
 	assertStats(statsB,
 		int64(len(ratersB)+1),
-		3, 0, 1,
+		3, 4, 1,
 		map[int]int64{5: 1},
 	)
 
@@ -1540,7 +1504,7 @@ func TestStats_City(t *testing.T) {
 	requireNoError(t, err)
 	assertStats(statsAll,
 		1+int64(len(ratersA1)+len(ratersA2)+len(ratersB)+2+2),
-		9, 1, 2,
+		9, 11, 2,
 		map[int]int64{2: 1, 4: 1, 5: 1},
 	)
 
@@ -1548,7 +1512,7 @@ func TestStats_City(t *testing.T) {
 	requireNoError(t, err)
 	assertStats(statsScoped,
 		int64(len(ratersA1)+len(ratersA2)+1),
-		6, 1, 1,
+		6, 7, 1,
 		map[int]int64{2: 1, 4: 1},
 	)
 
@@ -1599,7 +1563,6 @@ func TestSaveSetting_Invalid(t *testing.T) {
 		{"trust_max", math.Inf(1)},
 		{"half_life_days", 1.5},
 		{"min_ratings", 2.5},
-		{"min_confirmations", 0.5},
 		{"ban_base_days", 1.5},
 		{"max_timed_bans", 5.5},
 		{"min_karma_to_apply", 10.25},
@@ -1609,7 +1572,6 @@ func TestSaveSetting_Invalid(t *testing.T) {
 		{"min_ratings", math.MaxFloat64},
 		{"half_life_days", float64(math.MaxInt32) + 1},
 		{"half_life_days", 1e308},
-		{"min_confirmations", math.MaxFloat64},
 		{"ban_base_days", float64(math.MaxInt32) + 1},
 		{"ban_base_days", 1e308},
 		{"max_timed_bans", math.MaxFloat64},
@@ -1664,24 +1626,15 @@ func TestSaveSetting_RecalculatesScores(t *testing.T) {
 	neighA := testutil.Neighborhood(t, tx, cityA)
 	neighB := testutil.Neighborhood(t, tx, cityB)
 
-	rate := func(neighborhoodID uint) {
+	rateAll := func(neighborhoodID uint) {
 		for i := 0; i < 3; i++ {
 			user := testutil.User(t, tx)
-			requireNoError(t, s.SaveRating(models.Rating{
-				UserID:         user.ID,
-				NeighborhoodID: neighborhoodID,
-				Overall:        3,
-				DaySafety:      3,
-				NightSafety:    3,
-				TheftRisk:      3,
-				SoloComfort:    3,
-				Familiarity:    2,
-			}))
+			requireNoError(t, rate(s, user.ID, neighborhoodID, 3))
 		}
 	}
 
-	rate(neighA.ID)
-	rate(neighB.ID)
+	rateAll(neighA.ID)
+	rateAll(neighB.ID)
 
 	var beforeA, beforeB models.NeighborhoodScore
 	requireNoError(t, tx.First(&beforeA, "neighborhood_id = ?", neighA.ID).Error)
@@ -1693,31 +1646,26 @@ func TestSaveSetting_RecalculatesScores(t *testing.T) {
 		t.Fatalf("neighborhood B overall = %v; want 3", beforeB.Overall)
 	}
 
-	requireNoError(t, s.SaveSetting(owner.ID, "min_ratings", 5))
-
-	var afterA, afterB models.NeighborhoodScore
-	requireNoError(t, tx.First(&afterA, "neighborhood_id = ?", neighA.ID).Error)
-	requireNoError(t, tx.First(&afterB, "neighborhood_id = ?", neighB.ID).Error)
-	if afterA.Overall != nil || afterB.Overall != nil {
-		t.Fatal("scores were not recalculated after setting update")
-	}
-	if afterA.RatingCount != 3 || afterB.RatingCount != 3 {
-		t.Fatalf("rating counts after recalculation = %d, %d; want 3, 3",
-			afterA.RatingCount, afterB.RatingCount)
+	// Three reviews of new accounts weigh 3 times their trust, and 1.5 when it
+	// can be at most a half.
+	requireFloatClose(t, beforeA.Confidence, 3*oneReviewTrust/(3*oneReviewTrust+10))
+	requireNoError(t, s.SaveSetting(owner.ID, "trust_max", 0.5))
+	for _, id := range []uint{neighA.ID, neighB.ID} {
+		requireFloatClose(t, storedScore(t, tx, id).Confidence, 1.5/11.5)
 	}
 
-	var setting models.ScoringSetting
-	requireNoError(t, tx.First(&setting, "key = ?", "min_ratings").Error)
-	if setting.Value != 5 || setting.UpdatedAt.IsZero() {
-		t.Fatalf("unexpected stored setting: %+v", setting)
+	// How many reviews are enough changes no stored score.
+	requireNoError(t, s.SaveSetting(owner.ID, "min_ratings", 4))
+	detail, err := s.NeighborhoodDetail(neighA.ID)
+	requireNoError(t, err)
+	if detail.Score.Enough || detail.Score.ReviewCount != 3 || detail.Score.Aspects[0].Enough {
+		t.Fatalf("score with 3 of 4 reviews = %+v; want not enough", detail.Score)
 	}
-
 	requireNoError(t, s.SaveSetting(owner.ID, "min_ratings", 3))
-
-	requireNoError(t, tx.First(&afterA, "neighborhood_id = ?", neighA.ID).Error)
-	if afterA.Overall == nil || math.Abs(*afterA.Overall-3) > 1e-9 {
-		t.Fatalf("neighborhood A overall after restoring setting = %v; want 3",
-			afterA.Overall)
+	detail, err = s.NeighborhoodDetail(neighA.ID)
+	requireNoError(t, err)
+	if !detail.Score.Enough || !detail.Score.Aspects[0].Enough {
+		t.Fatalf("score with 3 of 3 reviews = %+v; want enough", detail.Score)
 	}
 
 	var actions []models.ModerationAction
@@ -1726,13 +1674,13 @@ func TestSaveSetting_RecalculatesScores(t *testing.T) {
 		Order("id ASC").
 		Find(&actions).Error)
 
-	if len(actions) != 2 {
-		t.Fatalf("setting actions = %d; want 2", len(actions))
+	if len(actions) != 3 {
+		t.Fatalf("setting actions = %d; want 3", len(actions))
 	}
 
-	for _, action := range actions {
+	for i, action := range actions {
 		if action.ActorID != owner.ID ||
-			!strings.Contains(action.Reason, "min_ratings") ||
+			!strings.Contains(action.Reason, []string{"trust_max", "min_ratings", "min_ratings"}[i]) ||
 			action.CreatedAt.IsZero() {
 			t.Fatalf("unexpected setting action: %+v", action)
 		}
@@ -1749,16 +1697,7 @@ func TestSaveSetting_RollbackOnLogFailure(t *testing.T) {
 
 	for i := 0; i < 3; i++ {
 		user := testutil.User(t, tx)
-		requireNoError(t, s.SaveRating(models.Rating{
-			UserID:         user.ID,
-			NeighborhoodID: neighborhood.ID,
-			Overall:        3,
-			DaySafety:      3,
-			NightSafety:    3,
-			TheftRisk:      3,
-			SoloComfort:    3,
-			Familiarity:    2,
-		}))
+		requireNoError(t, rate(s, user.ID, neighborhood.ID, 3))
 	}
 
 	requireNoError(t, tx.Exec(`
@@ -1780,14 +1719,14 @@ func TestSaveSetting_RollbackOnLogFailure(t *testing.T) {
 		EXECUTE FUNCTION reject_setting_updated_action()
 	`).Error)
 
-	err := s.SaveSetting(owner.ID, "min_ratings", 5)
+	err := s.SaveSetting(owner.ID, "trust_max", 0.5)
 	if err == nil {
 		t.Fatal("expected SaveSetting to fail when moderation action logging fails")
 	}
 
 	var settingCount int64
 	requireNoError(t, tx.Model(&models.ScoringSetting{}).
-		Where("key = ?", "min_ratings").
+		Where("key = ?", "trust_max").
 		Count(&settingCount).Error)
 	if settingCount != 0 {
 		t.Fatalf("scoring settings = %d; want 0 after rollback", settingCount)
@@ -1795,6 +1734,7 @@ func TestSaveSetting_RollbackOnLogFailure(t *testing.T) {
 
 	var score models.NeighborhoodScore
 	requireNoError(t, tx.First(&score, "neighborhood_id = ?", neighborhood.ID).Error)
+	requireFloatClose(t, score.Confidence, 3*oneReviewTrust/(3*oneReviewTrust+10))
 	if score.Overall == nil || math.Abs(*score.Overall-3) > 1e-9 {
 		t.Fatalf("overall = %v; want 3 after rollback", score.Overall)
 	}
@@ -1811,8 +1751,8 @@ func requireStats(t *testing.T, stats *Stats, users, ratings, reviews, reports i
 	if stats.Users != users {
 		t.Fatalf("users = %d; want %d", stats.Users, users)
 	}
-	if stats.Ratings != ratings {
-		t.Fatalf("ratings = %d; want %d", stats.Ratings, ratings)
+	if stats.RatedReviews != ratings {
+		t.Fatalf("ratings = %d; want %d", stats.RatedReviews, ratings)
 	}
 	if stats.Reviews != reviews {
 		t.Fatalf("reviews = %d; want %d", stats.Reviews, reviews)
@@ -1846,12 +1786,12 @@ func TestModerationInput_NULCharacters(t *testing.T) {
 	reporter := testutil.User(t, tx)
 
 	content := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: neighborhood.ID,
 		Title:          "NUL validation post",
 		Body:           "Content for NUL validation",
 	}
-	requireNoError(t, s.CreateContent(author.ID, &content))
+	requireNoError(t, createReview(s, author.ID, &content))
 
 	requireErrorIs(t, s.Report(
 		reporter.ID, content.ID, "bad\x00reason", "details",
@@ -1932,21 +1872,12 @@ func TestStats_DistinctUsersAcrossNeighborhoods(t *testing.T) {
 	raterOnly := testutil.User(t, tx)
 	authorOnly := testutil.User(t, tx)
 	outside := testutil.User(t, tx)
-	// This user has no ratings or content and must not be counted in city stats.
+	// This user has no content and must not be counted in city stats.
 	testutil.User(t, tx)
 
-	rate := func(user models.User, neighborhood models.Neighborhood) {
+	rateAll := func(user models.User, neighborhood models.Neighborhood) {
 		t.Helper()
-		requireNoError(t, s.SaveRating(models.Rating{
-			UserID:         user.ID,
-			NeighborhoodID: neighborhood.ID,
-			Overall:        5,
-			DaySafety:      5,
-			NightSafety:    5,
-			TheftRisk:      1,
-			SoloComfort:    5,
-			Familiarity:    2,
-		}))
+		requireNoError(t, rate(s, user.ID, neighborhood.ID, 5))
 	}
 	create := func(author models.User, neighborhood models.Neighborhood,
 		kind, title string,
@@ -1958,43 +1889,30 @@ func TestStats_DistinctUsersAcrossNeighborhoods(t *testing.T) {
 			Title:          title,
 			Body:           "Body for " + title,
 		}
-		requireNoError(t, s.CreateContent(author.ID, &content))
+		requireNoError(t, createReview(s, author.ID, &content))
 	}
 
-	rate(shared, neighA1)
-	rate(shared, neighA2)
-	rate(raterOnly, neighA1)
-	rate(outside, neighB)
+	rateAll(shared, neighA1)
+	rateAll(shared, neighA2)
+	rateAll(raterOnly, neighA1)
+	rateAll(outside, neighB)
 
 	create(shared, neighA1, models.ContentKindReview, "Shared review A1")
-	create(shared, neighA2, models.ContentKindPost, "Shared post A2")
+	create(shared, neighA2, models.ContentKindReview, "Shared post A2")
 	create(authorOnly, neighA2, models.ContentKindReview, "Author review A2")
-	create(outside, neighB, models.ContentKindPost, "Outside post B")
-
-	// Both city A neighborhoods have fewer than min_ratings ratings, so their
-	// overall scores are NULL and absent from the distribution.
-	for _, neighborhood := range []models.Neighborhood{neighA1, neighA2, neighB} {
-		var score models.NeighborhoodScore
-		requireNoError(t, tx.First(
-			&score, "neighborhood_id = ?", neighborhood.ID,
-		).Error)
-		if score.Overall != nil {
-			t.Fatalf("neighborhood %d overall = %v; want NULL",
-				neighborhood.ID, *score.Overall)
-		}
-	}
+	create(outside, neighB, models.ContentKindReview, "Outside post B")
 
 	statsA, err := s.Stats(owner.ID, &cityA.ID)
 	requireNoError(t, err)
-	requireStats(t, statsA, 3, 3, 2, 0, map[int]int64{})
+	requireStats(t, statsA, 3, 3, 6, 0, map[int]int64{5: 2})
 
 	statsB, err := s.Stats(owner.ID, &cityB.ID)
 	requireNoError(t, err)
-	requireStats(t, statsB, 1, 1, 0, 0, map[int]int64{})
+	requireStats(t, statsB, 1, 1, 2, 0, map[int]int64{5: 1})
 
 	statsAll, err := s.Stats(owner.ID, nil)
 	requireNoError(t, err)
-	requireStats(t, statsAll, 6, 4, 2, 0, map[int]int64{})
+	requireStats(t, statsAll, 6, 4, 8, 0, map[int]int64{5: 3})
 }
 
 func TestStats_ScoreRoundingAndNullScores(t *testing.T) {
@@ -2024,7 +1942,7 @@ func TestStats_ScoreRoundingAndNullScores(t *testing.T) {
 		requireNoError(t, tx.Create(&models.NeighborhoodScore{
 			NeighborhoodID: entry.neighborhoodID,
 			Overall:        entry.overall,
-			RatingCount:    3,
+			ReviewCount:    3,
 			ComputedAt:     s.Now(),
 		}).Error)
 	}
@@ -2062,12 +1980,12 @@ func TestOpenReports_ExcludesClosed(t *testing.T) {
 	reporterB := testutil.User(t, tx)
 
 	content := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: neighborhood.ID,
 		Title:          "Reported post",
 		Body:           "Content with closed reports",
 	}
-	requireNoError(t, s.CreateContent(author.ID, &content))
+	requireNoError(t, createReview(s, author.ID, &content))
 	requireNoError(t, s.Report(reporterA.ID, content.ID, "Spam A", "Details A"))
 	requireNoError(t, s.Report(reporterB.ID, content.ID, "Spam B", "Details B"))
 
@@ -2096,7 +2014,7 @@ func TestOpenReports_ExcludesClosed(t *testing.T) {
 
 	stats, err := s.Stats(owner.ID, &city.ID)
 	requireNoError(t, err)
-	requireStats(t, stats, 1, 0, 0, 0, map[int]int64{})
+	requireStats(t, stats, 1, 0, 1, 0, map[int]int64{})
 
 	// The same reporter cannot report it again, but somebody else can.
 	requireErrorIs(t, s.Report(reporterA.ID, content.ID, "Follow-up", "Same reporter"), ErrConflict)
@@ -2119,16 +2037,7 @@ func TestStats_EmptyCityAndPermissions(t *testing.T) {
 	neighOther := testutil.Neighborhood(t, tx, otherCity)
 	activityUser := testutil.User(t, tx)
 
-	requireNoError(t, s.SaveRating(models.Rating{
-		UserID:         activityUser.ID,
-		NeighborhoodID: neighOther.ID,
-		Overall:        5,
-		DaySafety:      5,
-		NightSafety:    5,
-		TheftRisk:      1,
-		SoloComfort:    5,
-		Familiarity:    2,
-	}))
+	requireNoError(t, rate(s, activityUser.ID, neighOther.ID, 5))
 
 	globalAdmin := testutil.Admin(t, tx, testutil.AdminGrantSpec{
 		PermissionKey: PermStatsView,
@@ -2156,7 +2065,7 @@ func TestStats_EmptyCityAndPermissions(t *testing.T) {
 
 	stats, err = s.Stats(globalAdmin.ID, nil)
 	requireNoError(t, err)
-	requireStats(t, stats, 6, 1, 0, 0, empty)
+	requireStats(t, stats, 6, 1, 1, 0, map[int]int64{5: 1})
 
 	stats, err = s.Stats(globalAdmin.ID, &emptyCity.ID)
 	requireNoError(t, err)
@@ -2268,11 +2177,11 @@ func waitForRowLockWait(t *testing.T, db *gorm.DB, ctx context.Context) {
 	}
 }
 
-// TestBan_ConcurrentFirstRatingInNewNeighborhood verifies that N's cached score
-// excludes U's rating after U is banned, with overlapping public rating and Ban
+// TestBan_ConcurrentFirstReviewInNewNeighborhood verifies that N's cached score
+// excludes U's review after U is banned, with overlapping reviews and Ban
 // operations in both execution orders. Expected invariant: with U banned, N's
-// cached score excludes U's rating.
-func TestBan_ConcurrentFirstRatingInNewNeighborhood(t *testing.T) {
+// cached score excludes U's review.
+func TestBan_ConcurrentFirstReviewInNewNeighborhood(t *testing.T) {
 	type fixture struct {
 		db           *gorm.DB
 		s            *Service
@@ -2293,32 +2202,18 @@ func TestBan_ConcurrentFirstRatingInNewNeighborhood(t *testing.T) {
 
 		for i := 0; i < 3; i++ {
 			other := testutil.User(t, db)
-			requireNoError(t, s.SaveRating(models.Rating{
-				UserID:         other.ID,
-				NeighborhoodID: neighborhood.ID,
-				Overall:        5,
-				DaySafety:      5,
-				NightSafety:    5,
-				TheftRisk:      1,
-				SoloComfort:    5,
-				Familiarity:    2,
-			}))
+			requireNoError(t, rate(s, other.ID, neighborhood.ID, 5))
 		}
 
 		return fixture{db, s, owner, user, neighborhood}
 	}
 
-	uRating := func(userID, neighborhoodID uint) models.Rating {
-		return models.Rating{
-			UserID:         userID,
-			NeighborhoodID: neighborhoodID,
-			Overall:        1,
-			DaySafety:      1,
-			NightSafety:    1,
-			TheftRisk:      5,
-			SoloComfort:    1,
-			Familiarity:    2,
-		}
+	starsOfUser := func(f fixture) int64 {
+		var count int64
+		requireNoError(t, f.db.Table("review_aspects").
+			Joins("JOIN contents ON contents.id = review_aspects.content_id").
+			Where("contents.author_id = ?", f.user.ID).Count(&count).Error)
+		return count
 	}
 
 	assertBanned := func(t *testing.T, f fixture) {
@@ -2335,21 +2230,21 @@ func TestBan_ConcurrentFirstRatingInNewNeighborhood(t *testing.T) {
 		requireNoError(t, f.db.First(
 			&score, "neighborhood_id = ?", f.neighborhood.ID,
 		).Error)
-		if score.RatingCount != 3 {
-			t.Fatalf("rating count with banned user = %d; want 3", score.RatingCount)
+		if score.ReviewCount != 3 {
+			t.Fatalf("rating count with banned user = %d; want 3", score.ReviewCount)
 		}
 		if score.Overall == nil || math.Abs(*score.Overall-5) > 1e-9 {
 			t.Fatalf("overall with banned user = %v; want 5", score.Overall)
 		}
 	}
 
-	t.Run("SaveRatingFirst", func(t *testing.T) {
+	t.Run("ReviewFirst", func(t *testing.T) {
 		f := setup(t)
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 
-		// Gate holds N's cached score row so public SaveRating pauses after
-		// inserting U's uncommitted rating, while holding U's advisory lock.
+		// Gate holds N's cached score row so the review pauses after
+		// inserting U's uncommitted stars, while holding U's advisory lock.
 		gate := f.db.Begin()
 		requireNoError(t, gate.Error)
 		t.Cleanup(func() { _ = gate.Rollback().Error })
@@ -2360,9 +2255,7 @@ func TestBan_ConcurrentFirstRatingInNewNeighborhood(t *testing.T) {
 
 		saveResult := make(chan error, 1)
 		go func() {
-			saveResult <- testService(f.db.WithContext(ctx)).SaveRating(
-				uRating(f.user.ID, f.neighborhood.ID),
-			)
+			saveResult <- rate(testService(f.db.WithContext(ctx)), f.user.ID, f.neighborhood.ID, 1)
 		}()
 
 		waitForAdvisoryLock(t, f.db, f.user.ID, true, ctx)
@@ -2371,17 +2264,15 @@ func TestBan_ConcurrentFirstRatingInNewNeighborhood(t *testing.T) {
 		banResult := make(chan error, 1)
 		go func() {
 			_, err := testService(f.db.WithContext(ctx)).Ban(
-				f.owner.ID, f.user.ID, "Concurrent first rating",
+				f.owner.ID, f.user.ID, "Concurrent first review",
 			)
 			banResult <- err
 		}()
 
 		waitForAdvisoryLock(t, f.db, f.user.ID, false, ctx)
 
-		var ratingCount, banCount int64
-		requireNoError(t, f.db.Model(&models.Rating{}).
-			Where("user_id = ? AND neighborhood_id = ?",
-				f.user.ID, f.neighborhood.ID).Count(&ratingCount).Error)
+		var banCount int64
+		ratingCount := starsOfUser(f)
 		requireNoError(t, f.db.Model(&models.Ban{}).
 			Where("user_id = ?", f.user.ID).Count(&banCount).Error)
 		if ratingCount != 0 || banCount != 0 {
@@ -2395,7 +2286,7 @@ func TestBan_ConcurrentFirstRatingInNewNeighborhood(t *testing.T) {
 		case err := <-saveResult:
 			requireNoError(t, err)
 		case <-ctx.Done():
-			t.Fatalf("SaveRating timed out: %v", ctx.Err())
+			t.Fatalf("CreateReview timed out: %v", ctx.Err())
 		}
 
 		select {
@@ -2413,7 +2304,7 @@ func TestBan_ConcurrentFirstRatingInNewNeighborhood(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 
-		// Gate holds U's user row so Ban pauses at the rating/ban FK check
+		// Gate holds U's user row so Ban pauses at the FK check of the new ban
 		// while holding U's advisory lock.
 		gate := f.db.Begin()
 		requireNoError(t, gate.Error)
@@ -2425,7 +2316,7 @@ func TestBan_ConcurrentFirstRatingInNewNeighborhood(t *testing.T) {
 		banResult := make(chan error, 1)
 		go func() {
 			_, err := testService(f.db.WithContext(ctx)).Ban(
-				f.owner.ID, f.user.ID, "Concurrent first rating",
+				f.owner.ID, f.user.ID, "Concurrent first review",
 			)
 			banResult <- err
 		}()
@@ -2433,9 +2324,7 @@ func TestBan_ConcurrentFirstRatingInNewNeighborhood(t *testing.T) {
 
 		saveResult := make(chan error, 1)
 		go func() {
-			saveResult <- testService(f.db.WithContext(ctx)).SaveRating(
-				uRating(f.user.ID, f.neighborhood.ID),
-			)
+			saveResult <- rate(testService(f.db.WithContext(ctx)), f.user.ID, f.neighborhood.ID, 1)
 		}()
 		waitForAdvisoryLock(t, f.db, f.user.ID, false, ctx)
 
@@ -2452,15 +2341,17 @@ func TestBan_ConcurrentFirstRatingInNewNeighborhood(t *testing.T) {
 		case err := <-saveResult:
 			requireErrorIs(t, err, ErrNotAllowed)
 		case <-ctx.Done():
-			t.Fatalf("SaveRating timed out: %v", ctx.Err())
+			t.Fatalf("CreateReview timed out: %v", ctx.Err())
 		}
 
 		assertBanned(t, f)
 	})
 
-	t.Run("BanFirstDeleteRating", func(t *testing.T) {
+	t.Run("BanFirstDelete", func(t *testing.T) {
 		f := setup(t)
-		requireNoError(t, f.s.SaveRating(uRating(f.user.ID, f.neighborhood.ID)))
+		requireNoError(t, rate(f.s, f.user.ID, f.neighborhood.ID, 1))
+		var review models.Content
+		requireNoError(t, f.db.First(&review, "author_id = ?", f.user.ID).Error)
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 
@@ -2474,7 +2365,7 @@ func TestBan_ConcurrentFirstRatingInNewNeighborhood(t *testing.T) {
 		banResult := make(chan error, 1)
 		go func() {
 			_, err := testService(f.db.WithContext(ctx)).Ban(
-				f.owner.ID, f.user.ID, "Concurrent first rating",
+				f.owner.ID, f.user.ID, "Concurrent first review",
 			)
 			banResult <- err
 		}()
@@ -2482,9 +2373,7 @@ func TestBan_ConcurrentFirstRatingInNewNeighborhood(t *testing.T) {
 
 		deleteResult := make(chan error, 1)
 		go func() {
-			deleteResult <- testService(f.db.WithContext(ctx)).DeleteRating(
-				f.user.ID, f.neighborhood.ID,
-			)
+			deleteResult <- testService(f.db.WithContext(ctx)).Delete(f.user.ID, review.ID)
 		}()
 		waitForAdvisoryLock(t, f.db, f.user.ID, false, ctx)
 
@@ -2501,15 +2390,11 @@ func TestBan_ConcurrentFirstRatingInNewNeighborhood(t *testing.T) {
 		case err := <-deleteResult:
 			requireErrorIs(t, err, ErrNotAllowed)
 		case <-ctx.Done():
-			t.Fatalf("DeleteRating timed out: %v", ctx.Err())
+			t.Fatalf("Delete timed out: %v", ctx.Err())
 		}
 
-		var count int64
-		requireNoError(t, f.db.Model(&models.Rating{}).
-			Where("user_id = ? AND neighborhood_id = ?",
-				f.user.ID, f.neighborhood.ID).Count(&count).Error)
-		if count != 1 {
-			t.Fatalf("ratings remaining = %d; want 1", count)
+		if count := starsOfUser(f); count != 2 {
+			t.Fatalf("stars remaining = %d; want 2", count)
 		}
 		assertBanned(t, f)
 	})
@@ -2654,7 +2539,7 @@ func TestStats_VisibleReviewsOnly(t *testing.T) {
 			Title:          title,
 			Body:           "Review body",
 		}
-		requireNoError(t, s.CreateContent(authorID, &content))
+		requireNoError(t, createReview(s, authorID, &content))
 		return content
 	}
 
@@ -2741,8 +2626,8 @@ func TestReport_OwnAndDecided(t *testing.T) {
 	owner := testutil.Owner(t, tx)
 	author, neighborhood := contentPlace(t, tx, "open")
 	reporter := testutil.User(t, tx)
-	post := models.Content{Kind: models.ContentKindPost, NeighborhoodID: neighborhood.ID, Title: "post"}
-	requireNoError(t, s.CreateContent(author.ID, &post))
+	post := models.Content{Kind: models.ContentKindReview, NeighborhoodID: neighborhood.ID, Title: "post"}
+	requireNoError(t, createReview(s, author.ID, &post))
 
 	requireErrorIs(t, s.Report(author.ID, post.ID, "Spam", ""), ErrNotAllowed)
 	requireNoError(t, s.Report(reporter.ID, post.ID, "Spam", ""))
@@ -2786,10 +2671,10 @@ func TestResolve_AnswersOtherReports(t *testing.T) {
 	owner := testutil.Owner(t, tx)
 	author, neighborhood := contentPlace(t, tx, "open")
 	first, second := testutil.User(t, tx), testutil.User(t, tx)
-	post := models.Content{Kind: models.ContentKindPost, NeighborhoodID: neighborhood.ID, Title: "post"}
+	post := models.Content{Kind: models.ContentKindReview, NeighborhoodID: neighborhood.ID, Title: "post"}
 	other := post
-	requireNoError(t, s.CreateContent(author.ID, &post))
-	requireNoError(t, s.CreateContent(author.ID, &other))
+	requireNoError(t, createReview(s, author.ID, &post))
+	requireNoError(t, createReview(s, author.ID, &other))
 	requireNoError(t, s.Report(first.ID, post.ID, "Spam", ""))
 	requireNoError(t, s.Report(second.ID, post.ID, "Rude", ""))
 	requireNoError(t, s.Report(first.ID, other.ID, "Spam", ""))
@@ -2818,8 +2703,8 @@ func TestResolve_DeletedContentStaysDeleted(t *testing.T) {
 	s := testService(tx)
 	owner := testutil.Owner(t, tx)
 	author, neighborhood := contentPlace(t, tx, "open")
-	post := models.Content{Kind: models.ContentKindPost, NeighborhoodID: neighborhood.ID, Title: "post"}
-	requireNoError(t, s.CreateContent(author.ID, &post))
+	post := models.Content{Kind: models.ContentKindReview, NeighborhoodID: neighborhood.ID, Title: "post"}
+	requireNoError(t, createReview(s, author.ID, &post))
 	requireNoError(t, s.Report(testutil.User(t, tx).ID, post.ID, "Spam", ""))
 	requireNoError(t, s.Delete(author.ID, post.ID))
 	var report models.Report
@@ -2840,8 +2725,8 @@ func TestResolve_ConcurrentSameTarget(t *testing.T) {
 	s := testService(db)
 	owner := testutil.Owner(t, db)
 	author, neighborhood := contentPlace(t, db, "open")
-	post := models.Content{Kind: models.ContentKindPost, NeighborhoodID: neighborhood.ID, Title: "post"}
-	requireNoError(t, s.CreateContent(author.ID, &post))
+	post := models.Content{Kind: models.ContentKindReview, NeighborhoodID: neighborhood.ID, Title: "post"}
+	requireNoError(t, createReview(s, author.ID, &post))
 	for range 2 {
 		requireNoError(t, s.Report(testutil.User(t, db).ID, post.ID, "Spam", ""))
 	}
@@ -2875,6 +2760,7 @@ func TestResolve_ConcurrentSameTarget(t *testing.T) {
 		t.Fatalf("succeeded = %d, conflicts = %d; want 1 each", succeeded, conflicts)
 	}
 }
+
 func TestSetRemoved_NotifiesWriter(t *testing.T) {
 	db := testDB(t)
 	s := testService(db)
@@ -2885,12 +2771,12 @@ func TestSetRemoved_NotifiesWriter(t *testing.T) {
 	area := testutil.Neighborhood(t, db, city)
 
 	post := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: area.ID,
 		Title:          "Reported post",
 		Body:           "Post body",
 	}
-	requireNoError(t, s.CreateContent(author.ID, &post))
+	requireNoError(t, createReview(s, author.ID, &post))
 
 	reason := "Violates content rules"
 	requireNoError(t, s.SetRemoved(owner.ID, post.ID, true, reason))
@@ -2929,6 +2815,7 @@ func TestSetRemoved_NotifiesWriter(t *testing.T) {
 		t.Fatalf("notifications after restore = %d, want 1", count)
 	}
 }
+
 func TestSetRemoved_NotificationFailureRollsBack(t *testing.T) {
 	db := testDB(t)
 	s := testService(db)
@@ -2939,12 +2826,12 @@ func TestSetRemoved_NotificationFailureRollsBack(t *testing.T) {
 	area := testutil.Neighborhood(t, db, city)
 
 	post := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: area.ID,
 		Title:          "Test post",
 		Body:           "Test body",
 	}
-	requireNoError(t, s.CreateContent(author.ID, &post))
+	requireNoError(t, createReview(s, author.ID, &post))
 
 	requireNoError(t, db.Exec(`
 		CREATE FUNCTION reject_removed_notification() RETURNS trigger AS $$
@@ -2985,6 +2872,7 @@ func TestSetRemoved_NotificationFailureRollsBack(t *testing.T) {
 		t.Fatalf("moderation actions = %d, want 0", actions)
 	}
 }
+
 func TestResolve_NotifiesEveryReporter(t *testing.T) {
 	db := testDB(t)
 	s := testService(db)
@@ -2996,20 +2884,20 @@ func TestResolve_NotifiesEveryReporter(t *testing.T) {
 	unrelated := testutil.User(t, db)
 
 	post := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: area.ID,
 		Title:          "Reported post",
 		Body:           "Body",
 	}
 	otherPost := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: area.ID,
 		Title:          "Other post",
 		Body:           "Body",
 	}
 
-	requireNoError(t, s.CreateContent(author.ID, &post))
-	requireNoError(t, s.CreateContent(author.ID, &otherPost))
+	requireNoError(t, createReview(s, author.ID, &post))
+	requireNoError(t, createReview(s, author.ID, &otherPost))
 
 	requireNoError(t, s.Report(first.ID, post.ID, "Spam", ""))
 	requireNoError(t, s.Report(second.ID, post.ID, "Rude", ""))
@@ -3093,6 +2981,7 @@ func TestResolve_NotifiesEveryReporter(t *testing.T) {
 		t.Fatalf("unrelated notifications after dismissal = %d, want 0", unrelatedCount)
 	}
 }
+
 func TestResolve_NotificationFailureRollsBack(t *testing.T) {
 	db := testDB(t)
 	s := testService(db)
@@ -3102,13 +2991,13 @@ func TestResolve_NotificationFailureRollsBack(t *testing.T) {
 	reporter := testutil.User(t, db)
 
 	post := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: area.ID,
 		Title:          "Reported post",
 		Body:           "Body",
 	}
 
-	requireNoError(t, s.CreateContent(author.ID, &post))
+	requireNoError(t, createReview(s, author.ID, &post))
 	requireNoError(t, s.Report(reporter.ID, post.ID, "Spam", ""))
 
 	var report models.Report
@@ -3160,6 +3049,7 @@ func TestResolve_NotificationFailureRollsBack(t *testing.T) {
 		t.Fatalf("moderation actions = %d, want 0", actions)
 	}
 }
+
 func TestResolve_DoesNotNotifyPreviouslyClosedReports(t *testing.T) {
 	db := testDB(t)
 	s := testService(db)
@@ -3170,12 +3060,12 @@ func TestResolve_DoesNotNotifyPreviouslyClosedReports(t *testing.T) {
 	second := testutil.User(t, db)
 
 	post := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: area.ID,
 		Title:          "Reported post",
 		Body:           "Body",
 	}
-	requireNoError(t, s.CreateContent(author.ID, &post))
+	requireNoError(t, createReview(s, author.ID, &post))
 
 	requireNoError(t, s.Report(first.ID, post.ID, "Spam", ""))
 	requireNoError(t, s.Report(second.ID, post.ID, "Rude", ""))
@@ -3207,6 +3097,7 @@ func TestResolve_DoesNotNotifyPreviouslyClosedReports(t *testing.T) {
 		t.Fatalf("second reporter notifications = %+v", secondNotifications)
 	}
 }
+
 func TestResolve_NotifiesWriterOnRemoval(t *testing.T) {
 	db := testDB(t)
 	s := testService(db)
@@ -3216,12 +3107,12 @@ func TestResolve_NotifiesWriterOnRemoval(t *testing.T) {
 	reporter := testutil.User(t, db)
 
 	post := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: area.ID,
 		Title:          "Reported post",
 		Body:           "Body",
 	}
-	requireNoError(t, s.CreateContent(author.ID, &post))
+	requireNoError(t, createReview(s, author.ID, &post))
 	requireNoError(t, s.Report(reporter.ID, post.ID, "Spam", ""))
 
 	var report models.Report
@@ -3260,6 +3151,7 @@ func TestResolve_NotifiesWriterOnRemoval(t *testing.T) {
 		t.Fatalf("removal notifications = %d, want 2", count)
 	}
 }
+
 func TestResolve_NoRemovalNotificationForHiddenPost(t *testing.T) {
 	for _, status := range []string{
 		models.ContentStatusRemoved,
@@ -3274,12 +3166,12 @@ func TestResolve_NoRemovalNotificationForHiddenPost(t *testing.T) {
 			reporter := testutil.User(t, db)
 
 			post := models.Content{
-				Kind:           models.ContentKindPost,
+				Kind:           models.ContentKindReview,
 				NeighborhoodID: area.ID,
 				Title:          "Reported post",
 				Body:           "Body",
 			}
-			requireNoError(t, s.CreateContent(author.ID, &post))
+			requireNoError(t, createReview(s, author.ID, &post))
 			requireNoError(t, s.Report(reporter.ID, post.ID, "Spam", ""))
 
 			if status == models.ContentStatusRemoved {
@@ -3309,6 +3201,7 @@ func TestResolve_NoRemovalNotificationForHiddenPost(t *testing.T) {
 		})
 	}
 }
+
 func TestResolve_PersonReport(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -3364,6 +3257,7 @@ func TestResolve_PersonReport(t *testing.T) {
 		})
 	}
 }
+
 func TestResolve_ChangedDecision(t *testing.T) {
 	db := testDB(t)
 	s := testService(db)
@@ -3374,12 +3268,12 @@ func TestResolve_ChangedDecision(t *testing.T) {
 	second := testutil.User(t, db)
 
 	post := models.Content{
-		Kind:           models.ContentKindPost,
+		Kind:           models.ContentKindReview,
 		NeighborhoodID: area.ID,
 		Title:          "Reported post",
 		Body:           "Body",
 	}
-	requireNoError(t, s.CreateContent(author.ID, &post))
+	requireNoError(t, createReview(s, author.ID, &post))
 
 	requireNoError(t, s.Report(first.ID, post.ID, "Spam", ""))
 	requireNoError(t, s.Report(second.ID, post.ID, "Rude", ""))

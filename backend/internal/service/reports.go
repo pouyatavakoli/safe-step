@@ -5,6 +5,7 @@ import (
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/repository"
+	"gorm.io/gorm"
 )
 
 // scopeOf returns the cities where somebody may use a permission. Without any
@@ -26,6 +27,20 @@ func (s *Service) scopeOf(actorID uint, permission string) (repository.CityScope
 	return scope, nil
 }
 
+// hideAbout returns whose reports an actor must not see: their own, because the
+// reported person never learns who reported them. The owner sees all, because
+// nobody else may be there to decide. The result is 0 then.
+func (s *Service) hideAbout(tx *gorm.DB, actorID uint) (uint, error) {
+	var actor models.User
+	if err := tx.First(&actor, actorID).Error; err != nil {
+		return 0, mapDBError(err)
+	}
+	if roleOf(actor) == RoleOwner {
+		return 0, nil
+	}
+	return actorID, nil
+}
+
 // Overview holds the counts on the first page of the admin area.
 type Overview struct {
 	OpenReports, PendingApplications, OpenNeighborhoods, BannedUsers int64
@@ -38,8 +53,12 @@ func (s *Service) Overview(actorID uint) (Overview, error) {
 	if err != nil {
 		return Overview{}, err
 	}
+	hidden, err := s.hideAbout(s.DB, actorID)
+	if err != nil {
+		return Overview{}, err
+	}
 	var overview Overview
-	if overview.OpenReports, err = repository.CountReports(s.DB, repository.ReportFilter{Scope: scope}); err != nil {
+	if overview.OpenReports, err = repository.CountReports(s.DB, repository.ReportFilter{Scope: scope, HideAbout: hidden}); err != nil {
 		return Overview{}, mapDBError(err)
 	}
 	if overview.PendingApplications, err = repository.CountPendingApplications(s.DB); err != nil {
@@ -57,22 +76,28 @@ func (s *Service) Overview(actorID uint) (Overview, error) {
 // activityNames says how the admin area calls the actions of the moderation
 // log. It leaves out the other actions.
 var activityNames = map[string]string{
-	"content_removed":     "removed",
-	"content_restored":    "restored",
-	"report_upheld":       "removed",
-	"report_dismissed":    "dismissed",
-	"user_banned":         "banned",
-	"ban_lifted":          "unbanned",
-	"admin_removed":       "removed_admin",
-	"neighborhood_opened": "opened",
-	"neighborhood_locked": "locked",
-	"city_opened":         "opened",
-	"city_locked":         "locked",
+	"content_removed":      "removed",
+	"content_restored":     "restored",
+	"report_upheld":        "removed",
+	"report_dismissed":     "dismissed",
+	"user_banned":          "banned",
+	"ban_lifted":           "unbanned",
+	"admin_removed":        "removed_admin",
+	"neighborhood_opened":  "opened",
+	"neighborhood_locked":  "locked",
+	"neighborhood_added":   "added",
+	"neighborhood_renamed": "renamed_place",
+	"neighborhood_deleted": "deleted",
+	"city_opened":          "opened",
+	"city_locked":          "locked",
+	"city_added":           "added",
+	"city_renamed":         "renamed_place",
+	"city_deleted":         "deleted",
 }
 
 const activityLimit = 8
 
-// Activity returns the latest moderation actions. Actions on a post show only
+// Activity returns the latest moderation actions. Actions on a review or comment show only
 // in the cities where the actor has stats.view.
 func (s *Service) Activity(actorID uint) ([]repository.ActivityRow, error) {
 	scope, err := s.scopeOf(actorID, PermStatsView)
@@ -89,6 +114,9 @@ func (s *Service) Activity(actorID uint) ([]repository.ActivityRow, error) {
 	}
 	for i := range rows {
 		rows[i].Action = activityNames[rows[i].Action]
+		if rows[i].ContentID != nil {
+			rows[i].Target = contentLabel(rows[i].Target, rows[i].ContentBody, rows[i].NeighborhoodName)
+		}
 	}
 	return rows, nil
 }
@@ -139,7 +167,10 @@ type ReportQuery struct {
 // ReportItem is a report with what it is about: Content or User.
 type ReportItem struct {
 	Report repository.ReportRow
-	// Content keeps its text and author when an admin removed it.
+	// OpenReports counts the open reports about the same thing, this one included.
+	OpenReports int
+	// Content keeps its text and author when an admin removed it. The author of
+	// an anonymous review stays hidden.
 	Content *ContentItem
 	User    *AdminUser
 }
@@ -165,11 +196,16 @@ func (s *Service) Reports(actorID uint, q ReportQuery) ([]ReportItem, int, error
 		return nil, 0, ErrInvalid
 	}
 
+	hidden, err := s.hideAbout(s.DB, actorID)
+	if err != nil {
+		return nil, 0, err
+	}
 	filter := repository.ReportFilter{
-		Scope:   scope,
-		Decided: q.Status == "decided",
-		Kind:    q.Kind,
-		Search:  strings.TrimSpace(q.Search),
+		HideAbout: hidden,
+		Scope:     scope,
+		Decided:   q.Status == "decided",
+		Kind:      q.Kind,
+		Search:    strings.TrimSpace(q.Search),
 	}
 	total, err := repository.CountReports(s.DB, filter)
 	if err != nil {
@@ -192,7 +228,7 @@ func (s *Service) Reports(actorID uint, q ReportQuery) ([]ReportItem, int, error
 	if err != nil {
 		return nil, 0, mapDBError(err)
 	}
-	contents, err := s.contentItemsFor(contentRows, 0, true)
+	contents, err := s.contentItemsFor(contentRows, actorID, true)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -205,15 +241,24 @@ func (s *Service) Reports(actorID uint, q ReportQuery) ([]ReportItem, int, error
 		return nil, 0, err
 	}
 
+	openAboutContent, openAboutUser, err := repository.CountOpenReportsAbout(s.DB, contentIDs, userIDs)
+	if err != nil {
+		return nil, 0, mapDBError(err)
+	}
+
 	items := make([]ReportItem, 0, len(rows))
 	for _, row := range rows {
 		item := ReportItem{Report: row}
 		if row.ContentID != nil {
+			item.OpenReports = openAboutContent[*row.ContentID]
 			if content, ok := contentByID[*row.ContentID]; ok {
 				item.Content = &content
 			}
-		} else if user, ok := users[*row.TargetUserID]; ok {
-			item.User = &user
+		} else {
+			item.OpenReports = openAboutUser[*row.TargetUserID]
+			if user, ok := users[*row.TargetUserID]; ok {
+				item.User = &user
+			}
 		}
 		items = append(items, item)
 	}

@@ -46,23 +46,24 @@ test("the offline page speaks the chosen language", async ({ page, context, spea
 });
 
 test("nothing about a person is ever saved", async ({ page, logIn }) => {
-  await logIn("owner");
-  await page.request.put("/api/cities/tehran/neighborhoods/bazaar/rating", { data: { overall: 4, day_safety: 4, night_safety: 3, theft_risk: 2, solo_comfort: 4, familiarity: 2 } });
+  // Neda wrote the unnamed review of the bazaar, and only she sees her name on it.
+  await logIn("neda");
   await page.goto("/tehran?place=bazaar");
   await ready(page);
   await cityIsSaved(page, "tehran");
-  await page.getByRole("tab", { name: "Reviews and posts" }).click();
-  await page.getByRole("article").first().getByRole("button", { name: /up/i }).first().click();
-  for (const path of ["/account", "/account/settings", "/admin/users", "/admin/cats?tab=donations", "/notifications", "/tehran?place=bazaar&sort=new"]) {
+  await expect(page.getByText("Others do not see your name here.")).toBeVisible();
+  await page.getByRole("button", { name: "Vote up" }).first().click();
+  for (const path of ["/account", "/account/settings", "/admin/users", "/admin/cats?tab=donations", "/notifications", "/tehran?place=bazaar&sort=new", "/tehran?place=bazaar&aspect=phone"]) {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
   }
   const all = await saved(page);
   expect(all.some((one) => one.url.startsWith("/api/cities/tehran/neighborhoods/bazaar"))).toBe(true);
-  expect(all.map((one) => one.url).filter((url) => /^\/(api\/(me|admin|auth|donations|notifications|users)|account|admin|login|notifications)/.test(url))).toEqual([]);
+  expect(all.some((one) => one.url.includes("aspect="))).toBe(false);
+  expect(all.map((one) => one.url).filter((url) => /^\/(api\/(me|admin|auth|donations|notifications|users|images)|account|admin|login|notifications)/.test(url))).toEqual([]);
   for (const { url, text } of all.filter((one) => !one.url.startsWith("/_next/static/"))) {
     expect(text, url).not.toContain("example.test");
-    expect(text, url).not.toMatch(/"my_vote":-?1|"my_rating":\{/);
+    expect(text, url).not.toMatch(/"my_vote":-?1|"author":\{[^}]*\},"anonymous":true/);
   }
 });
 
@@ -72,6 +73,8 @@ test("a city that somebody opened works without a connection, and says how old i
   await cityIsSaved(page, "tehran");
   await page.goto("/tehran?place=bazaar");
   await expect(page.getByRole("region", { name: "Bazaar", exact: true }).getByText("Overall")).toBeVisible();
+  // The reviews come after the scores, and both are saved.
+  await expect.poll(async () => (await saved(page)).some((one) => one.url.startsWith("/api/cities/tehran/neighborhoods/bazaar/contents"))).toBe(true);
 
   await context.setOffline(true);
   await page.goto("/");
@@ -80,8 +83,10 @@ test("a city that somebody opened works without a connection, and says how old i
   await page.goto("/tehran?place=bazaar");
   const panel = page.getByRole("region", { name: "Bazaar", exact: true });
   await expect(panel.getByText("Overall")).toBeVisible();
-  await panel.getByRole("button", { name: "Rate it" }).click();
-  await expect(page.getByText("You have no connection now.")).toBeVisible();
+  await expect(panel.getByRole("article").first()).toBeVisible();
+  await panel.getByRole("button", { name: "Write a review" }).click();
+  // The pictures of reviews say it too, because they are never saved.
+  await expect(page.getByRole("status").getByText("You have no connection now.")).toBeVisible();
   await expect(page).toHaveURL(/\/tehran\?place=bazaar$/);
 
   await context.setOffline(false);
@@ -99,7 +104,7 @@ test("a whole city can be saved before a trip, and removed again", async ({ page
   await page.goto("/shiraz?place=hafezieh");
   const panel = page.getByRole("region").filter({ has: page.getByRole("heading", { level: 2 }) }).first();
   await expect(panel.getByText("Overall")).toBeVisible();
-  await panel.getByRole("tab", { name: "Reviews and posts" }).click();
+  await expect(panel.getByRole("article").first()).toBeVisible();
   await expect(panel.getByText(/cannot reach SafeStep/)).toHaveCount(0);
   await page.goto("/hamedan");
   await expect(page.getByRole("heading", { name: "No connection" })).toBeVisible();
