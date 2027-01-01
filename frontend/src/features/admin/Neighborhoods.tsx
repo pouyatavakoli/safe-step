@@ -210,7 +210,7 @@ function PlaceTable({ city, areas, setStatus, add, onChanged }: TableProps) {
             </option>
           ))}
         </Select>}
-        <div className="ms-auto self-center">{add}</div>
+        <div className="ms-auto self-center max-sm:w-full">{add}</div>
       </div>
 
       {chosen.length > 0 && (
