@@ -42,7 +42,7 @@ make web-sample
 
 Then open [localhost:3000](http://localhost:3000).
 
-The website uses Next.js, TypeScript and Tailwind CSS. The server uses Go and PostgreSQL, and is still being connected to the website.
+The website uses Next.js, TypeScript and Tailwind CSS. The server uses Go and PostgreSQL. To run all of it with Docker, see [Deploy SafeStep](docs/DEPLOY.md).
 
 <br>
 

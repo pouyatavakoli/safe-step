@@ -1,0 +1,27 @@
+# Adds HTTPS in front of the site. Use it together with compose.yaml: make deploy-up HTTPS=1
+services:
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+    # Caddy gets the certificate for DOMAIN by itself, and renews it.
+    command: ["caddy", "reverse-proxy", "--from", "${DOMAIN:?Set DOMAIN in deploy/.env}", "--to", "web:3000"]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - certificates:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    depends_on:
+      web: { condition: service_healthy }
+
+volumes:
+  certificates:
