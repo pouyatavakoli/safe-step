@@ -459,6 +459,10 @@ func (s *Service) AdminNeighborhoods(actorID uint, citySlug string) ([]MapArea, 
 	return areas, nil
 }
 
+// maxStatusChanges is how many neighborhoods one request can open or lock. It is
+// above the size of every city.
+const maxStatusChanges = 2000
+
 // SetNeighborhoodsStatus opens or locks neighborhoods of the city with this slug
 // in one batch inside a single transaction, and writes one moderation log entry.
 // Every distinct ID in ids must belong to that city or nothing changes
@@ -477,13 +481,17 @@ func (s *Service) SetNeighborhoodsStatus(actorID uint, citySlug string, ids []ui
 		uniqueIDs := make([]uint, 0, len(ids))
 		seen := make(map[uint]bool, len(ids))
 		for _, id := range ids {
+			// An ID that does not fit in a PostgreSQL bigint belongs to no neighborhood.
+			if id > math.MaxInt64 {
+				return ErrInvalid
+			}
 			if seen[id] {
 				continue
 			}
 			seen[id] = true
 			uniqueIDs = append(uniqueIDs, id)
 		}
-		if len(uniqueIDs) == 0 {
+		if len(uniqueIDs) == 0 || len(uniqueIDs) > maxStatusChanges {
 			return ErrInvalid
 		}
 
