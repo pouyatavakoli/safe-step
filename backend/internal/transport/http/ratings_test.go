@@ -50,7 +50,7 @@ func seededOptionIDs(t *testing.T, svc *service.Service, keys ...string) []uint 
 
 func assertDetailKeys(t *testing.T, body map[string]any) {
 	t.Helper()
-	assertKeys(t, body, "id", "slug", "status", "score", "city_slug", "safety", "my_rating")
+	assertKeys(t, body, "id", "slug", "name", "status", "score", "city_slug", "safety", "my_rating")
 }
 
 func TestNeighborhoodDetail_Found(t *testing.T) {
