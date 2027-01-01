@@ -103,3 +103,51 @@ func TestWarnLeavingCats_Once(t *testing.T) {
 	warnConcurrently()
 	assertLeavingNotice(2)
 }
+
+// Two servers warn many owners at the same moment. Nobody waits for the other
+// in a circle, and everybody hears about each of their cats once.
+func TestWarnLeavingCats_ManyOwners(t *testing.T) {
+	db := testutil.NewDB(t)
+	svc := New(db)
+	now := time.Now().UTC().Truncate(time.Second)
+	svc.Now = func() time.Time { return now }
+	area := testutil.Neighborhood(t, db, testutil.City(t, db, "open"))
+	ends := now.Add(24 * time.Hour)
+	owners := make([]models.User, 6)
+	for i := range owners {
+		owners[i] = testutil.User(t, db)
+	}
+	// The cats are not in the order of their owners.
+	for round := range 2 {
+		for i := range owners {
+			owner := owners[(i*5+round*3)%len(owners)]
+			cat := models.Cat{
+				OwnerID: owner.ID, Breed: "lion", Name: "Milo", NeighborhoodID: area.ID, Activity: "walk",
+				EndsAt: &ends, CreatedAt: now, UpdatedAt: now,
+			}
+			if err := db.Create(&cat).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			if err := svc.WarnLeavingCats(); err != nil {
+				t.Errorf("WarnLeavingCats(): %v", err)
+			}
+		})
+	}
+	wg.Wait()
+
+	for _, owner := range owners {
+		var count int64
+		if err := db.Model(&models.Notification{}).Where("user_id = ? AND kind = ?", owner.ID, "cat_leaving").Count(&count).Error; err != nil {
+			t.Fatal(err)
+		}
+		if count != 2 {
+			t.Errorf("owner %d got %d warnings; want 2", owner.ID, count)
+		}
+	}
+}
