@@ -1055,3 +1055,141 @@ func TestRevokeAndRemoveAdmin_Concurrent(t *testing.T) {
 		cancel()
 	}
 }
+func TestDecide_NotifiesApplicant(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		approve bool
+		kind    string
+	}{
+		{"approved", true, "application_approved"},
+		{"rejected", false, "application_rejected"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := testDB(t)
+			s := testService(db)
+
+			owner := testutil.Owner(t, db)
+			applicant := testutil.User(t, db)
+
+			application := models.AdminApplication{
+				UserID:       applicant.ID,
+				Message:      "I want to become an admin",
+				KarmaAtApply: 150,
+				Status:       "pending",
+				CreatedAt:    s.Now(),
+			}
+			requireNoError(t, db.Create(&application).Error)
+
+			requireNoError(t, s.Decide(owner.ID, application.ID, tc.approve))
+
+			var notifications []models.Notification
+			requireNoError(t, db.Where("user_id = ?", applicant.ID).
+				Find(&notifications).Error)
+
+			if len(notifications) != 1 {
+				t.Fatalf("notifications = %d, want 1", len(notifications))
+			}
+
+			n := notifications[0]
+			if n.Kind != tc.kind ||
+				n.UserID != applicant.ID ||
+				n.ActorID != nil ||
+				n.ContentID != nil ||
+				n.NeighborhoodID != nil ||
+				n.Text != "" ||
+				n.IsRead {
+				t.Fatalf("invalid notification: %+v", n)
+			}
+
+			requireErrorIs(t,
+				s.Decide(owner.ID, application.ID, tc.approve),
+				ErrConflict,
+			)
+
+			var count int64
+			requireNoError(t, db.Model(&models.Notification{}).
+				Where("user_id = ?", applicant.ID).
+				Count(&count).Error)
+
+			if count != 1 {
+				t.Fatalf("notifications after duplicate decision = %d, want 1", count)
+			}
+		})
+	}
+}
+func TestDecide_NotificationFailureRollsBack(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		approve bool
+	}{
+		{"approved", true},
+		{"rejected", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := testDB(t)
+			s := testService(db)
+
+			owner := testutil.Owner(t, db)
+			applicant := testutil.User(t, db)
+
+			application := models.AdminApplication{
+				UserID:       applicant.ID,
+				Message:      "I want to help moderate",
+				KarmaAtApply: 150,
+				Status:       "pending",
+				CreatedAt:    s.Now(),
+			}
+			requireNoError(t, db.Create(&application).Error)
+
+			requireNoError(t, db.Exec(`
+				CREATE FUNCTION reject_application_notification() RETURNS trigger AS $$
+				BEGIN
+					IF NEW.kind IN ('application_approved', 'application_rejected') THEN
+						RAISE EXCEPTION 'notification insert rejected';
+					END IF;
+					RETURN NEW;
+				END;
+				$$ LANGUAGE plpgsql
+			`).Error)
+
+			requireNoError(t, db.Exec(`
+				CREATE TRIGGER reject_application_notification
+				BEFORE INSERT ON notifications
+				FOR EACH ROW
+				EXECUTE FUNCTION reject_application_notification()
+			`).Error)
+
+			err := s.Decide(owner.ID, application.ID, tc.approve)
+			if err == nil {
+				t.Fatal("Decide succeeded despite notification failure")
+			}
+
+			var stored models.AdminApplication
+			requireNoError(t, db.First(&stored, application.ID).Error)
+
+			if stored.Status != "pending" ||
+				stored.DecidedByID != nil ||
+				stored.DecidedAt != nil {
+				t.Fatalf("application was not rolled back: %+v", stored)
+			}
+
+			var user models.User
+			requireNoError(t, db.First(&user, applicant.ID).Error)
+
+			if user.IsAdmin || user.AppointedByID != nil || user.AppointedAt != nil {
+				t.Fatalf("applicant role was not rolled back: %+v", user)
+			}
+
+			var actions int64
+			requireNoError(t, db.Model(&models.ModerationAction{}).
+				Where("target_user_id = ? AND action IN ?",
+					applicant.ID,
+					[]string{"admin_application_approved", "admin_application_rejected"}).
+				Count(&actions).Error)
+
+			if actions != 0 {
+				t.Fatalf("moderation actions = %d, want 0", actions)
+			}
+		})
+	}
+}

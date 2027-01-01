@@ -113,8 +113,7 @@ type meResponse struct {
 	Cities       []userCityResponse        `json:"cities"`
 	Application  *string                   `json:"application"`
 	KarmaToApply int                       `json:"karma_to_apply"`
-	// UnreadCount stays 0 until T111 adds notifications.
-	UnreadCount int `json:"unread_count"`
+	UnreadCount  int                       `json:"unread_count"`
 }
 
 // me sends the logged-in user. RequireLogin or RequireAdmin must run first.
@@ -138,7 +137,11 @@ func (a *authAPI) writeMe(w http.ResponseWriter, r *http.Request, user models.Us
 		a.writeError(w, err)
 		return
 	}
-
+	unreadCount, err := a.service.UnreadCount(user.ID)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
 	cities := make([]userCityResponse, 0, len(account.Cities))
 	for _, city := range account.Cities {
 		cities = append(cities, userCityResponse{CityID: city.CityID, Relationship: city.Relationship})
@@ -154,6 +157,7 @@ func (a *authAPI) writeMe(w http.ResponseWriter, r *http.Request, user models.Us
 		Cities:             cities,
 		Application:        account.Application,
 		KarmaToApply:       account.KarmaToApply,
+		UnreadCount:        unreadCount,
 	})
 }
 

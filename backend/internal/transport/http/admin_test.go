@@ -559,7 +559,6 @@ func TestAdminRemoveContent_Valid(t *testing.T) {
 		actions[0].TargetUserID == nil || *actions[0].TargetUserID != p.writer.ID || actions[0].Reason != "Spam" {
 		t.Fatalf("moderation actions = %+v", actions)
 	}
-	// T111 will turn this entry into an author notification.
 }
 
 func TestAdminRestoreContent_Valid(t *testing.T) {

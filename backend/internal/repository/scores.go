@@ -12,7 +12,8 @@ import (
 // Everything that changes a score takes its locks in this order, so that two
 // transactions never wait for each other: the person (LockUserModeration), the
 // aspects, the neighborhoods, the contents and then the rows of users. Within
-// one of these, the lowest ID comes first.
+// one of these, the lowest ID comes first. Notifications come after all of them,
+// see LockRecipient.
 
 // LockNeighborhoodForScore lets only one transaction at a time change the
 // reviews and the scores of a neighborhood.

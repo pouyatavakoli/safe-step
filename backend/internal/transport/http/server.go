@@ -59,6 +59,7 @@ func NewHandler(
 	cats := &catsAPI{api: a, service: svc}
 	donations := &donationsAPI{api: a, service: svc, payments: pay}
 
+	notifications := &notificationsAPI{api: a, service: svc}
 	admin := &adminAPI{api: a, service: svc}
 
 	mux := http.NewServeMux()
@@ -139,6 +140,8 @@ func NewHandler(
 	mux.HandleFunc("POST /api/auth/password/reset", auth.resetPassword)
 	mux.HandleFunc("POST /api/auth/email/verify", auth.verifyEmail)
 	mux.HandleFunc("POST /api/auth/email/resend", auth.resendVerification)
+	mux.Handle("GET /api/notifications", auth.RequireLogin(http.HandlerFunc(notifications.list)))
+	mux.Handle("POST /api/notifications/read", auth.RequireLogin(http.HandlerFunc(notifications.markRead)))
 
 	return backgroundHandler{
 		Handler: a.middleware(auth.loadUser(a.routes(mux))),
