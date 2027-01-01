@@ -332,7 +332,7 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   }],
   ["GET", "/cities/:slug/map", (c) => {
     const city = openCity(c);
-    return ok(c.store.areas.filter((a) => a.city_slug === city.slug).map((a) => view.mapArea(c.store, a)));
+    return ok(c.store.areas.filter((a) => a.city_slug === city.slug).map((a) => ({ ...view.mapArea(c.store, a), name: a.name })));
   }],
   ["GET", "/cities/:city/neighborhoods/:slug", (c) => ok(view.detail(c.store, areaInPath(c), c.user))],
   ["PUT", "/cities/:city/neighborhoods/:slug/rating", (c) => {
