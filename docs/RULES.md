@@ -28,7 +28,7 @@ Karma = post_karma + comment_karma. Contributions = visible content. Removed = c
 - Group visible notes by their exact set of chosen options.
 - Supporters: distinct users who wrote or upvoted a note in the group. Opposers: distinct users who downvoted one and support none.
 - Users with an active ban are ignored.
-- Weight = sum of supporters' trust_score minus sum of opposers'.
+- Weight = sum of supporters' trust minus sum of opposers'. Trust is worked out at that moment.
 - Confirmed when supporters - opposers >= min_confirmations and weight > 0.
 - Order: confirmed first, then weight, highest first.
 

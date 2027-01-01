@@ -12,17 +12,37 @@ import (
 
 // trustOf computes the trust score of a user, as in docs/RULES.md.
 func trustOf(tx *gorm.DB, user models.User, now time.Time, settings scoring.Settings) (float64, error) {
-	contributions, removed, err := repository.CountUserTrustContent(tx, user.ID)
-	if err != nil {
-		return 0, mapDBError(err)
+	trust, err := trustOfAll(tx, []models.User{user}, now, settings)
+	return trust[user.ID], err
+}
+
+// trustOfAll computes the trust score of every one of these users, by user ID.
+func trustOfAll(
+	tx *gorm.DB,
+	users []models.User,
+	now time.Time,
+	settings scoring.Settings,
+) (map[uint]float64, error) {
+	ids := make([]uint, len(users))
+	for i, user := range users {
+		ids[i] = user.ID
 	}
-	return scoring.Trust(scoring.Account{
-		AgeDays:       max(now.Sub(user.CreatedAt).Hours()/24, 0),
-		Verified:      user.IsVerified,
-		Karma:         user.PostKarma + user.CommentKarma,
-		Contributions: contributions,
-		Removed:       removed,
-	}, settings), nil
+	content, err := repository.CountTrustContent(tx, ids)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+
+	trust := make(map[uint]float64, len(users))
+	for _, user := range users {
+		trust[user.ID] = scoring.Trust(scoring.Account{
+			AgeDays:       max(now.Sub(user.CreatedAt).Hours()/24, 0),
+			Verified:      user.IsVerified,
+			Karma:         user.PostKarma + user.CommentKarma,
+			Contributions: content[user.ID].Contributions,
+			Removed:       content[user.ID].Removed,
+		}, settings)
+	}
+	return trust, nil
 }
 
 func (s *Service) recalculate(

@@ -9,12 +9,6 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// SafetySummaryUser is the trust data needed to score a safety summary.
-type SafetySummaryUser struct {
-	ID         uint
-	TrustScore float64
-}
-
 // SafetyNoteValueRow is one selected option together with the keys needed to
 // present it in a summary line.
 type SafetyNoteValueRow struct {
@@ -175,19 +169,19 @@ func ListSafetyContentVotes(tx *gorm.DB, contentIDs []uint) ([]models.ContentVot
 	return votes, err
 }
 
-// ListEligibleSafetySummaryUsers returns trust scores only for users that do
-// not have an active ban at now.
+// ListEligibleSafetySummaryUsers returns what the trust formula needs to know
+// about these users, without the ones that have an active ban at now.
 func ListEligibleSafetySummaryUsers(
 	tx *gorm.DB,
 	userIDs []uint,
 	now time.Time,
-) ([]SafetySummaryUser, error) {
-	users := []SafetySummaryUser{}
+) ([]models.User, error) {
+	users := []models.User{}
 	if len(userIDs) == 0 {
 		return users, nil
 	}
 	err := tx.Table("users AS u").
-		Select("u.id, u.trust_score").
+		Select("u.id, u.created_at, u.is_verified, u.post_karma, u.comment_karma").
 		Where("u.id IN ?", userIDs).
 		Where(`NOT EXISTS (
 			SELECT 1 FROM bans AS b

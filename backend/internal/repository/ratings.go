@@ -138,30 +138,39 @@ func ListEligibleRatingsByNeighborhood(
 	return ratings, err
 }
 
-func CountUserTrustContent(
-	tx *gorm.DB,
-	userID uint,
-) (int, int, error) {
-	var result struct {
-		Contributions int
-		Removed       int
+// TrustContent is how many visible and removed contributions a user has.
+type TrustContent struct {
+	Contributions int
+	Removed       int
+}
+
+// CountTrustContent counts the contributions of these users in one query. A
+// user without any is not in the map.
+func CountTrustContent(tx *gorm.DB, userIDs []uint) (map[uint]TrustContent, error) {
+	counts := make(map[uint]TrustContent, len(userIDs))
+	if len(userIDs) == 0 {
+		return counts, nil
 	}
 
+	var rows []struct {
+		AuthorID uint
+		TrustContent
+	}
 	err := tx.Model(&models.Content{}).
-		Select(`
-			COALESCE(SUM(CASE WHEN status = 'visible'
-				THEN 1 ELSE 0 END), 0) AS contributions,
-			COALESCE(SUM(CASE WHEN status = 'removed'
-				THEN 1 ELSE 0 END), 0) AS removed
-		`).
-		Where("author_id = ?", userID).
-		Scan(&result).Error
-
+		Select(`author_id,
+			COUNT(*) FILTER (WHERE status = 'visible') AS contributions,
+			COUNT(*) FILTER (WHERE status = 'removed') AS removed`).
+		Where("author_id IN ?", userIDs).
+		Group("author_id").
+		Scan(&rows).Error
 	if err != nil {
-		return 0, 0, err
+		return nil, err
 	}
 
-	return result.Contributions, result.Removed, nil
+	for _, row := range rows {
+		counts[row.AuthorID] = row.TrustContent
+	}
+	return counts, nil
 }
 
 func UpdateUserTrustScore(

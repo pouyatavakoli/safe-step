@@ -1,6 +1,7 @@
 package service
 
 import (
+	"math"
 	"slices"
 	"testing"
 
@@ -73,6 +74,7 @@ func requireFlowSummary(
 
 // TestFlow_EndToEnd follows one neighborhood from a fresh seed to a ban. New
 // accounts have trust 1, so the expected values follow directly from RULES.md.
+// The note and its votes give Alice a little more.
 func TestFlow_EndToEnd(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
@@ -130,16 +132,18 @@ func TestFlow_EndToEnd(t *testing.T) {
 		}
 	}
 	note := mustCreateSafetyNote(t, s, alice.ID, place.ID, optionIDs, "Watch your bag near the stairs.")
-	requireFlowSummary(t, s, place.ID, values, 1, 1, false)
+	// Alice has one contribution, and a karma of one for each vote.
+	aliceTrust := func(votes float64) float64 { return 1 + oneNoteTrust + math.Log10(1+votes)/3 }
+	requireFlowSummary(t, s, place.ID, values, 1, aliceTrust(0), false)
 
 	// 4. Confirm the note. It needs three supporters, the author included.
 	requireNoError(t, s.Vote(bob.ID, note.ID, 1))
-	requireFlowSummary(t, s, place.ID, values, 2, 2, false)
+	requireFlowSummary(t, s, place.ID, values, 2, 1+aliceTrust(1), false)
 	requireNoError(t, s.Vote(carol.ID, note.ID, 1))
-	requireFlowSummary(t, s, place.ID, values, 3, 3, true)
+	requireFlowSummary(t, s, place.ID, values, 3, 2+aliceTrust(2), true)
 	requireFlowScore(t, s, place.ID, rated)
 
-	// 5. Report content. A report alone changes no score and no summary.
+	// 5. Report content. A report alone changes no score and no support.
 	review := models.Content{
 		Kind: models.ContentKindReview, NeighborhoodID: place.ID,
 		Title: "Avoid this place", Body: "Insults about the neighbours.",
@@ -152,7 +156,8 @@ func TestFlow_EndToEnd(t *testing.T) {
 		t.Fatalf("open reports = %+v; want the one from Carol", reports)
 	}
 	requireFlowScore(t, s, place.ID, rated)
-	requireFlowSummary(t, s, place.ID, values, 3, 3, true)
+	// The review is a second contribution of Alice.
+	requireFlowSummary(t, s, place.ID, values, 3, 2+aliceTrust(2)+oneNoteTrust, true)
 
 	// 6. Ban a user. Two ratings are too few for a score, and the note loses
 	// the support of its author.
