@@ -3,7 +3,9 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"runtime/debug"
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/mail"
 	"github.com/pouyatavakoli/safe-step/backend/internal/service"
@@ -22,8 +24,29 @@ type verifyEmailRequest struct {
 	Token string `json:"token"`
 }
 
+// goBackground runs recovery work after the response was sent. WithoutCancel
+// keeps the work alive when the request ends, a recovered panic cannot crash
+// the server, and wait keeps the database open until every job has finished.
+func (a *authAPI) goBackground(fn func()) {
+	a.background.Add(1)
+	go func() {
+		defer a.background.Done()
+		defer func() {
+			if value := recover(); value != nil {
+				a.logger.Error("recovery panic", "value", fmt.Sprint(value), "stack", string(debug.Stack()))
+			}
+		}()
+		fn()
+	}()
+}
+
+func (a *authAPI) wait() {
+	a.background.Wait()
+}
+
 // forgotPassword answers 202 whether or not the account exists, so it never
-// reveals who has an account.
+// reveals who has an account. The lookup and mail happen in the background so
+// response time does not depend on whether the address is registered.
 func (a *authAPI) forgotPassword(w http.ResponseWriter, r *http.Request) {
 	var req emailRequest
 	if err := readJSON(w, r, &req); err != nil {
@@ -31,7 +54,8 @@ func (a *authAPI) forgotPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	a.sendResetLink(r.Context(), req.Email)
+	ctx := context.WithoutCancel(r.Context())
+	a.goBackground(func() { a.sendResetLink(ctx, req.Email) })
 	w.WriteHeader(http.StatusAccepted)
 }
 
@@ -44,7 +68,8 @@ func (a *authAPI) resendVerification(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	a.sendVerificationLink(r.Context(), req.Email)
+	ctx := context.WithoutCancel(r.Context())
+	a.goBackground(func() { a.sendVerificationLink(ctx, req.Email) })
 	w.WriteHeader(http.StatusAccepted)
 }
 

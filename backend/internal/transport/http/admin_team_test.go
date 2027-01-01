@@ -902,3 +902,11 @@ func TestRevoke_ScopeAndTargets(t *testing.T) {
 	assertDone(t, p.handler, http.MethodDelete, revokeTeamGrantPath(globalStats.ID), "", p.ownerCookie)
 	assertError(t, send(p.handler, http.MethodDelete, revokeTeamGrantPath(globalStats.ID), "", p.ownerCookie), http.StatusConflict, "conflict")
 }
+
+func TestGrant_CityIDTooLarge(t *testing.T) {
+	p := adminTest(t)
+	ensureTeamPermission(t, p.svc, service.PermContentModerate)
+	target := testutil.Admin(t, p.svc.DB)
+	assertError(t, send(p.handler, http.MethodPost, grantTeamMemberPath(target.ID),
+		`{"key":"content.moderate","city_id":18446744073709551615}`, p.ownerCookie), http.StatusNotFound, "not_found")
+}

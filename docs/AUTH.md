@@ -194,7 +194,7 @@ The API answers **401** when it does not know who you are, and **403** when it k
 | Rule | Reason |
 |---|---|
 | Registering also logs the user in, for 7 days | The user has just typed their password, so asking again adds nothing |
-| Users can log in before verifying their email | Email is only written to the development log for now |
+| Users can log in before verifying their email | Without `MAILER=smtp`, email is only written to the server log |
 | Login errors do not say whether the email or the password was wrong | Otherwise login would reveal who has an account |
 | The forgot password and resend pages always show the same message | Same reason |
 | Users and admins share one login page | It is one kind of account, and the role is checked after login |
