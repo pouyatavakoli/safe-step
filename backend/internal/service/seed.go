@@ -1,6 +1,8 @@
 package service
 
 import (
+	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -53,27 +55,24 @@ var seedSettings = []models.ScoringSetting{
 	{Key: "min_karma_to_apply", Description: "Karma needed to apply as an admin"},
 }
 
+// seedCitiesJSON holds the real cities and neighbourhoods that the site has maps
+// for. frontend/scripts/city/seed.mjs writes it.
+//
+//go:embed seed/cities.json
+var seedCitiesJSON []byte
+
 type seedCity struct {
-	name, slug, status string
-	neighborhoods      []seedNeighborhood
+	Slug          string             `json:"slug"`
+	Name          string             `json:"name"`
+	Latitude      float64            `json:"latitude"`
+	Longitude     float64            `json:"longitude"`
+	Neighborhoods []seedNeighborhood `json:"neighborhoods"`
 }
 
 type seedNeighborhood struct {
-	name, slug, description string
-}
-
-// seedCities holds invented places.
-var seedCities = []seedCity{
-	{
-		name: "Marenfold", slug: "marenfold", status: statusOpen,
-		neighborhoods: []seedNeighborhood{
-			{"Lantern Hill", "lantern-hill", "Quiet streets above the old town, with steep stairs."},
-			{"Old Harbour", "old-harbour", "Cafes and small shops along the water."},
-			{"Willow Market", "willow-market", "Busy market streets around the main square."},
-		},
-	},
-	{name: "Oskerby", slug: "oskerby", status: statusLocked},
-	{name: "Tarnwick", slug: "tarnwick", status: statusLocked},
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+	Open bool   `json:"open"`
 }
 
 type seedDimension struct {
@@ -170,11 +169,8 @@ func (s *Service) SeedOwner(email, password string) (models.User, error) {
 		}
 
 		if owner.ID != 0 {
-			if owner.Email != normalizedEmail {
-				return fmt.Errorf("%w: another owner already exists with a different email", ErrConflict)
-			}
-			// Same email: return the existing owner untouched, but still create
-			// any missing permissions.
+			// The owner may have changed their email and password on the site, so
+			// what was configured for the first start no longer counts.
 			owner.PasswordHash = ""
 			return createMissingPermissions(tx)
 		}
@@ -265,29 +261,50 @@ func (s *Service) createMissingSettings(tx *gorm.DB) error {
 	return nil
 }
 
+// createMissingCities adds the cities that are missing. Only a city without
+// neighbourhoods gets them, so a place that an admin deleted stays away.
 func createMissingCities(tx *gorm.DB) error {
-	for _, seed := range seedCities {
-		city := models.City{Name: seed.name, Slug: seed.slug, Status: seed.status}
+	var cities []seedCity
+	if err := json.Unmarshal(seedCitiesJSON, &cities); err != nil {
+		return err
+	}
+	for _, seed := range cities {
+		city := models.City{
+			Name:      seed.Name,
+			Slug:      seed.Slug,
+			Status:    statusOpen,
+			CenterLat: &seed.Latitude,
+			CenterLng: &seed.Longitude,
+		}
 		if err := createIfMissing(tx, &city); err != nil {
 			return err
 		}
 		if city.ID == 0 {
 			// The city exists. An admin may have changed its name or its slug.
-			if err := tx.Where("slug = ? OR name = ?", seed.slug, seed.name).
+			if err := tx.Where("slug = ? OR name = ?", seed.Slug, seed.Name).
+				Order(clause.Expr{SQL: "slug = ? DESC", Vars: []any{seed.Slug}}).
 				First(&city).Error; err != nil {
 				return mapDBError(err)
 			}
 		}
 
-		for _, area := range seed.neighborhoods {
-			if err := createIfMissing(tx, &models.Neighborhood{
-				CityID:      city.ID,
-				Name:        area.name,
-				Slug:        area.slug,
-				Description: area.description,
-			}); err != nil {
-				return err
+		var places int64
+		if err := tx.Model(&models.Neighborhood{}).Where("city_id = ?", city.ID).Count(&places).Error; err != nil {
+			return mapDBError(err)
+		}
+		if places > 0 {
+			continue
+		}
+		rows := make([]models.Neighborhood, 0, len(seed.Neighborhoods))
+		for _, place := range seed.Neighborhoods {
+			status := statusLocked
+			if place.Open {
+				status = statusOpen
 			}
+			rows = append(rows, models.Neighborhood{CityID: city.ID, Name: place.Name, Slug: place.Slug, Status: status})
+		}
+		if err := tx.CreateInBatches(&rows, 200).Error; err != nil {
+			return mapDBError(err)
 		}
 	}
 	return nil

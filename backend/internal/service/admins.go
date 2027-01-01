@@ -1,6 +1,7 @@
 package service
 
 import (
+	"math"
 	"strings"
 	"unicode/utf8"
 
@@ -233,6 +234,10 @@ func (s *Service) Grant(actorID, adminID uint, perm string, cityID *uint) error 
 	return s.DB.Transaction(func(tx *gorm.DB) error {
 		if err := s.can(tx, actorID, PermAdminsManage, nil); err != nil {
 			return err
+		}
+		// An ID that does not fit in a PostgreSQL bigint belongs to no city.
+		if cityID != nil && *cityID > math.MaxInt64 {
+			return ErrNotFound
 		}
 
 		if err := s.can(tx, actorID, perm, cityID); err != nil {

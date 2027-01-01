@@ -80,7 +80,7 @@ func run(logger *slog.Logger) error {
 }
 
 func setupMailer(cfg config.Config, logger *slog.Logger) (mail.Mailer, error) {
-	mailer, err := mail.FromConfig(cfg.Mailer, logger)
+	mailer, err := mail.FromConfig(cfg.Mailer, cfg.SMTP, logger)
 	if err != nil {
 		return nil, fmt.Errorf("mail: %w", err)
 	}

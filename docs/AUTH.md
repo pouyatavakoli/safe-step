@@ -95,7 +95,7 @@ JWT in a cookie would need the same CSRF protection. Keeping a JWT in `localStor
 | `Path` | `/` | The whole site uses one login |
 | Lifetime | 7 or 30 days | Matches the session in the database |
 
-`SameSite` is not enough on its own, so the API also rejects cross-origin requests that change data, using Go's `http.CrossOriginProtection`. That check always allows `GET`, so **a `GET` request must never change data**.
+`SameSite` is not enough on its own, so the API also rejects cross-origin requests that change data, using Go's `http.CrossOriginProtection`. It trusts the address in `APP_URL`. That check always allows `GET`, so **a `GET` request must never change data**.
 
 The browser talks only to Next.js, which forwards `/api` requests to Go. Everything is on one origin, so the cookie needs no CORS setup.
 
@@ -194,7 +194,7 @@ The API answers **401** when it does not know who you are, and **403** when it k
 | Rule | Reason |
 |---|---|
 | Registering also logs the user in, for 7 days | The user has just typed their password, so asking again adds nothing |
-| Users can log in before verifying their email | Email is only written to the development log for now |
+| Users can log in before verifying their email | Without `MAILER=smtp`, email is only written to the server log |
 | Login errors do not say whether the email or the password was wrong | Otherwise login would reveal who has an account |
 | The forgot password and resend pages always show the same message | Same reason |
 | Users and admins share one login page | It is one kind of account, and the role is checked after login |
