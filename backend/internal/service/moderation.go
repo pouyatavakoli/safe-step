@@ -300,6 +300,9 @@ func (s *Service) Resolve(actorID, reportID uint, upheld bool) error {
 			}
 		}
 
+		// Like SetRemoved, tell the writer of every content kind (reviews and
+		// replies alike) when an upheld report removes it, and only when it was
+		// visible until now.
 		if upheld &&
 			report.ContentID != nil &&
 			content.Status == models.ContentStatusVisible {

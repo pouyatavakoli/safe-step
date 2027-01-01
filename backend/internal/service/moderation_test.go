@@ -3202,6 +3202,256 @@ func TestResolve_NoRemovalNotificationForHiddenPost(t *testing.T) {
 	}
 }
 
+func TestResolve_NotifiesWriterOfEveryKind(t *testing.T) {
+	// T137 lists six kinds: post, review, tip, note, photo and comment. #289
+	// merged post, tip, note, photo and the old review into one kind, review, so
+	// reviews (with text, with stars or with stars only) and comments (direct and
+	// nested) are the kinds that exist now. None of them is excluded.
+	cases := []struct {
+		name     string
+		wantKind string
+		build    func(t *testing.T, s *Service, author models.User, area models.Neighborhood) *models.Content
+	}{
+		{
+			name:     "review",
+			wantKind: models.ContentKindReview,
+			build: func(t *testing.T, s *Service, author models.User, area models.Neighborhood) *models.Content {
+				review, err := s.CreateReview(author.ID, area.ID, ReviewDraft{Body: "Review with text"})
+				requireNoError(t, err)
+				return review
+			},
+		},
+		{
+			name:     "review with stars",
+			wantKind: models.ContentKindReview,
+			build: func(t *testing.T, s *Service, author models.User, area models.Neighborhood) *models.Content {
+				ids := testAspects(t, s.DB)
+				review, err := s.CreateReview(author.ID, area.ID, ReviewDraft{
+					Body:    "Review with stars and text",
+					Aspects: stars(ids, 4, 3),
+				})
+				requireNoError(t, err)
+				return review
+			},
+		},
+		{
+			name:     "review with stars only",
+			wantKind: models.ContentKindReview,
+			build: func(t *testing.T, s *Service, author models.User, area models.Neighborhood) *models.Content {
+				ids := testAspects(t, s.DB)
+				review, err := s.CreateReview(author.ID, area.ID, ReviewDraft{Aspects: stars(ids, 5, 2)})
+				requireNoError(t, err)
+				return review
+			},
+		},
+		{
+			name:     "comment",
+			wantKind: models.ContentKindComment,
+			build: func(t *testing.T, s *Service, author models.User, area models.Neighborhood) *models.Content {
+				rootAuthor := testutil.User(t, s.DB)
+				root, err := s.CreateReview(rootAuthor.ID, area.ID, ReviewDraft{Body: "Root review"})
+				requireNoError(t, err)
+				comment, err := s.Reply(author.ID, root.ID, "Comment under a review")
+				requireNoError(t, err)
+				return comment
+			},
+		},
+		{
+			name:     "nested comment",
+			wantKind: models.ContentKindComment,
+			build: func(t *testing.T, s *Service, author models.User, area models.Neighborhood) *models.Content {
+				rootAuthor := testutil.User(t, s.DB)
+				root, err := s.CreateReview(rootAuthor.ID, area.ID, ReviewDraft{Body: "Root review"})
+				requireNoError(t, err)
+				parentAuthor := testutil.User(t, s.DB)
+				parent, err := s.Reply(parentAuthor.ID, root.ID, "Parent comment")
+				requireNoError(t, err)
+				comment, err := s.Reply(author.ID, parent.ID, "Nested reply")
+				requireNoError(t, err)
+				return comment
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db := testDB(t)
+			s := testService(db)
+
+			owner := testutil.Owner(t, db)
+			city := testutil.City(t, db, "open")
+			area := testutil.Neighborhood(t, db, city)
+			author := testutil.User(t, db)
+			reporter := testutil.User(t, db)
+
+			item := tc.build(t, s, author, area)
+			if item.Kind != tc.wantKind || item.AuthorID != author.ID {
+				t.Fatalf("content kind = %q, author = %d; want %q, %d",
+					item.Kind, item.AuthorID, tc.wantKind, author.ID)
+			}
+
+			reason := "Against community rules"
+			requireNoError(t, s.Report(reporter.ID, item.ID, reason, "Details from "+reporter.DisplayName))
+
+			var report models.Report
+			requireNoError(t, db.Where("content_id = ?", item.ID).First(&report).Error)
+
+			requireNoError(t, s.Resolve(owner.ID, report.ID, true))
+
+			var stored models.Content
+			requireNoError(t, db.First(&stored, item.ID).Error)
+			if stored.Status != models.ContentStatusRemoved {
+				t.Fatalf("content status = %q; want removed", stored.Status)
+			}
+
+			var notifications []models.Notification
+			requireNoError(t, db.Where("user_id = ?", author.ID).Find(&notifications).Error)
+			if len(notifications) != 1 {
+				t.Fatalf("writer notifications = %d; want 1", len(notifications))
+			}
+
+			n := notifications[0]
+			if n.Kind != "post_removed" ||
+				n.Text != reason ||
+				n.ActorID != nil ||
+				n.IsRead ||
+				n.ContentID == nil || *n.ContentID != item.ID ||
+				n.NeighborhoodID == nil || *n.NeighborhoodID != area.ID {
+				t.Fatalf("invalid removal notification: %+v", n)
+			}
+
+			// What the writer sees under notifications: the reason, the item and
+			// its place, never who reported or who decided.
+			items, total, err := s.Notifications(author.ID, 10, 0)
+			requireNoError(t, err)
+			if total != 1 || len(items) != 1 {
+				t.Fatalf("writer notification page = %d items, total %d; want 1 and 1", len(items), total)
+			}
+			got := items[0]
+			if got.Kind != "post_removed" || got.Text != reason || got.Actor != nil ||
+				got.ContentID == nil || *got.ContentID != item.ID ||
+				got.Place == nil || got.Place.CitySlug != city.Slug || got.Place.NeighborhoodSlug != area.Slug ||
+				got.Post == nil || got.Post.Kind != tc.wantKind {
+				t.Fatalf("writer notification item = %+v", got)
+			}
+
+			// Showing it again (dismissing the upheld report) sends nothing new.
+			requireNoError(t, s.Resolve(owner.ID, report.ID, false))
+			requireNoError(t, db.First(&stored, item.ID).Error)
+			if stored.Status != models.ContentStatusVisible {
+				t.Fatalf("restored content status = %q; want visible", stored.Status)
+			}
+
+			// Dismissing another report sends nothing to the writer either.
+			secondReporter := testutil.User(t, db)
+			requireNoError(t, s.Report(secondReporter.ID, item.ID, "Another reason", ""))
+			var secondReport models.Report
+			requireNoError(t, db.Where("content_id = ? AND status = ?", item.ID, "open").First(&secondReport).Error)
+			requireNoError(t, s.Resolve(owner.ID, secondReport.ID, false))
+
+			var count int64
+			requireNoError(t, db.Model(&models.Notification{}).
+				Where("user_id = ?", author.ID).Count(&count).Error)
+			if count != 1 {
+				t.Fatalf("writer notifications after restore and dismiss = %d; want 1", count)
+			}
+		})
+	}
+}
+
+func TestResolve_AlreadyRemovedNotifiesNobody(t *testing.T) {
+	for _, kind := range []string{models.ContentKindReview, models.ContentKindComment} {
+		t.Run(kind, func(t *testing.T) {
+			for _, tc := range []struct {
+				status string
+				// wantBefore is how many post_removed notifications the writer
+				// already has before Resolve: SetRemoved sends one, Delete none.
+				wantBefore int
+			}{
+				{status: models.ContentStatusRemoved, wantBefore: 1},
+				{status: models.ContentStatusDeleted, wantBefore: 0},
+			} {
+				t.Run(tc.status, func(t *testing.T) {
+					db := testDB(t)
+					s := testService(db)
+
+					owner := testutil.Owner(t, db)
+					city := testutil.City(t, db, "open")
+					area := testutil.Neighborhood(t, db, city)
+					author := testutil.User(t, db)
+					reporter := testutil.User(t, db)
+
+					var item *models.Content
+					if kind == models.ContentKindComment {
+						rootAuthor := testutil.User(t, db)
+						root, err := s.CreateReview(rootAuthor.ID, area.ID, ReviewDraft{Body: "Root review"})
+						requireNoError(t, err)
+						comment, err := s.Reply(author.ID, root.ID, "Comment already hidden")
+						requireNoError(t, err)
+						item = comment
+					} else {
+						review, err := s.CreateReview(author.ID, area.ID, ReviewDraft{Body: "Review already hidden"})
+						requireNoError(t, err)
+						item = review
+					}
+
+					// Two open reports, so one can be dismissed and the other upheld.
+					requireNoError(t, s.Report(reporter.ID, item.ID, "Reported reason", ""))
+					otherReporter := testutil.User(t, db)
+					requireNoError(t, s.Report(otherReporter.ID, item.ID, "Other report reason", ""))
+
+					var reports []models.Report
+					requireNoError(t, db.Where("content_id = ?", item.ID).Order("id").Find(&reports).Error)
+					if len(reports) != 2 {
+						t.Fatalf("reports = %d; want 2", len(reports))
+					}
+
+					adminReason := "Removed directly by admin"
+					if tc.status == models.ContentStatusRemoved {
+						requireNoError(t, s.SetRemoved(owner.ID, item.ID, true, adminReason))
+					} else {
+						requireNoError(t, s.Delete(author.ID, item.ID))
+					}
+
+					// Dismissing an open report leaves the other one open and sends nothing.
+					requireNoError(t, s.Resolve(owner.ID, reports[1].ID, false))
+					// Upholding that one removes nothing new, so it sends nothing new either.
+					requireNoError(t, s.Resolve(owner.ID, reports[0].ID, true))
+
+					var stored models.Content
+					requireNoError(t, db.First(&stored, item.ID).Error)
+					if stored.Status != tc.status {
+						t.Fatalf("content status = %q; want %q", stored.Status, tc.status)
+					}
+
+					var notifications []models.Notification
+					requireNoError(t, db.Where("user_id = ?", author.ID).Order("id").Find(&notifications).Error)
+					if len(notifications) != tc.wantBefore {
+						t.Fatalf("writer notifications = %d; want %d", len(notifications), tc.wantBefore)
+					}
+					for _, n := range notifications {
+						if n.Kind != "post_removed" || n.Text != adminReason {
+							t.Fatalf("unexpected writer notification: %+v", n)
+						}
+					}
+
+					items, total, err := s.Notifications(author.ID, 10, 0)
+					requireNoError(t, err)
+					if total != tc.wantBefore || len(items) != tc.wantBefore {
+						t.Fatalf("writer notification page = %d items, total %d; want %d",
+							len(items), total, tc.wantBefore)
+					}
+					for _, got := range items {
+						if got.Text == reports[0].Reason || got.Text == reports[1].Reason {
+							t.Fatalf("report reason sent for already hidden content: %+v", got)
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestResolve_PersonReport(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
