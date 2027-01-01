@@ -62,7 +62,7 @@ Names and slugs are unique inside one city, so a neighbourhood is always a pair:
 2. Run `node scripts/city/build.mjs <city>` in `frontend/`. It downloads the shapes, says which names are missing, and writes the shapes and `names.json`. It fetches `osmtogeojson` and `mapshaper` with `npx`.
 3. Write `maps/<city>Landmarks.ts` with real positions, and `horizon` for famous places far outside the city, and `maps/<city>.ts` with its mountains and sleeping cat.
 4. Add one line to `maps` in `frontend/src/features/cities/cities.ts`, and the Persian name below it.
-5. Add the city to the API. For the sample, that is `maps` in `sample/store.ts` and `openSlugs` in `sample/data.ts`.
+5. Add the city to the API. For the sample, that is `maps` in `sample/store.ts` and `openSlugs` in `sample/data.ts`. For the Go server, add its middle to `scripts/city/seed.mjs`, run `node scripts/city/seed.mjs` in `frontend/`, and then `make seed`.
 
 6. Start the site with sample data and run `node scripts/share.mjs http://localhost:3000`. It makes the pictures for shared links.
 
