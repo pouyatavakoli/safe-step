@@ -47,9 +47,10 @@ describe("neighbourhood panel", () => {
     connectSampleApi();
     show(panel("jahad"));
     const scores = await screen.findByRole("region", { name: "Scores out of 5" });
-    expect(scores).toHaveTextContent("–");
-    expect(scores).toHaveTextContent("1 rating");
-    expect(scores).toHaveTextContent("not enough ratings");
+    expect(scores).toHaveTextContent("There are not enough ratings to show scores yet. Yours would help.");
+    expect(scores).not.toHaveTextContent(/\d|–/);
+    expect(screen.getByRole("button", { name: "Rate it" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Share" })).toBeInTheDocument();
   });
 
   it("asks guests to log in, and brings them back", async () => {
@@ -83,7 +84,7 @@ describe("neighbourhood panel", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save my rating" }));
     expect(await screen.findByText("Thank you. Your rating is saved.")).toBeInTheDocument();
     expect(changed).toHaveBeenCalledOnce();
-    expect(screen.getByRole("region", { name: "Scores out of 5" })).toHaveTextContent("2 ratings");
+    expect(screen.getByRole("region", { name: "Scores out of 5" })).toHaveTextContent("not enough ratings");
 
     await user.click(screen.getByRole("button", { name: "Change my rating" }));
     expect(within(screen.getByRole("group", { name: "Overall" })).getByRole("radio", { name: "3" })).toBeChecked();
@@ -120,6 +121,13 @@ describe("changing a rating", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(window.location.pathname + window.location.search).toBe("/tehran?place=bazaar");
     expect(screen.getByRole("region", { name: "Bazaar" })).toBeInTheDocument();
+  });
+
+  it("opens the rating window for a place without a score", async () => {
+    const { me } = signIn("neda");
+    visit("/tehran?place=jahad&rate=1");
+    show(panel("jahad"), { me });
+    expect(await screen.findByRole("dialog", { name: "Rate Jahad" })).toBeInTheDocument();
   });
 
   it("removes the request from the address after sending", async () => {

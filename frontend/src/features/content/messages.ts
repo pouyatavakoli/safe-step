@@ -7,7 +7,7 @@ type ContentMessages = {
   replies: (n: number, text: string) => string; answers: (n: number, text: string) => string; openConversation: string; reply: string; replyLabel: string; sendReply: string; writeReply: string; edit: string; delete: string; report: string; edited: string;
   removed: string; deleted: string; you: string; formerMember: string; gone: string; toMap: string; postIn: (place: string) => string; seePlace: (place: string) => string;
   writeTitle: (place: string) => string; kind: string; title: string; titleHint: string; body: string; bodyOptional: string; url: string; urlHint: string;
-  notSure: string; publish: string; published: string; titleError: string; bodyError: string; urlError: string; noteError: string;
+  notSure: string; publish: string; published: string; titleError: string; bodyError: string; bodyTooLong: string; urlError: string; noteError: string;
   editTitle: string; deleteTitle: string; deleteLead: string; deletedDone: string;
   reportTitle: string; reportLeads: Record<"contents" | "cats" | "users", string>; reason: string; reasons: Record<string, string>; details: string; sendReport: string; reported: string; alreadyReported: string;
   photo: string;
@@ -65,6 +65,7 @@ export const contentMessages = defineMessages<ContentMessages>(
     published: "Published. Thank you for helping.",
     titleError: "Write a title of 1 to 200 characters.",
     bodyError: "Write something first.",
+    bodyTooLong: "This text is too long. The limit is 10,000 characters.",
     urlError: "Write a full link that starts with https:// or http://.",
     noteError: "Choose an answer for every required question.",
     editTitle: "Edit",
@@ -152,6 +153,7 @@ export const contentMessages = defineMessages<ContentMessages>(
       published: "منتشر شد. سپاس از کمک شما.",
       titleError: "عنوانی بین ۱ تا ۲۰۰ نویسه بنویسید.",
       bodyError: "ابتدا چیزی بنویسید.",
+      bodyTooLong: "این متن بیش از حد بلند است. حداکثر ۱۰٬۰۰۰ نویسه.",
       urlError: "پیوند کاملی بنویسید که با ‎https://‎ یا ‎http://‎ شروع شود.",
       noteError: "برای هر پرسش لازم یک پاسخ انتخاب کنید.",
       editTitle: "ویرایش",

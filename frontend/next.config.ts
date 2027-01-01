@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const apiUrl = process.env.API_URL || "http://127.0.0.1:8080";
 
 const config: NextConfig = {
+  // The Docker image gets a small server with only the packages it needs. `npm start` does not use it.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   // Sends the title with the page for everyone, not only for search engines. Streamed titles vanish for a moment on refresh.
   htmlLimitedBots: /.*/,
   poweredByHeader: false,

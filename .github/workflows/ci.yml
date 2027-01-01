@@ -28,6 +28,7 @@ jobs:
       backend: ${{ steps.find.outputs.backend }}
       frontend: ${{ steps.find.outputs.frontend }}
       stack: ${{ steps.find.outputs.stack }}
+      docker: ${{ steps.find.outputs.docker }}
     steps:
       # Shared branches run everything. A pull request runs what its files can affect.
       - name: Find the parts to check
@@ -36,7 +37,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PULL: ${{ github.event.pull_request.number }}
         run: |
-          backend=true frontend=true stack=true
+          backend=true frontend=true stack=true docker=true
           if [ -n "$PULL" ]; then
             files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PULL/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)')
             echo "$files"
@@ -46,9 +47,10 @@ jobs:
               backend=$(touches '^(backend/|\.github/|Makefile$)')
               frontend=$(touches '^(frontend/|\.github/)')
               stack=$(touches '^(backend/|frontend/|tests/|\.github/|Makefile$|\.env\.example$)')
+              docker=$(touches '^(backend/|frontend/|deploy/|tests/|\.github/|Makefile$)')
             fi
           fi
-          printf '%s\n' "backend=$backend" "frontend=$frontend" "stack=$stack" | tee -a "$GITHUB_OUTPUT"
+          printf '%s\n' "backend=$backend" "frontend=$frontend" "stack=$stack" "docker=$docker" | tee -a "$GITHUB_OUTPUT"
 
   backend:
     name: Backend
@@ -296,11 +298,77 @@ jobs:
         if: failure()
         run: tail -n 100 api.log site.log
 
+  # Starts the site the way docs/DEPLOY.md says, and runs the same tests against it.
+  docker:
+    name: Docker
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OWNER_EMAIL: owner@example.test
+      OWNER_PASSWORD: ci-only-owner-password
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Refuse to start without settings
+        run: |
+          cp deploy/.env.example deploy/.env
+          if make deploy-up > missing.log 2>&1; then echo "It started without a password."; exit 1; fi
+          grep "Set POSTGRES_PASSWORD" missing.log
+
+      - name: Write the settings
+        run: |
+          sed -i -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" \
+              -e "s|^ADMIN_EMAIL=.*|ADMIN_EMAIL=$OWNER_EMAIL|" \
+              -e "s|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=$OWNER_PASSWORD|" deploy/.env
+
+      - name: Check the setup with HTTPS
+        run: DOMAIN=example.test docker compose --env-file deploy/.env -f deploy/compose.yaml -f deploy/compose.https.yaml config -q
+
+      - name: Start the site
+        run: make deploy-up
+
+      - name: Test the site
+        run: node --test 'tests/full-stack/*.test.mjs'
+
+      - name: Check what the images may do
+        run: |
+          compose="docker compose -p safestep-live"
+          for service in api web; do
+            user=$($compose exec -T $service id -u)
+            echo "$service runs as $user"
+            test "$user" != 0
+          done
+          # Only the website has a port outside.
+          test "$($compose ps --format '{{.Service}} {{.Ports}}' | grep -- '->' | cut -d' ' -f1)" = web
+
+      # Nothing may be lost or added twice.
+      - name: Save, stop, start again and restore
+        run: |
+          compose="docker compose -p safestep-live"
+          count() { $compose exec -T db psql -U safestep -Atc "SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM neighborhoods)"; }
+          before=$(count)
+          $compose exec -T db pg_dump -U safestep -Fc safestep > safestep.dump
+          make deploy-down
+          make deploy-up
+          test "$(count)" = "$before"
+          $compose stop web api
+          $compose exec -T db pg_restore -U safestep -d safestep --clean --if-exists --single-transaction < safestep.dump
+          make deploy-up
+          test "$(count)" = "$before"
+          echo "users|neighbourhoods: $before"
+
+      - name: Show the logs of a failed run
+        if: failure()
+        run: docker compose -p safestep-live ps -a && docker compose -p safestep-live logs --tail 100
+
   # Pull requests need this check. It passes only when every part that had to run has passed.
   build-and-test:
     name: Build and Test
     if: always()
-    needs: [changes, backend, frontend, frontend-tests, end-to-end, full-stack]
+    needs: [changes, backend, frontend, frontend-tests, end-to-end, full-stack, docker]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

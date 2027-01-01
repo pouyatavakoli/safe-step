@@ -424,12 +424,13 @@ const routes: [method: string, pattern: string, handler: Handler][] = [
   ["PUT", "/contents/:id/vote", (c) => {
     const user = writer(c);
     const row = visible(c, c.params[0]!);
+    if (row.author_id === user.id) throw notAllowed();
     const value = whole(c.body.value, -1, 1) as -1 | 0 | 1;
     const before = row.votes.get(user.id) ?? 0;
     if (value === 0) row.votes.delete(user.id);
     else row.votes.set(user.id, value);
     const author = c.store.users.find((u) => u.id === row.author_id);
-    if (author && author.id !== user.id) author[row.kind === "comment" ? "comment_karma" : "post_karma"] += value - before;
+    if (author) author[row.kind === "comment" ? "comment_karma" : "post_karma"] += value - before;
     return ok({ score: view.scoreOf(row), my_vote: value });
   }],
   ["POST", "/contents/:id/reports", (c) => {

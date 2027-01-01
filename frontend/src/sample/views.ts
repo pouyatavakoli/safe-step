@@ -92,7 +92,11 @@ export function score(store: Store, area: StoredArea): Score {
   };
 }
 
-export const mapArea = (store: Store, a: StoredArea): MapArea => ({ id: a.id, slug: a.slug, status: a.status, score: a.status === "open" ? score(store, a) : null });
+/** Visitors get no score at all below the minimum number of ratings, like from the Go server. */
+export function mapArea(store: Store, a: StoredArea): MapArea {
+  const full = a.status === "open" ? score(store, a) : null;
+  return { id: a.id, slug: a.slug, status: a.status, score: full?.overall == null ? null : full };
+}
 
 export const scoreOf = (c: StoredContent) => c.base_score + [...c.votes.values()].reduce<number>((sum, v) => sum + v, 0);
 

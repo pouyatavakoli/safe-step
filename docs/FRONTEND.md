@@ -63,7 +63,7 @@ Names and slugs are unique inside one city, so a neighbourhood is always a pair:
 2. Run `node scripts/city/build.mjs <city>` in `frontend/`. It downloads the shapes, says which names are missing, and writes the shapes and `names.json`. It fetches `osmtogeojson` and `mapshaper` with `npx`.
 3. Write `maps/<city>Landmarks.ts` with real positions, and `horizon` for famous places far outside the city, and `maps/<city>.ts` with its mountains and sleeping cat.
 4. Add one line to `maps` in `frontend/src/features/cities/cities.ts`, and the Persian name below it.
-5. Add the city to the API. For the sample, that is `maps` in `sample/store.ts` and `openSlugs` in `sample/data.ts`.
+5. Add the city to the API. For the sample, that is `maps` in `sample/store.ts` and `openSlugs` in `sample/data.ts`. For the Go server, add its middle to `scripts/city/seed.mjs`, run `node scripts/city/seed.mjs` in `frontend/`, and then `make seed`.
 
 6. Start the site with sample data and run `node scripts/share.mjs http://localhost:3000`. It makes the pictures for shared links.
 
@@ -145,7 +145,8 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `GET /api/admin/income`, `PUT /api/admin/cats/prices/{breed}` | Money that arrived, and prices |
 | `GET /api/safety/dimensions` | Choices for safety notes |
 | `GET`, `PATCH /api/admin/cities/{city}/neighborhoods` | List, open and lock |
-| `POST /api/admin/cities`, `PATCH /api/admin/cities/{id}` | Add, open and lock |
+| `POST /api/admin/cities/{city}/neighborhoods`, `PATCH`, `DELETE /api/admin/cities/{city}/neighborhoods/{id}` | Add up to 500 at once, rename, and delete unused ones |
+| `POST /api/admin/cities`, `PATCH`, `DELETE /api/admin/cities/{id}` | Add, rename, open, lock, and delete empty ones |
 | `GET /api/admin/stats`, `GET /api/admin/activity` | Overview |
 | `GET /api/admin/reports?status&kind&query`, `POST /api/admin/reports/{id}/resolve` | Reports, `open` or `decided`, about a `post`, `cat` or `user`. `upheld` can change later |
 | `GET /api/admin/contents?query&kind&status&city` | All posts and replies in the cities of this admin |
@@ -155,8 +156,6 @@ The T18 to T24 tasks define `/api/health`, `/api/auth/*`, `/api/me` and `/api/ad
 | `GET /api/admin/team`, `DELETE /api/admin/team/{id}`, `POST /api/admin/team/{id}/grants`, `DELETE /api/admin/grants/{id}` | Admins and their permissions. The first `DELETE` makes an admin an ordinary user |
 | `PATCH /api/admin/safety/dimensions/{id}`, `POST /api/admin/safety/dimensions/{id}/options`, `PATCH /api/admin/safety/options/{id}` | Safety choices |
 | `GET /api/admin/settings`, `PUT /api/admin/settings/{key}` | Score settings |
-
-The backend needs one change before it can serve all of this: neighbourhoods have no `status` yet, only cities do.
 
 ## Installing and offline
 

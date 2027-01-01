@@ -19,7 +19,7 @@ import { useDelayed } from "@/lib/useDelayed";
 import { useSubmit } from "@/lib/useSubmit";
 import { contentMessages } from "./messages";
 import { Photo } from "./PostCard";
-import { isPhotoUrl, isTitle } from "./rules";
+import { isPhotoUrl, isTitle, isTooLong } from "./rules";
 
 const unsure = 0;
 
@@ -40,6 +40,7 @@ export function WriteDialog({ place, onClose, onCreated }: { place: PlaceRef; on
   const questions = (safety.dimensions ?? []).filter((dimension) => dimension.is_active);
   const optionIds = questions.map((question) => answers[question.id] ?? unsure).filter((id) => id !== unsure);
   const titleWrong = kind !== "note" && !isTitle(title) && !(kind === "photo" && !title.trim());
+  const bodyTooLong = isTooLong(body);
   const urlWrong = kind === "photo" && !isPhotoUrl(url);
   const noteWrong = kind === "note" && (!optionIds.length || questions.some((question) => question.is_required && !answers[question.id]));
 
@@ -51,7 +52,7 @@ export function WriteDialog({ place, onClose, onCreated }: { place: PlaceRef; on
 
   const { busy, error, submit } = useSubmit(async () => {
     setChecked(true);
-    if (titleWrong || urlWrong || noteWrong) return;
+    if (titleWrong || bodyTooLong || urlWrong || noteWrong) return;
     const content = await api.post<Content>(`${placeApi(place)}/contents`, {
       kind,
       title: kind === "note" ? "" : title.trim(),
@@ -103,7 +104,7 @@ export function WriteDialog({ place, onClose, onCreated }: { place: PlaceRef; on
         {kind !== "note" && (
           <TextField label={t.title} dir="auto" value={title} onChange={(e) => setTitle(e.target.value)} hint={t.titleHint} error={checked && titleWrong && t.titleError} />
         )}
-        <TextArea label={t.bodyOptional} dir="auto" value={body} onChange={(e) => setBody(e.target.value)} />
+        <TextArea label={t.bodyOptional} dir="auto" value={body} onChange={(e) => setBody(e.target.value)} error={checked && bodyTooLong && t.bodyTooLong} />
         {checked && noteWrong && <FormError>{t.noteError}</FormError>}
         {Boolean(error) && <FormError>{errorText(error)}</FormError>}
         <Button type="submit" disabled={busy} className="justify-self-start">

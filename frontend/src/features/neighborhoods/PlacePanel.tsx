@@ -157,7 +157,7 @@ function Open({ place, time, onChanged, cats, landmarks }: { place: PlaceRef; ti
   // A link such as /tehran?place=bazaar&rate=1 opens the rating window once.
   const [asked, setAsked] = useFilter("rate", "");
   const opened = useRef(false);
-  const ready = Boolean(data?.score);
+  const ready = Boolean(data);
   useEffect(() => {
     if (!ready || asked !== "1" || opened.current) return;
     opened.current = true;
@@ -169,7 +169,7 @@ function Open({ place, time, onChanged, cats, landmarks }: { place: PlaceRef; ti
   }
 
   if (error) return <LoadError error={error} retry={reload} />;
-  if (!data?.score) return <Loading />;
+  if (!data) return <Loading />;
   return (
     <Tabs label={t.sections} tabs={{ overview: t.overview, posts: c.tab }} value={tab} onChange={setTab} className="mb-5">
       {tab === "posts" ? (

@@ -1,0 +1,7 @@
+**/.env
+**/*.log
+**/*_test.go
+coverage.out
+sql
+.dockerignore
+Dockerfile
