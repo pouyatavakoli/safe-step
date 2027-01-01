@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -576,6 +577,44 @@ func (s *Service) liftBan(tx *gorm.DB, actorID, banID uint) error {
 		TargetUserID: &ban.UserID,
 		Reason:       "Ban lifted",
 		CreatedAt:    now,
+	})
+}
+
+// RefreshEndedBans makes the ratings of people count again whose ban ended by
+// itself. A ban that fails does not stop the others, and is tried again at the
+// next call.
+func (s *Service) RefreshEndedBans() error {
+	now := s.Now()
+	bans, err := repository.ListEndedBans(s.DB, now)
+	if err != nil {
+		return mapDBError(err)
+	}
+
+	var failed []error
+	for _, ban := range bans {
+		if err := s.refreshEndedBan(ban, now); err != nil {
+			failed = append(failed, fmt.Errorf("ban %d: %w", ban.ID, err))
+		}
+	}
+	return errors.Join(failed...)
+}
+
+func (s *Service) refreshEndedBan(ban models.Ban, now time.Time) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		// The same locks in the same order as for a rating or a ban.
+		if err := repository.LockUserModeration(tx, ban.UserID); err != nil {
+			return mapDBError(err)
+		}
+
+		// Another server may have done it in the meantime.
+		waiting, err := repository.SetBanScoresRefreshed(tx, ban.ID, now)
+		if err != nil {
+			return mapDBError(err)
+		}
+		if !waiting {
+			return nil
+		}
+		return s.RecalculateForUser(tx, ban.UserID)
 	})
 }
 

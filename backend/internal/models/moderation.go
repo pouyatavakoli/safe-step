@@ -11,6 +11,9 @@ type Ban struct {
 	StartsAt   time.Time `gorm:"not null"`
 	EndsAt     *time.Time
 	LiftedAt   *time.Time
+	// ScoresRefreshedAt is when the ratings of the person started to count
+	// again after the ban ended by itself. It stays null for a lifted ban.
+	ScoresRefreshedAt *time.Time
 
 	// Associations
 	User     User  `gorm:"foreignKey:UserID;constraint:OnDelete:RESTRICT" json:"-"`
