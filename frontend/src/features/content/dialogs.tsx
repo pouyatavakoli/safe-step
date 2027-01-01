@@ -14,31 +14,28 @@ import { useMessages } from "@/lib/i18n/client";
 import type { Content } from "@/lib/types";
 import { useSubmit } from "@/lib/useSubmit";
 import { contentMessages } from "./messages";
-import { isTitle, isTooLong, limits } from "./rules";
+import { isTooLong, limits } from "./rules";
 
 type Props = { content: Content; onClose: () => void };
 
-export function EditDialog({ content, onClose, onSaved }: Props & { onSaved: (content: Content) => void }) {
+/** Changes a reply. A review has a window of its own, with its stars and pictures. */
+export function EditReplyDialog({ content, onClose, onSaved }: Props & { onSaved: (content: Content) => void }) {
   const t = useMessages(contentMessages);
   const s = useMessages(shared);
   const errorText = useErrorText();
-  const [title, setTitle] = useState(content.title);
   const [body, setBody] = useState(content.body);
   const [checked, setChecked] = useState(false);
-  const hasTitle = content.kind !== "note" && content.kind !== "comment";
-  const titleWrong = hasTitle && !isTitle(title) && !(content.kind === "photo" && !title.trim());
-  const bodyWrong = content.kind === "comment" && !body.trim() ? t.bodyError : isTooLong(body) && t.bodyTooLong;
+  const wrong = body.trim() ? isTooLong(body) && t.bodyTooLong : t.bodyError;
   const { busy, error, submit } = useSubmit(async () => {
     setChecked(true);
-    if (titleWrong || bodyWrong) return;
-    onSaved(await api.patch<Content>(`/contents/${content.id}`, { title: title.trim(), body: body.trim() }));
+    if (wrong) return;
+    onSaved(await api.patch<Content>(`/contents/${content.id}`, { body: body.trim() }));
     onClose();
   });
   return (
-    <Dialog title={t.editTitle} unsent={title !== content.title || body !== content.body} onClose={onClose}>
+    <Dialog title={t.editTitle} unsent={body !== content.body} onClose={onClose}>
       <form onSubmit={submit} noValidate className="grid gap-4">
-        {hasTitle && <TextField label={t.title} value={title} onChange={(e) => setTitle(e.target.value)} error={checked && titleWrong && t.titleError} dir="auto" />}
-        <TextArea label={t.body} value={body} onChange={(e) => setBody(e.target.value)} error={checked && bodyWrong} dir="auto" />
+        <TextArea label={t.body} value={body} onChange={(e) => setBody(e.target.value)} error={checked && wrong} dir="auto" />
         {Boolean(error) && <FormError>{errorText(error)}</FormError>}
         <Button type="submit" disabled={busy} className="justify-self-start">
           {s.save}
@@ -70,7 +67,7 @@ export function DeleteDialog({ content, onClose, onDeleted }: Props & { onDelete
 /** What people may say about each kind of thing. */
 const reasonsFor = { contents: ["Unkind language", "Spam", "Out of date", "Dangerous advice", "Other"], cats: ["Unkind language", "Spam", "Other"], users: ["Unkind language", "Spam", "Dangerous advice", "Other"] };
 
-/** Reports a post, a cat or a person to the admins. */
+/** Reports a review, a reply, a cat or a person to the admins. */
 export function ReportDialog({ about, id, onClose }: { about: keyof typeof reasonsFor; id: number; onClose: () => void }) {
   const t = useMessages(contentMessages);
   const toast = useToast();
@@ -105,7 +102,7 @@ export function ReportDialog({ about, id, onClose }: { about: keyof typeof reaso
   );
 }
 
-/** For admins: hides a post from everyone, or shows it again. */
+/** For admins: hides a review or a reply from everyone, or shows it again. */
 export function ModerateDialog({ content, onClose, onSaved }: Props & { onSaved: (content: Content) => void }) {
   const t = useMessages(contentMessages);
   const toast = useToast();

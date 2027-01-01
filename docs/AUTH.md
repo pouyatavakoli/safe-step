@@ -124,7 +124,7 @@ Each role can do everything the role above it can, with two exceptions: only gue
 
 A role alone gives an admin no special powers. They also need a **permission**, such as `content.moderate`, given to them as a grant. Some permissions can be limited to one city. The owner has every permission.
 
-**Example:** Sara is an admin with `content.moderate` for one city. Sara can remove a post there, but not in another city, and cannot ban anyone.
+**Example:** Sara is an admin with `content.moderate` for one city. Sara can remove a review there, but not in another city, and cannot ban anyone.
 
 ### Options compared
 
@@ -157,11 +157,11 @@ A role alone gives an admin no special powers. They also need a **permission**, 
 |---|---|---|---|---|
 | See the city list, map, and content in open cities | Yes | Yes | Yes | Yes |
 | Register and log in | Yes | | | |
-| Post, reply, vote, rate and report | No | Yes | Yes | Yes |
+| Write reviews, add images, reply, vote and report | No | Yes | Yes | Yes |
 | Edit or delete own content | No | Yes | Yes | Yes |
 | Apply to become an admin | No | With enough karma | No | No |
 | Manage neighbourhoods, moderate content, review reports, view statistics | No | No | With the permission, possibly for one city | Yes |
-| Manage cities, users, bans, safety options, settings and admins | No | No | With the permission | Yes |
+| Manage cities, users, bans, review aspects, settings and admins | No | No | With the permission | Yes |
 | Decide admin applications | No | No | No | Yes |
 
 | Page | Guest | User | Admin | Owner |
@@ -172,8 +172,8 @@ A role alone gives an admin no special powers. They also need a **permission**, 
 
 Bans and locked cities apply on top of this table:
 
-- A banned user can log in, read and reset their password, but cannot write, vote, rate or report. A banned admin's permissions stop working.
-- Nobody can open, rate or write in a neighbourhood in a locked city.
+- A banned user can log in, read and reset their password, but cannot write, upload images, vote or report. A banned admin's permissions stop working.
+- Nobody can open or review a neighbourhood in a locked city.
 
 ### Where the checks happen
 

@@ -47,7 +47,7 @@ const control =
 
 export function MapView({ city: slug, name }: { city: string; /** The name of the city in the API. */ name?: string }) {
   const t = useMessages(mapMessages);
-  const { data: areas, error, reload } = useApi<MapArea[]>(`/cities/${slug}/map`);
+  const { data: areas, error, reload, refresh } = useApi<MapArea[]>(`/cities/${slug}/map`);
   const city = useCity(slug, areas);
   const cityName = useCityName()({ slug, name });
   const nameOf = usePlaceName();
@@ -130,7 +130,7 @@ export function MapView({ city: slug, name }: { city: string; /** The name of th
   const area = areas.find((one) => one.slug === place?.slug);
   return (
     <div className="relative flex h-full">
-      {place && !editing && <PlacePanel city={city} place={place} time={time} locked={area?.status !== "open"} areas={areas} admin={manager && area && <PanelStatus key={area.id} city={slug} area={area} onChanged={reload} />} onClose={() => showPlace(slug, null)} onChanged={reload} cats={cats} onCat={setMet} steps={steps} />}
+      {place && !editing && <PlacePanel city={city} place={place} time={time} locked={area?.status !== "open"} areas={areas} admin={manager && area && <PanelStatus key={area.id} city={slug} area={area} onChanged={reload} />} onClose={() => showPlace(slug, null)} onChanged={refresh} cats={cats} onCat={setMet} steps={steps} />}
       {met && <CatDialog cat={met} among={cats} onCat={setMet} onClose={() => setMet(null)} />}
       {loadedCats && metId && !met && <CatNotHere onClose={() => setMet(null)} />}
       <div className="relative min-w-0 flex-1">

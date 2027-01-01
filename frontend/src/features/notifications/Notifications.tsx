@@ -97,7 +97,7 @@ function Row({ item }: { item: Notification }) {
           <strong className="block">{titles[item.kind]}</strong>{" "}
           {item.post && (
             <span className="block text-[15px]">
-              {item.post.kind === "comment" ? t.aReply : c.kinds[item.post.kind]}
+              {item.post.kind === "comment" ? t.aReply : c.review}
               {item.post.text && (
                 <>
                   : <bdi dir="auto">{item.post.text}</bdi>

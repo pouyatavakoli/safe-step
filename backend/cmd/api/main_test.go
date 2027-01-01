@@ -59,7 +59,7 @@ func TestRun_UnknownMailerStopsAtStartup(t *testing.T) {
 	}
 }
 
-func TestCleanSessions_AtStartAndAgain(t *testing.T) {
+func TestCleanUp_AtStartAndAgain(t *testing.T) {
 	svc := service.New(testutil.NewDB(t))
 	user := testutil.User(t, svc.DB)
 
@@ -71,20 +71,27 @@ func TestCleanSessions_AtStartAndAgain(t *testing.T) {
 		if _, _, err := old.CreateSession(user.ID, false); err != nil {
 			t.Fatalf("CreateSession: %v", err)
 		}
+		image := models.Image{UploaderID: user.ID, Data: []byte("x"), CreatedAt: time.Now().Add(-25 * time.Hour)}
+		if err := svc.DB.Create(&image).Error; err != nil {
+			t.Fatalf("create image: %v", err)
+		}
 	}
 	waitUntilGone := func() {
 		t.Helper()
 		deadline := time.Now().Add(5 * time.Second)
 		for {
-			var count int64
-			if err := svc.DB.Model(&models.Session{}).Count(&count).Error; err != nil {
+			var sessions, images int64
+			if err := svc.DB.Model(&models.Session{}).Count(&sessions).Error; err != nil {
 				t.Fatalf("count sessions: %v", err)
 			}
-			if count == 0 {
+			if err := svc.DB.Model(&models.Image{}).Count(&images).Error; err != nil {
+				t.Fatalf("count images: %v", err)
+			}
+			if sessions == 0 && images == 0 {
 				return
 			}
 			if time.Now().After(deadline) {
-				t.Fatalf("%d expired sessions left", count)
+				t.Fatalf("%d expired sessions and %d old images left", sessions, images)
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
@@ -95,7 +102,7 @@ func TestCleanSessions_AtStartAndAgain(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		cleanSessions(ctx, svc, 20*time.Millisecond, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		cleanUp(ctx, svc, 20*time.Millisecond, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	}()
 
 	waitUntilGone() // at start
@@ -106,7 +113,7 @@ func TestCleanSessions_AtStartAndAgain(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("cleanSessions did not stop")
+		t.Fatal("cleanUp did not stop")
 	}
 }
 

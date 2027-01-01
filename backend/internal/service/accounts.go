@@ -590,9 +590,9 @@ func (s *Service) ChangePassword(userID uint, current, password, keepToken strin
 	})
 }
 
-// DeleteAccount deletes a user with their sessions, ratings, city links,
-// applications and grants. Their posts and votes stay without a name. The owner
-// cannot leave, which is ErrConflict.
+// DeleteAccount deletes a user with their sessions, anonymous reviews, waiting
+// images, city links, applications and grants. Their other reviews, comments and
+// votes stay without a name. The owner cannot leave, which is ErrConflict.
 func (s *Service) DeleteAccount(userID uint, password string) error {
 	user, err := s.checkPassword(userID, password)
 	if err != nil {
@@ -603,7 +603,7 @@ func (s *Service) DeleteAccount(userID uint, password string) error {
 	}
 
 	return s.DB.Transaction(func(tx *gorm.DB) error {
-		// The same locks in the same order as for a rating or a ban.
+		// The locks are in the order that repository/scores.go describes.
 		if err := repository.LockUserModeration(tx, userID); err != nil {
 			return mapDBError(err)
 		}
@@ -616,18 +616,28 @@ func (s *Service) DeleteAccount(userID uint, password string) error {
 				return mapDBError(err)
 			}
 		}
-		if err := repository.LockRatersForScore(tx, rated); err != nil {
+		anonymous, err := repository.LockAnonymousReviews(tx, userID)
+		if err != nil {
+			return mapDBError(err)
+		}
+		if err := repository.LockAuthorsForScore(tx, rated); err != nil {
 			return mapDBError(err)
 		}
 
+		for _, id := range anonymous {
+			if err := repository.DeleteReviewParts(tx, id); err != nil {
+				return mapDBError(err)
+			}
+		}
+		if err := repository.DeleteReviewsForGood(tx, anonymous, s.Now()); err != nil {
+			return mapDBError(err)
+		}
+		if err := repository.DeleteWaitingImages(tx, userID); err != nil {
+			return mapDBError(err)
+		}
 		if err := repository.DeleteUser(tx, userID, s.Now()); err != nil {
 			return mapDBError(err)
 		}
-		for _, id := range rated {
-			if err := s.recalculate(tx, id); err != nil {
-				return err
-			}
-		}
-		return nil
+		return s.recalculateAll(tx, rated)
 	})
 }

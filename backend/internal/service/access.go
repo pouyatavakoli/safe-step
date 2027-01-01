@@ -187,10 +187,15 @@ func (s *Service) Account(user models.User) (Account, error) {
 	if err != nil {
 		return Account{}, err
 	}
-	account.TrustScore, err = trustOf(s.DB, user, s.Now(), scoring.Settings{TrustMax: trustMax})
+	trust, err := trustOfAll(s.DB, map[uint]scoring.Account{user.ID: {
+		AgeDays:  ageInDays(user.CreatedAt, s.Now()),
+		Verified: user.IsVerified,
+		Karma:    user.PostKarma + user.CommentKarma,
+	}}, scoring.Settings{TrustMax: trustMax})
 	if err != nil {
 		return Account{}, err
 	}
+	account.TrustScore = trust[user.ID]
 
 	if account.Ban, err = repository.GetActiveBan(s.DB, user.ID, s.Now()); err != nil {
 		return Account{}, mapDBError(err)

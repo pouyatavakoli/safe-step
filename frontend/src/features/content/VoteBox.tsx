@@ -13,7 +13,7 @@ import { contentMessages } from "./messages";
 type Vote = Pick<Content, "score" | "my_vote">;
 
 /** Nobody can vote on what they wrote, so there it is only the score. */
-export function VoteBox({ content, mine = false, onChange }: { content: Content; mine?: boolean; onChange: (vote: Vote) => void }) {
+export function VoteBox({ content, mine = false, onChange, onSaved }: { content: Content; mine?: boolean; onChange: (vote: Vote) => void; /** The server has the vote. */ onSaved?: () => void }) {
   const t = useMessages(contentMessages);
   const format = useFormat();
   const gate = useGate();
@@ -29,6 +29,7 @@ export function VoteBox({ content, mine = false, onChange }: { content: Content;
     onChange({ score: score - my_vote + value, my_vote: value });
     try {
       onChange(await api.put<Vote>(`/contents/${content.id}/vote`, { value }));
+      onSaved?.();
     } catch (error) {
       onChange({ score, my_vote });
       toast(errorText(error));

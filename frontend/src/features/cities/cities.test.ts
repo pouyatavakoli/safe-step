@@ -93,7 +93,7 @@ describe("two cities in the API", () => {
     const data = getStore(store);
     data.cities.find((city) => city.slug === "yazd")!.status = "open";
     const bazaar = data.areas.find((area) => area.slug === "bazaar")!;
-    data.areas.push({ ...bazaar, id: 9001, city_slug: "yazd", ratings: new Map() });
+    data.areas.push({ ...bazaar, id: 9001, city_slug: "yazd" });
     data.contents.push({ ...data.contents[0]!, id: 9002, title: "In Yazd", city_slug: "yazd", neighborhood_slug: "bazaar", votes: new Map() });
     data.reports.push({ ...data.reports[0]!, id: 9003, target_id: 9002, status: "open" });
   });

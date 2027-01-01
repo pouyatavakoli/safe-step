@@ -2,8 +2,9 @@ import hamedan from "@/features/cities/maps/hamedan";
 import shiraz from "@/features/cities/maps/shiraz";
 import tehran from "@/features/cities/maps/tehran";
 import type { CityMap } from "@/features/map/city";
-import type { AdminDonation, DonationEvent, ReportKind, ReportStatus, Activity, ApplicationStatus, Ban, Cat, CatBreed, City, Donation, Notification, PermissionKey, PlaceStatus, Rating, Relationship, Role, SafetyDimension } from "@/lib/types";
+import type { Aspect, AdminDonation, DonationEvent, ReportKind, ReportStatus, Activity, ApplicationStatus, Ban, Cat, CatBreed, City, Donation, Notification, PermissionKey, PlaceStatus, Relationship, Role } from "@/lib/types";
 import * as seed from "./data";
+import { pictures } from "./pictures";
 
 export type StoredUser = {
   id: number;
@@ -22,8 +23,10 @@ export type StoredUser = {
 
 export type StoredContent = {
   id: number;
-  kind: "post" | "review" | "tip" | "note" | "photo" | "comment";
+  kind: "review" | "comment";
   author_id: number;
+  /** Nobody but the author may learn who wrote it. */
+  anonymous: boolean;
   city_slug: string;
   neighborhood_slug: string;
   parent_id: number | null;
@@ -31,8 +34,7 @@ export type StoredContent = {
   depth: number;
   title: string;
   body: string;
-  url: string;
-  option_ids: number[];
+  aspects: { aspect_id: number; stars: number }[];
   status: "visible" | "removed" | "deleted";
   /** Votes from people who are not in the sample. */
   base_score: number;
@@ -47,10 +49,10 @@ export type StoredArea = {
   slug: string;
   name: string;
   status: PlaceStatus;
-  /** Ratings from people who are not in the sample: their number and mean values. */
-  base: { count: number; mean: Rating };
-  ratings: Map<number, Rating>;
 };
+
+/** A picture is either kept here or stands on another site. It belongs to no review until one is published with it. */
+export type StoredImage = { id: number; uploader_id: number; content_id: number | null; position: number; data: Uint8Array<ArrayBuffer> | null; url: string; created_at: string };
 
 export type StoredNotification = Omit<Notification, "actor" | "post"> & { user_id: number; actor_id: number | null };
 
@@ -69,7 +71,8 @@ export type Store = {
   cities: Omit<City, "open_count" | "total_count">[];
   areas: StoredArea[];
   contents: StoredContent[];
-  dimensions: SafetyDimension[];
+  aspects: Aspect[];
+  images: StoredImage[];
   reports: StoredReport[];
   applications: { id: number; user_id: number; message: string; karma: number; status: ApplicationStatus; created_at: string }[];
   grants: { id: number; admin_id: number; key: PermissionKey; city_id: number | null }[];
@@ -91,22 +94,22 @@ function steady(text: string): number {
   return ((hash >>> 0) % 1000) / 1000;
 }
 
-function sampleRatings(slug: string): StoredArea["base"] {
-  if (seed.unratedSlugs.has(slug)) return { count: 1, mean: { overall: 4, day_safety: 4, night_safety: 3, theft_risk: 2, solo_comfort: 4, familiarity: 2 } };
-  const base = 3.1 + steady(slug) * 1.3;
-  const vary = (key: string, shift: number) => Math.min(4.9, Math.max(1.4, base + shift + steady(slug + key) * 0.6));
-  return {
-    count: Math.round(5 + steady(slug + "count") ** 2 * 90),
-    mean: {
-      overall: vary("overall", -0.2),
-      day_safety: vary("day", 0.1),
-      night_safety: vary("night", -0.9),
-      theft_risk: 6 - vary("theft", -0.5),
-      solo_comfort: vary("solo", -0.4),
-      familiarity: 2,
-    },
-  };
+const aspectIds = Object.fromEntries(seed.aspects.map(({ key, id }) => [key, id]));
+const starsOf = (stars: seed.Stars = {}) => Object.entries(stars).map(([key, value]) => ({ aspect_id: aspectIds[key]!, stars: value }));
+
+/** What one of the reviews of a neighbourhood rates. The first three always rate day and night, and the others what comes up. */
+function sampleStars(slug: string, turn: number): seed.Stars {
+  const base = 2.9 + steady(slug) * 1.7;
+  const rate = (key: string, shift: number) => Math.min(5, Math.max(1, Math.round(base + shift + steady(`${slug} ${key}`) * 0.8 + steady(`${slug} ${key} ${turn}`) * 1.6 - 1)));
+  const shifts: seed.Stars = { day: 0.4, night: -0.8, phone: -0.6, theft: -0.4, solo: -0.3, harassment: 0, lighting: -0.2, traffic: -0.9 };
+  const chosen = Object.entries(shifts).filter(([key]) => (key === "day" || key === "night" ? turn < 3 || steady(`${key} ${slug} ${turn}`) < 0.5 : steady(`${key} ${slug} ${turn}`) < 0.3));
+  return Object.fromEntries(chosen.map(([key, shift]) => [key, rate(key, shift)]));
 }
+
+const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0));
+/** Every store shows the same pictures, so they are in memory only once. */
+const files = Object.fromEntries(Object.entries(pictures).map(([name, base64]) => [name, bytesOf(base64)])) as Record<seed.Picture, Uint8Array<ArrayBuffer>>;
+const pictureNames = Object.keys(pictures) as seed.Picture[];
 
 /** The cities whose shapes are ready. */
 const maps: CityMap[] = [tehran, hamedan, shiraz];
@@ -121,13 +124,11 @@ export function createStore(): Store {
     slug: n.slug,
     name: n.en,
     status: seed.openSlugs[n.city]?.has(n.slug) ? "open" : "locked",
-    base: seed.openSlugs[n.city]?.has(n.slug) ? sampleRatings(n.slug) : { count: 0, mean: { overall: 0, day_safety: 0, night_safety: 0, theft_risk: 0, solo_comfort: 0, familiarity: 0 } },
-    ratings: new Map(),
   }));
 
   const contents: StoredContent[] = [];
   const add = (c: Partial<StoredContent> & Pick<StoredContent, "kind" | "author_id" | "city_slug" | "neighborhood_slug" | "body" | "base_score" | "created_at">) => {
-    const row: StoredContent = { id: id(), parent_id: null, root_id: null, depth: 0, title: "", url: "", option_ids: [], status: "visible", votes: new Map(), edited_at: null, ...c };
+    const row: StoredContent = { id: id(), parent_id: null, root_id: null, depth: 0, title: "", anonymous: false, aspects: [], status: "visible", votes: new Map(), edited_at: null, ...c };
     contents.push(row);
     return row;
   };
@@ -138,33 +139,51 @@ export function createStore(): Store {
     });
 
   // The bazaar comes first, because reports and tests point to its posts.
+  const images: StoredImage[] = [];
+  const attach = (root: StoredContent, names: seed.Picture[], link?: string) =>
+    [...names.map((name) => ({ data: files[name], url: "" })), ...(link ? [{ data: null, url: link }] : [])].forEach((file, position) =>
+      images.push({ id: 1_000_000 + images.length, uploader_id: root.author_id, content_id: root.id, position, ...file, created_at: root.created_at }),
+    );
   const reported = seed.posts.map((p, i) => {
-    const root = add({ kind: p.kind, author_id: p.author, city_slug: "tehran", neighborhood_slug: "bazaar", title: p.title, body: p.body, option_ids: p.options ?? [], base_score: p.score, created_at: ago(p.days) });
+    const root = add({ kind: "review", author_id: p.author, anonymous: p.anonymous ?? false, city_slug: "tehran", neighborhood_slug: "bazaar", title: p.title ?? "", body: p.body, aspects: starsOf(p.stars), base_score: p.score, created_at: ago(p.days) });
+    attach(root, p.pictures ?? [], p.link);
     if (i < 2) [6, 4].forEach((author, j) => reply(root, j, p.days - 0.5 - j * 0.1, [author]));
     return root;
   });
 
-  // Every other place has two to five posts. They take turns, so that the newest posts of a place, of a person and of
-  // the whole site all say something different.
+  // Every other place has five to eight reviews, and one has many more. They take turns, so that the newest reviews of a
+  // place, of a person and of the whole site all say something different.
   const others = maps
     .flatMap((city) => city.places.map((place) => ({ ...place, city: city.slug })))
     .filter((place) => seed.openSlugs[place.city]?.has(place.slug) && place.slug !== "bazaar")
     .sort((a, b) => steady(a.city + a.slug) - steady(b.city + b.slug));
   let replyTurn = 2;
   others.forEach((place, i) => {
-    const posts = 2 + Math.floor(steady(`${place.slug} posts`) * 4);
+    const usual = 5 + Math.floor(steady(`${place.slug} posts`) * 4);
+    const posts = place.slug === seed.busySlug ? 34 : usual;
+    let rated = 0;
     for (let n = 0; n < posts; n++) {
       const turn = i + n * others.length;
       const text = seed.texts[turn % seed.texts.length]!;
       const named = (words: string) => words.replace("{place}", text.fa ? place.fa : place.en);
-      const days = 0.3 + turn * 0.14;
+      const days = n < usual ? 0.3 + turn * 0.1 : 85 + n * 2;
+      const rates = !text.talk && !(seed.unratedSlugs.has(place.slug) && rated > 0);
       const root = add({
-        kind: text.kind, author_id: seed.writers[turn % seed.writers.length]!, city_slug: place.city, neighborhood_slug: place.slug, title: named(text.title), body: named(text.body),
-        option_ids: text.options ?? [], base_score: Math.round(steady(`${place.slug} ${n} votes`) ** 2 * 130) - 3, created_at: ago(days),
+        kind: "review", author_id: seed.writers[turn % seed.writers.length]!, city_slug: place.city, neighborhood_slug: place.slug, title: named(text.title), body: named(text.body),
+        aspects: rates ? starsOf(sampleStars(place.slug, rated++)) : [], base_score: Math.round(steady(`${place.slug} ${n} votes`) ** 4 * 60) - 2, created_at: ago(days),
       });
-      const answers = Math.floor(steady(`${place.slug} ${n} replies`) * 3);
+      if (!text.talk && turn % 8 === 3) attach(root, pictureNames.slice(0, 1 + Math.floor(steady(`${turn} pictures`) * 4)));
+      const answers = Math.floor(steady(`${place.slug} ${n} replies`) * 2);
       for (let j = 0; j < answers; j++) reply(root, replyTurn++, days * (0.8 - j * 0.2));
     }
+  });
+
+  const busy = contents.filter((c) => c.kind === "review" && c.neighborhood_slug === seed.busySlug);
+  const { reporters, reasons, count } = seed.moreReports;
+  const moreReports = Array.from({ length: count }, (_, i): StoredReport => {
+    const target = busy[Math.max(0, i - 1)]!;
+    const others = reporters.filter((reporter) => reporter !== target.author_id);
+    return { id: 0, kind: "post", target_id: target.id, reporter_id: others[i % others.length]!, reason: reasons[i % reasons.length]!, details: "", status: "open", created_at: ago(5 + i * 0.4), decided_by: null, decided_at: null };
   });
 
   // The newest replies in the bazaar are news for the people they answer.
@@ -211,9 +230,11 @@ export function createStore(): Store {
     cities: structuredClone(seed.cities),
     areas,
     contents,
-    dimensions: structuredClone(seed.dimensions),
+    aspects: structuredClone(seed.aspects),
+    images,
     reports: [
       ...seed.reports.map((r): StoredReport => ({ id: id(), kind: "post", target_id: reported[r.post]!.id, reporter_id: r.reporter, reason: r.reason, details: r.details, status: "open", created_at: ago(r.days), decided_by: null, decided_at: null })),
+      ...moreReports.map((r) => ({ ...r, id: id() })),
     ],
     applications: seed.applications.map((a) => {
       const [post, comment] = seed.users.find((u) => u.id === a.user)!.karma;

@@ -20,12 +20,12 @@ func accountModels() []any {
 }
 func contentModels() []any {
 	return []any{
-		&Rating{},
 		&Content{},
 		&ContentVote{},
-		&SafetyDimension{},
-		&SafetyOption{},
-		&SafetyNoteValue{},
+		&Aspect{},
+		&ReviewAspect{},
+		&Image{},
+		&AspectScore{},
 		&Cat{},
 		&CatPrice{},
 		&CatEvent{},

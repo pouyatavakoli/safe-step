@@ -5,7 +5,6 @@ import "math"
 type Settings struct {
 	TrustMax     float64
 	HalfLifeDays float64
-	MinRatings   int
 }
 
 type Account struct {

@@ -224,7 +224,7 @@ func InvalidateUserTokens(tx *gorm.DB, userID uint, usedAt time.Time) error {
 }
 
 // DeleteUser removes everything that belongs to a user and empties their row.
-// Posts, votes, reports and bans stay, and so does the row they point at.
+// Reviews, comments, votes, reports and bans stay, and so does the row they point at.
 func DeleteUser(tx *gorm.DB, userID uint, now time.Time) error {
 	for _, owned := range []struct {
 		model  any
@@ -234,7 +234,6 @@ func DeleteUser(tx *gorm.DB, userID uint, now time.Time) error {
 		{&models.Session{}, "user_id"},
 		{&models.UserToken{}, "user_id"},
 		{&models.UserCity{}, "user_id"},
-		{&models.Rating{}, "user_id"},
 		{&models.Cat{}, "owner_id"},
 		{&models.AdminApplication{}, "user_id"},
 		{&models.AdminGrant{}, "admin_id"},

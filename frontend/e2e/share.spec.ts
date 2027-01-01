@@ -16,7 +16,7 @@ test("the link is copied where the browser has no clipboard, also from a window"
   };
 
   await page.goto("/hamedan?place=shahnaz");
-  await page.getByRole("region", { name: "Shahnaz" }).getByRole("button", { name: "Share" }).click();
+  await page.getByRole("region", { name: "Shahnaz" }).getByRole("button", { name: "Share" }).first().click();
   await expect(copied).toBeVisible();
   expect(await pasted()).toMatch(/\/hamedan\?place=shahnaz$/);
 

@@ -3,7 +3,6 @@ export const settingRules: Record<string, { min: number; whole?: boolean }> = {
   trust_max: { min: 0.25 },
   half_life_days: { min: 1, whole: true },
   min_ratings: { min: 1, whole: true },
-  min_confirmations: { min: 1, whole: true },
   ban_base_days: { min: 1, whole: true },
   max_timed_bans: { min: 1, whole: true },
   min_karma_to_apply: { min: 1, whole: true },

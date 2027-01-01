@@ -2,113 +2,99 @@
 
 import { useState } from "react";
 import { Button } from "@/components/Button";
-import { Choice } from "@/components/Choice";
 import { Dialog } from "@/components/Dialog";
-import { TextArea, TextField } from "@/components/Field";
+import { TextArea } from "@/components/Field";
 import { FormError } from "@/components/FormError";
+import { shared } from "@/components/messages";
 import { Loading, LoadError } from "@/components/Status";
 import { useToast } from "@/components/Toast";
 import { useErrorText } from "@/components/useErrorText";
 import { placeApi } from "@/features/cities/cities";
 import { usePlaceName } from "@/features/map/usePlaceName";
-import { useSafety } from "@/features/safety/useSafety";
+import { reviewMessages } from "@/features/reviews/messages";
+import { PicturePicker } from "@/features/reviews/PicturePicker";
+import { StarPicker } from "@/features/reviews/StarPicker";
+import { useAspectName, useAspects } from "@/features/reviews/useAspects";
+import { usePictures } from "@/features/reviews/usePictures";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n/client";
-import type { PlaceRef, Content, PostKind } from "@/lib/types";
-import { useDelayed } from "@/lib/useDelayed";
+import type { Content, PlaceRef, ReviewDraft } from "@/lib/types";
 import { useSubmit } from "@/lib/useSubmit";
 import { contentMessages } from "./messages";
-import { Photo } from "./PostCard";
-import { isPhotoUrl, isTitle, isTooLong } from "./rules";
+import { isTooLong } from "./rules";
 
-const unsure = 0;
+type Props = { place: PlaceRef; /** The review to change. Without it, this writes a new one. */ review?: Content; onClose: () => void; onSaved: (content: Content) => void };
 
-export function WriteDialog({ place, onClose, onCreated }: { place: PlaceRef; onClose: () => void; onCreated: (content: Content) => void }) {
+/** The one window for a review: stars, a text and pictures. At least one of the three, and none of them in particular. */
+export function WriteDialog({ place, review, onClose, onSaved }: Props) {
   const t = useMessages(contentMessages);
+  const r = useMessages(reviewMessages);
+  const s = useMessages(shared);
   const nameOf = usePlaceName();
+  const aspectName = useAspectName();
   const toast = useToast();
   const errorText = useErrorText();
-  const safety = useSafety();
-  const [kind, setKind] = useState<PostKind>("review");
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const [url, setUrl] = useState("");
-  const [answers, setAnswers] = useState<Record<number, number>>({});
+  const { aspects, error: aspectsError, reload } = useAspects();
+  const [first] = useState(() => new Map(review?.aspects.map(({ aspect_id, stars }) => [aspect_id, stars])));
+  const [stars, setStars] = useState<ReadonlyMap<number, number>>(first);
+  const [body, setBody] = useState(review?.body ?? "");
+  const pictures = usePictures(review?.images ?? []);
   const [checked, setChecked] = useState(false);
 
-  const answered = Object.values(answers).some((id) => id !== unsure);
-  const questions = (safety.dimensions ?? []).filter((dimension) => dimension.is_active);
-  const optionIds = questions.map((question) => answers[question.id] ?? unsure).filter((id) => id !== unsure);
-  const titleWrong = kind !== "note" && !isTitle(title) && !(kind === "photo" && !title.trim());
-  const bodyTooLong = isTooLong(body);
-  const urlWrong = kind === "photo" && !isPhotoUrl(url);
-  const noteWrong = kind === "note" && (!optionIds.length || questions.some((question) => question.is_required && !answers[question.id]));
-
-  // The address whose photo shows below the field, and the one that did not load.
-  const settled = useDelayed(url.trim(), 500);
-  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
-  const previewed = settled === url.trim() && isPhotoUrl(settled);
-  const broken = previewed && brokenUrl === settled;
+  // What an admin has switched off since stays in the review until its writer clears it.
+  const old = (review?.aspects ?? []).filter((rated) => !aspects?.some((aspect) => aspect.id === rated.aspect_id)).map(({ aspect_id, label }) => ({ id: aspect_id, label }));
+  const starsChanged = stars.size !== first.size || [...stars].some(([id, value]) => first.get(id) !== value);
+  const unsent = starsChanged || body !== (review?.body ?? "") || pictures.changed;
+  const empty = !stars.size && !body.trim() && !pictures.pictures.length && !review?.title;
+  const tooLong = isTooLong(body);
 
   const { busy, error, submit } = useSubmit(async () => {
     setChecked(true);
-    if (titleWrong || bodyTooLong || urlWrong || noteWrong) return;
-    const content = await api.post<Content>(`${placeApi(place)}/contents`, {
-      kind,
-      title: kind === "note" ? "" : title.trim(),
-      body: body.trim(),
-      url: kind === "photo" ? url.trim() : "",
-      option_ids: kind === "note" ? optionIds : [],
-    });
-    toast(t.published);
+    if (empty || tooLong || pictures.sending || pictures.failed) return;
+    const draft: ReviewDraft = { body: body.trim(), aspects: [...stars].map(([aspect_id, value]) => ({ aspect_id, stars: value })), image_ids: pictures.ids };
+    const saved = review ? await api.patch<Content>(`/contents/${review.id}`, draft) : await api.post<Content>(`${placeApi(place)}/contents`, draft);
+    toast(review ? s.saved : t.published);
     onClose();
-    onCreated(content);
+    onSaved(saved);
   });
 
+  function rate(id: number, value: number | null) {
+    const next = new Map(stars);
+    if (value === null) next.delete(id);
+    else next.set(id, value);
+    setStars(next);
+  }
+
   return (
-    <Dialog title={t.writeTitle(nameOf(place))} unsent={Boolean(title.trim() || body.trim() || url.trim()) || answered} onClose={onClose}>
-      <form onSubmit={submit} noValidate className="grid gap-4">
-        <Choice legend={t.kind} options={(Object.keys(t.kinds) as PostKind[]).map((value) => ({ value, label: t.kinds[value] }))} value={kind} onChange={setKind} />
-        {kind === "note" && !safety.dimensions && (safety.error ? <LoadError error={safety.error} retry={safety.reload} /> : <Loading />)}
-        {kind === "note" &&
-          questions.map((question) => (
-            <Choice
-              key={question.id}
-              legend={safety.nameOf(question)}
-              options={[
-                ...question.options.filter((option) => option.is_active).map((option) => ({ value: option.id, label: safety.nameOf(option) })),
-                ...(question.is_required ? [] : [{ value: unsure, label: t.notSure }]),
-              ]}
-              value={answers[question.id] ?? (question.is_required ? null : unsure)}
-              onChange={(value) => setAnswers({ ...answers, [question.id]: value })}
-            />
-          ))}
-        {kind === "photo" && (
-          <div>
-            <TextField
-              label={t.url}
-              type="url"
-              dir="ltr"
-              value={url}
-              onChange={(e) => {
-                setUrl(e.target.value);
-                setBrokenUrl(null);
-              }}
-              hint={t.urlHint}
-              // A photo that does not load is only a warning, because the connection of the writer may be the reason.
-              error={(checked && urlWrong && t.urlError) || (broken && t.photoNotLoading)}
-            />
-            {previewed && !broken && <Photo key={settled} url={settled} alt={title.trim() || t.photo} onFail={() => setBrokenUrl(settled)} />}
-          </div>
+    <Dialog title={review ? t.editReview(nameOf(place)) : t.writeTitle(nameOf(place))} unsent={unsent} onClose={onClose}>
+      <form onSubmit={submit} noValidate className="grid gap-5">
+        <p className="text-muted">{t.anyOfThree}</p>
+        {review?.title && (
+          <p>
+            <span className="block text-sm text-muted">{t.keepsTitle}</span>
+            <strong dir="auto" className="block">
+              {review.title}
+            </strong>
+          </p>
         )}
-        {kind !== "note" && (
-          <TextField label={t.title} dir="auto" value={title} onChange={(e) => setTitle(e.target.value)} hint={t.titleHint} error={checked && titleWrong && t.titleError} />
-        )}
-        <TextArea label={t.bodyOptional} dir="auto" value={body} onChange={(e) => setBody(e.target.value)} error={checked && bodyTooLong && t.bodyTooLong} />
-        {checked && noteWrong && <FormError>{t.noteError}</FormError>}
+        <section aria-label={r.rate}>
+          <h3 className="text-base">{r.rate}</h3>
+          <p className="mb-2 text-sm text-muted">{r.rateHint}</p>
+          {aspectsError ? (
+            <LoadError error={aspectsError} retry={reload} />
+          ) : !aspects ? (
+            <Loading />
+          ) : (
+            [...aspects, ...old].map((aspect) => <StarPicker key={aspect.id} name={aspectName(aspect)} value={stars.get(aspect.id) ?? null} onChange={(value) => rate(aspect.id, value)} />)
+          )}
+        </section>
+        <TextArea label={t.body} dir="auto" value={body} onChange={(e) => setBody(e.target.value)} error={checked && tooLong && t.bodyTooLong} />
+        <PicturePicker {...pictures} />
+        {checked && empty && <FormError>{t.emptyReview}</FormError>}
+        {checked && pictures.failed && <FormError>{t.pictureFailed}</FormError>}
         {Boolean(error) && <FormError>{errorText(error)}</FormError>}
-        <Button type="submit" disabled={busy} className="justify-self-start">
-          {t.publish}
+        <Button type="submit" disabled={busy || pictures.sending} className="justify-self-start">
+          {pictures.sending ? t.waitPictures : review ? s.save : t.publish}
         </Button>
       </form>
     </Dialog>

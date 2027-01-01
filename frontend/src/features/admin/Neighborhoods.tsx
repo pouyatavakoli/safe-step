@@ -196,7 +196,7 @@ function PlaceTable({ city, areas, setStatus }: { city: CityMap; areas: MapArea[
                 {city.districts.length > 0 && <th scope="col">{t.district}</th>}
                 <th scope="col">{t.statusLabel}</th>
                 <th scope="col">
-                  {t.ratings}
+                  {t.reviews}
                 </th>
                 <th scope="col">
                   <span className="sr-only">{t.actions}</span>
@@ -219,7 +219,7 @@ function PlaceTable({ city, areas, setStatus }: { city: CityMap; areas: MapArea[
                   <td data-label={t.statusLabel}>
                     <StatusBadge status={area.status} />
                   </td>
-                  <td data-label={t.ratings}>{format.number(area.score?.rating_count ?? 0)}</td>
+                  <td data-label={t.reviews}>{format.number(area.score?.review_count ?? 0)}</td>
                   <td className="actions">
                     <Button size="sm" variant="plain" aria-label={isOpen ? t.lockPlace(name) : t.openPlace(name)} onClick={() => void setStatus([area], other(area.status))}>
                       {isOpen ? t.lock : t.open}

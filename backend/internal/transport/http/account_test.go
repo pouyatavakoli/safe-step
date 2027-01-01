@@ -61,7 +61,6 @@ func TestAccount_Guest(t *testing.T) {
 		{http.MethodPost, "/api/me/delete"},
 		{http.MethodPut, "/api/me/cities/1"},
 		{http.MethodDelete, "/api/me/cities/1"},
-		{http.MethodGet, "/api/me/ratings"},
 		{http.MethodPost, "/api/me/application"},
 	} {
 		assertError(t, send(handler, tc[0], tc[1], `{}`, nil), http.StatusUnauthorized, "unauthorized")
@@ -201,10 +200,9 @@ func TestDeleteAccount_Valid(t *testing.T) {
 	owner, reader := testutil.Owner(t, svc.DB), testutil.User(t, svc.DB)
 	area := userTestPlace(t, svc, "open", "ashford", "market")
 	post := scorePost(t, svc, user.ID, area.ID, "Still here", 0, 0)
-	if err := svc.SaveRating(models.Rating{
-		UserID: user.ID, NeighborhoodID: area.ID, Overall: 4, DaySafety: 4, NightSafety: 4, TheftRisk: 2, SoloComfort: 4, Familiarity: 2,
-	}); err != nil {
-		t.Fatalf("SaveRating: %v", err)
+	rated := rateAs(t, svc, user.ID, area.ID, 4)
+	if err := svc.DB.Model(rated).UpdateColumn("is_anonymous", true).Error; err != nil {
+		t.Fatalf("make anonymous: %v", err)
 	}
 	if _, err := svc.SetCityRelationship(user.ID, area.CityID, "resident"); err != nil {
 		t.Fatalf("SetCityRelationship: %v", err)
@@ -232,7 +230,7 @@ func TestDeleteAccount_Valid(t *testing.T) {
 	for name, rows := range map[string]int64{
 		"users":        countRows(t, svc, &models.User{}, "id = ?", user.ID),
 		"sessions":     countRows(t, svc, &models.Session{}, "user_id = ?", user.ID),
-		"ratings":      countRows(t, svc, &models.Rating{}, "user_id = ?", user.ID),
+		"anonymous":    countRows(t, svc, &models.Content{}, "id = ?", rated.ID),
 		"city links":   countRows(t, svc, &models.UserCity{}, "user_id = ?", user.ID),
 		"applications": countRows(t, svc, &models.AdminApplication{}, "user_id = ?", user.ID),
 		"grants":       countRows(t, svc, &models.AdminGrant{}, "admin_id = ?", user.ID),
@@ -250,8 +248,8 @@ func TestDeleteAccount_Valid(t *testing.T) {
 		t.Fatalf("personal data left: %+v", left)
 	}
 	var score models.NeighborhoodScore
-	if err := svc.DB.First(&score, "neighborhood_id = ?", area.ID).Error; err != nil || score.RatingCount != 0 {
-		t.Fatalf("rating count = %d, %v; want 0", score.RatingCount, err)
+	if err := svc.DB.First(&score, "neighborhood_id = ?", area.ID).Error; err != nil || score.ReviewCount != 0 {
+		t.Fatalf("review count = %d, %v; want 0", score.ReviewCount, err)
 	}
 
 	row := decodeObject(t, send(handler, http.MethodGet, contentPath(post.ID, ""), "", nil), http.StatusOK)
@@ -333,35 +331,6 @@ func TestUnlinkCity(t *testing.T) {
 
 	testutil.Ban(t, svc.DB, user, nil)
 	assertError(t, send(handler, http.MethodDelete, cityPath(kept.ID), "", cookie), http.StatusForbidden, "not_allowed")
-}
-
-func TestMyRatings_ReturnsAll(t *testing.T) {
-	handler, svc, user, cookie := accountTest(t)
-	if rec := send(handler, http.MethodGet, "/api/me/ratings", "", cookie); strings.TrimSpace(rec.Body.String()) != "[]" {
-		t.Fatalf("ratings = %q, want an empty list", rec.Body.String())
-	}
-	other := testutil.User(t, svc.DB)
-	open := userTestPlace(t, svc, "open", "ashford", "market")
-	locked := userTestPlace(t, svc, "open", "briar", "old-gate")
-	for _, rating := range []models.Rating{
-		{UserID: user.ID, NeighborhoodID: open.ID, Overall: 4, DaySafety: 5, NightSafety: 3, TheftRisk: 2, SoloComfort: 1, Familiarity: 3},
-		{UserID: user.ID, NeighborhoodID: locked.ID, Overall: 1, DaySafety: 1, NightSafety: 1, TheftRisk: 1, SoloComfort: 1, Familiarity: 1},
-		{UserID: other.ID, NeighborhoodID: open.ID, Overall: 2, DaySafety: 2, NightSafety: 2, TheftRisk: 2, SoloComfort: 2, Familiarity: 2},
-	} {
-		if err := svc.SaveRating(rating); err != nil {
-			t.Fatalf("SaveRating: %v", err)
-		}
-	}
-	if err := svc.DB.Model(&models.City{}).Where("id = ?", locked.CityID).Update("status", "locked").Error; err != nil {
-		t.Fatalf("lock city: %v", err)
-	}
-
-	rec := send(handler, http.MethodGet, "/api/me/ratings", "", cookie)
-	want := `[{"city_slug":"ashford","neighborhood_slug":"market","rating":{"overall":4,"day_safety":5,"night_safety":3,"theft_risk":2,"solo_comfort":1,"familiarity":3},"open":true},` +
-		`{"city_slug":"briar","neighborhood_slug":"old-gate","rating":{"overall":1,"day_safety":1,"night_safety":1,"theft_risk":1,"solo_comfort":1,"familiarity":1},"open":false}]`
-	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
-		t.Fatalf("status = %d, ratings = %s\nwant %s", rec.Code, rec.Body.String(), want)
-	}
 }
 
 const applicationPath = "/api/me/application"

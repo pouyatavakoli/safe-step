@@ -49,7 +49,7 @@ func TestAdminNeighborhoods_List(t *testing.T) {
 	city := adminCityByID(t, p.svc, p.ashford.CityID)
 	rated := addAdminArea(t, p.svc.DB, p.ashford.CityID, "Alpha Heights", "alpha-heights")
 	for range 3 {
-		placesRate(t, p.svc, rated.ID, 4, 5, 3, 2, 4)
+		placesRate(t, p.svc, rated.ID, 5, 3)
 	}
 	// A locked neighborhood is still listed for admins of that city.
 	locked := addAdminArea(t, p.svc.DB, p.ashford.CityID, "Zulu Park", "zulu-park")
@@ -73,14 +73,7 @@ func TestAdminNeighborhoods_List(t *testing.T) {
 	if row := byID[rated.ID]; row["slug"] != rated.Slug || row["status"] != "open" {
 		t.Fatalf("rated row = %v", row)
 	}
-	ratedScore, ok := byID[rated.ID]["score"].(map[string]any)
-	if !ok {
-		t.Fatalf("rated score = %v, want object", byID[rated.ID]["score"])
-	}
-	assertKeys(t, ratedScore, "overall", "day", "night", "theft_safety", "solo_comfort", "confidence", "rating_count")
-	if ratedScore["overall"] != float64(4) || ratedScore["rating_count"] != float64(3) {
-		t.Fatalf("rated score = %v, want overall 4 and rating_count 3", ratedScore)
-	}
+	assertScore(t, byID[rated.ID]["score"], 4, 3, true, "day 5.00 3 true", "night 3.00 3 true")
 	if row := byID[unrated.ID]; row["slug"] != unrated.Slug || row["status"] != "open" || row["score"] != nil {
 		t.Fatalf("unrated row = %v, want status open and score null", row)
 	}
@@ -108,12 +101,12 @@ func TestAdminNeighborhoods_ScoreBelowMinRatings(t *testing.T) {
 	city := adminCityByID(t, p.svc, p.ashford.CityID)
 	unrated := addAdminArea(t, p.svc.DB, p.ashford.CityID, "Gamma Zero", "gamma-zero")
 	oneRated := addAdminArea(t, p.svc.DB, p.ashford.CityID, "Alpha One", "alpha-one")
-	placesRate(t, p.svc, oneRated.ID, 4, 5, 3, 2, 4)
+	placesRate(t, p.svc, oneRated.ID, 5, 3)
 	twoRated := addAdminArea(t, p.svc.DB, p.ashford.CityID, "Beta Two", "beta-two")
-	placesRate(t, p.svc, twoRated.ID, 4, 5, 3, 2, 4)
-	placesRate(t, p.svc, twoRated.ID, 5, 4, 4, 1, 5)
+	placesRate(t, p.svc, twoRated.ID, 5, 3)
+	placesRate(t, p.svc, twoRated.ID, 4, 4)
 	lockedOne := addAdminArea(t, p.svc.DB, p.ashford.CityID, "Delta Locked", "delta-locked")
-	placesRate(t, p.svc, lockedOne.ID, 3, 4, 2, 3, 4)
+	placesRate(t, p.svc, lockedOne.ID, 4)
 	if err := p.svc.DB.Model(&lockedOne).Update("status", "locked").Error; err != nil {
 		t.Fatalf("lock area: %v", err)
 	}
@@ -125,46 +118,23 @@ func TestAdminNeighborhoods_ScoreBelowMinRatings(t *testing.T) {
 		byID[uint(row["id"].(float64))] = row
 	}
 
-	for _, tc := range []struct {
-		area  models.Neighborhood
-		count float64
-	}{
-		{oneRated, 1},
-		{twoRated, 2},
-		{lockedOne, 1},
-	} {
-		row := byID[tc.area.ID]
-		score, ok := row["score"].(map[string]any)
-		if !ok {
-			t.Fatalf("area %d score = %v, want object below min_ratings", tc.area.ID, row["score"])
-		}
-		assertKeys(t, score, "overall", "day", "night", "theft_safety", "solo_comfort", "confidence", "rating_count")
-		if score["rating_count"] != tc.count {
-			t.Fatalf("area %d rating_count = %v, want %v", tc.area.ID, score["rating_count"], tc.count)
-		}
-		for _, key := range []string{"overall", "day", "night", "theft_safety", "solo_comfort"} {
-			if score[key] != nil {
-				t.Fatalf("area %d %s = %v, want null below min_ratings", tc.area.ID, key, score[key])
-			}
-		}
-		if confidence, ok := score["confidence"].(float64); !ok || confidence <= 0 {
-			t.Fatalf("area %d confidence = %v, want positive number", tc.area.ID, score["confidence"])
-		}
-	}
+	assertScore(t, byID[oneRated.ID]["score"], 4, 1, false, "day 5.00 1 false", "night 3.00 1 false")
+	assertScore(t, byID[twoRated.ID]["score"], 4, 2, false, "day 4.50 2 false", "night 3.50 2 false")
+	assertScore(t, byID[lockedOne.ID]["score"], 4, 1, false, "day 4.00 1 false")
+
 	if row := byID[unrated.ID]; row == nil || row["score"] != nil {
 		t.Fatalf("unrated row = %v, want score null", row)
 	}
 
-	// The public map still hides scores below min_ratings.
+	// The public map shows them too, except in a locked place.
 	mapRows := decodeRows(t, send(p.handler, http.MethodGet, "/api/cities/"+city.Slug+"/map", "", nil))
 	mapByID := make(map[uint]map[string]any, len(mapRows))
 	for _, row := range mapRows {
 		mapByID[uint(row["id"].(float64))] = row
 	}
-	for _, area := range []models.Neighborhood{oneRated, twoRated, lockedOne} {
-		if row := mapByID[area.ID]; row == nil || row["score"] != nil {
-			t.Fatalf("public map row for area %d = %v, want score null below min_ratings", area.ID, row)
-		}
+	assertScore(t, mapByID[oneRated.ID]["score"], 4, 1, false, "day 5.00 1 false", "night 3.00 1 false")
+	if row := mapByID[lockedOne.ID]; row == nil || row["score"] != nil {
+		t.Fatalf("public map row of a locked area = %v, want score null", row)
 	}
 }
 
@@ -217,7 +187,7 @@ func TestAdminNeighborhoods_OpenLock(t *testing.T) {
 	market := reloadArea(t, p.svc.DB, p.ashford.ID)
 	second := addAdminArea(t, p.svc.DB, p.ashford.CityID, "Second Hill", "second-hill")
 	for range 3 {
-		placesRate(t, p.svc, market.ID, 4, 5, 3, 2, 4)
+		placesRate(t, p.svc, market.ID, 5, 3)
 	}
 
 	manager := testutil.Admin(t, p.svc.DB)
@@ -230,7 +200,7 @@ func TestAdminNeighborhoods_OpenLock(t *testing.T) {
 
 	assertStats(t, p.handler, p.ownerCookie, 0, 0, 3, 0)
 	writerCookie := userSession(t, p.svc, p.writer.ID)
-	decodeObject(t, send(p.handler, http.MethodPut, marketPublicPath+"/rating", goodRating, writerCookie), http.StatusOK)
+	decodeObject(t, send(p.handler, http.MethodPost, marketPublicPath+"/contents", `{"body":"Calm"}`, writerCookie), http.StatusCreated)
 
 	// 1. Single lock closes only that neighborhood publicly, and keeps it on the map.
 	assertDone(t, p.handler, http.MethodPatch, path, fmt.Sprintf(`{"ids":[%d],"status":"locked"}`, market.ID), manageCookie)
@@ -260,14 +230,7 @@ func TestAdminNeighborhoods_OpenLock(t *testing.T) {
 		}
 	}
 	assertError(t, send(p.handler, http.MethodGet, marketPublicPath, "", nil), http.StatusNotFound, "not_found")
-	assertError(t, send(p.handler, http.MethodPut, marketPublicPath+"/rating", goodRating, userSession(t, p.svc, testutil.User(t, p.svc.DB).ID)), http.StatusNotFound, "not_found")
-
-	// A second rating attempt on a locked neighborhood fails and my_ratings marks it closed.
-	assertError(t, send(p.handler, http.MethodPut, marketPublicPath+"/rating", goodRating, writerCookie), http.StatusNotFound, "not_found")
-	myRatings := decodeRows(t, send(p.handler, http.MethodGet, "/api/me/ratings", "", writerCookie))
-	if len(myRatings) != 1 || myRatings[0]["open"] != false {
-		t.Fatalf("my_ratings = %v, want single entry with open false", myRatings)
-	}
+	assertError(t, send(p.handler, http.MethodPost, marketPublicPath+"/contents", `{"body":"Again"}`, writerCookie), http.StatusNotFound, "not_found")
 
 	// open_count on /api/cities and stats.open_neighborhoods follow open neighborhoods.
 	citiesRows := decodeRows(t, send(p.handler, http.MethodGet, "/api/cities", "", nil))
@@ -434,7 +397,7 @@ func TestAdminNeighborhoods_LockedAreaBlocksContent(t *testing.T) {
 	writer := userSession(t, p.svc, p.writer.ID)
 	marketPublic := "/api/cities/" + city.Slug + "/neighborhoods/" + p.ashford.Slug
 
-	post := decodeObject(t, send(p.handler, http.MethodPost, marketPublic+"/contents", `{"kind":"post","title":"Quiet street","body":"Calm at noon"}`, writer), http.StatusCreated)
+	post := decodeObject(t, send(p.handler, http.MethodPost, marketPublic+"/contents", `{"body":"Calm at noon"}`, writer), http.StatusCreated)
 	postID := uint(post["id"].(float64))
 
 	assertDone(t, p.handler, http.MethodPatch, "/api/admin/cities/"+city.Slug+"/neighborhoods", fmt.Sprintf(`{"ids":[%d],"status":"locked"}`, p.ashford.ID), manager)
@@ -443,7 +406,7 @@ func TestAdminNeighborhoods_LockedAreaBlocksContent(t *testing.T) {
 	assertError(t, send(p.handler, http.MethodGet, contentPath(postID, "/thread"), "", nil), http.StatusNotFound, "not_found")
 	assertError(t, send(p.handler, http.MethodGet, contentPath(postID, "/neighbors"), "", nil), http.StatusNotFound, "not_found")
 	assertError(t, send(p.handler, http.MethodGet, marketPublic+"/contents", "", nil), http.StatusNotFound, "not_found")
-	assertError(t, send(p.handler, http.MethodPost, marketPublic+"/contents", `{"kind":"post","title":"Another","body":"Post"}`, writer), http.StatusNotFound, "not_found")
+	assertError(t, send(p.handler, http.MethodPost, marketPublic+"/contents", `{"body":"Another"}`, writer), http.StatusNotFound, "not_found")
 	assertError(t, send(p.handler, http.MethodPost, contentPath(postID, "/replies"), `{"body":"Reply"}`, writer), http.StatusNotFound, "not_found")
 	assertError(t, send(p.handler, http.MethodPut, contentPath(postID, "/vote"), `{"value":1}`, writer), http.StatusNotFound, "not_found")
 

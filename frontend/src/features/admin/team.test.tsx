@@ -2,12 +2,12 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Dashboard } from "@/features/account/Dashboard";
 import { isAdmin } from "@/lib/access";
-import type { Activity, Application, Me, Permission, PermissionKey, SafetyDimension, Setting } from "@/lib/types";
+import type { Activity, Application, Aspect, Me, Permission, PermissionKey, Setting } from "@/lib/types";
 import { connectSampleApi, signIn } from "@/test/api";
 import { show } from "@/test/render";
 import { AdminShell } from "./AdminShell";
+import { AspectsAdmin } from "./AspectsAdmin";
 import { Overview } from "./Overview";
-import { SafetyChoices } from "./SafetyChoices";
 import { ScoreSettings } from "./ScoreSettings";
 import { Team } from "./Team";
 
@@ -225,42 +225,71 @@ describe("taking back a permission", () => {
   });
 });
 
-describe("safety choices", () => {
-  it("adds, renames and switches off", async () => {
+describe("aspects", () => {
+  const all = (call: Call) => call("GET", "/api/admin/aspects").body as Aspect[];
+  const inUse = (name: string) => screen.findByRole("switch", { name: `${name} is in use` });
+
+  it("adds and renames", async () => {
     const { me, call } = signIn("owner");
-    const lighting = () => (call("GET", "/api/safety/dimensions").body as SafetyDimension[])[0]!;
-    const { user } = show(<SafetyChoices />, { me });
+    const { user } = show(<AspectsAdmin />, { me });
     const save = async (text: string) => {
       await user.clear(screen.getByLabelText("Name"));
-      await user.type(screen.getByLabelText("Name"), text);
+      if (text) await user.type(screen.getByLabelText("Name"), text);
       await user.click(screen.getByRole("button", { name: "Save" }));
     };
-    await user.click(await screen.findByRole("button", { name: "Add a choice to Lighting" }));
-    await save("Dark");
-    expect(await screen.findByRole("alert")).toHaveTextContent("already has that choice");
-    await save("Flickering");
-    await user.click(await screen.findByRole("button", { name: "Rename Flickering" }));
-    await save("Broken lamps");
-    await user.click(await screen.findByRole("switch", { name: "Broken lamps is in use" }));
-    await waitFor(() => expect(lighting().options.at(-1)).toMatchObject({ label: "Broken lamps", is_active: false }));
+    await user.click(await screen.findByRole("button", { name: "Add an aspect" }));
+    await save("");
+    expect(screen.getByLabelText("Name")).toBeInvalid();
+    await save("Night safety");
+    expect(await screen.findByRole("alert")).toHaveTextContent("already an aspect with this name");
+    await save("Clean streets");
+    await user.click(await screen.findByRole("button", { name: "Rename Clean streets" }));
+    await save("Clean pavements");
+    expect(await inUse("Clean pavements")).toBeChecked();
+    expect(all(call).at(-1)).toMatchObject({ key: expect.stringMatching(/^aspect_\d+$/), label: "Clean pavements", is_active: true });
   });
 
-  it("keeps at least one choice in use", async () => {
-    const { me } = signIn("owner");
-    const { user } = show(<SafetyChoices />, { me });
-    const toggle = (name: string) => screen.findByRole("switch", { name: `${name} is in use` });
-    await user.click(await toggle("Well lit"));
-    await waitFor(async () => expect(await toggle("Well lit")).not.toBeChecked());
-    await user.click(await toggle("Poorly lit"));
-    await waitFor(async () => expect(await toggle("Dark")).toBeDisabled());
-  });
-
-  it("does not keep the translation of a renamed choice", async () => {
+  it("switches one off for new reviews, and on again", async () => {
     const { me, call } = signIn("owner");
-    call("PATCH", "/api/admin/safety/options/3", { label: "No light at all" });
-    show(<SafetyChoices />, { me, locale: "fa" });
-    expect(await screen.findByText("No light at all")).toBeInTheDocument();
-    expect(screen.getByText("روشن")).toBeInTheDocument();
+    const offered = () => (call("GET", "/api/aspects").body as Aspect[]).map(({ key }) => key);
+    const { user } = show(<AspectsAdmin />, { me });
+    expect(await screen.findByText(/Reviews that already have it keep it/)).toBeInTheDocument();
+    await user.click(await inUse("Phone safety"));
+    await waitFor(async () => expect(await inUse("Phone safety")).not.toBeChecked());
+    expect(offered()).not.toContain("phone");
+    await user.click(await inUse("Phone safety"));
+    await waitFor(async () => expect(await inUse("Phone safety")).toBeChecked());
+    expect(offered()).toContain("phone");
+  });
+
+  it("says when switching did not work", async () => {
+    const { me, fetch } = signIn("owner");
+    const { user } = show(<AspectsAdmin />, { me });
+    const toggle = await inUse("Phone safety");
+    fetch.mockRejectedValueOnce(new TypeError("down"));
+    await user.click(toggle);
+    expect(await screen.findByText(/cannot reach/)).toBeInTheDocument();
+    expect(await inUse("Phone safety")).toBeChecked();
+  });
+
+  it("does not keep the translation of a renamed one", async () => {
+    const { me, call } = signIn("owner");
+    const night = all(call).find(({ key }) => key === "night")!;
+    call("PATCH", `/api/admin/aspects/${night.id}`, { label: "After dark" });
+    show(<AspectsAdmin />, { me, locale: "fa" });
+    expect(await screen.findByText("After dark")).toBeInTheDocument();
+    expect(screen.queryByText("Daytime safety")).not.toBeInTheDocument();
+  });
+
+  it("are only for admins with the permission", () => {
+    const { call } = signIn("admin");
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    show(<AspectsAdmin />, { me: call("GET", "/api/me").body as Me });
+    expect(screen.getByText("You do not have permission for this page")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add an aspect" })).not.toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(call("GET", "/api/admin/aspects").status).toBe(403);
   });
 });
 
@@ -268,7 +297,7 @@ describe("score settings", () => {
   it("refuses values that are not allowed and saves the rest", async () => {
     const { me, call } = signIn("owner");
     const { user } = show(<ScoreSettings />, { me });
-    const field = await screen.findByLabelText("Ratings needed for a score");
+    const field = await screen.findByLabelText("Reviews needed before a score counts");
     const type = async (text: string) => {
       await user.clear(field);
       if (text) await user.type(field, text);
@@ -290,7 +319,7 @@ describe("score settings", () => {
   it.each([
     ["Bans before one has no end", ["0", "1.5"]],
     ["Karma needed to apply as an admin", ["0", "1.5"]],
-    ["Days until a rating counts half", ["0", "1.5"]],
+    ["Days until a review counts half", ["0", "1.5"]],
     ["Length of a first ban, in days", ["0", "1.5"]],
     ["Highest trust", ["0.24"]],
   ])("follows the limits of the server for %s", async (label, refused) => {

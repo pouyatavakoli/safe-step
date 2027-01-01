@@ -6,9 +6,8 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Users } from "@/features/admin/Users";
 import { MyCats } from "@/features/cats/MyCats";
-import tehran from "@/features/cities/maps/tehran";
 import { WriteDialog } from "@/features/content/WriteDialog";
-import { PlacePanel } from "@/features/neighborhoods/PlacePanel";
+import type { Content, Page } from "@/lib/types";
 import { signIn } from "@/test/api";
 import { show } from "@/test/render";
 import { Dialog } from "./Dialog";
@@ -104,26 +103,21 @@ describe("choices that are not sent yet", () => {
   const escape = () => fireEvent(dialog(), createEvent("cancel", dialog(), { cancelable: true }));
   const pressClose = () => fireEvent.click(inside().getByRole("button", { name: "Close" }));
   const goBack = () => fireEvent.click(screen.getByRole("button", { name: "Go back" }));
-  const pick = (group: string, option: string) => fireEvent.click(within(inside().getByRole("group", { name: group })).getByRole("radio", { name: option }));
+  const pick = (group: string, option: string) => fireEvent.click(within(inside().getByRole("radiogroup", { name: group })).getByRole("radio", { name: option }));
   const type = (label: string, value: string) => fireEvent.change(inside().getByLabelText(label), { target: { value } });
   const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
-  const openRating = async (rating?: Record<string, number>) => {
+  const bazaar = { city_slug: "tehran", neighborhood_slug: "bazaar" };
+  const openReview = async (old = false) => {
     const api = signIn("neda");
-    if (rating) api.call("PUT", "/api/cities/tehran/neighborhoods/bazaar/rating", rating);
-    show(<PlacePanel city={tehran} place={tehran.find("bazaar")!} locked={false} onClose={vi.fn()} onChanged={vi.fn()} />, { me: api.me });
-    fireEvent.click(await screen.findByRole("button", { name: rating ? "Change my rating" : "Rate it" }));
-    return api;
-  };
-  const openNote = async () => {
-    const api = signIn("neda");
+    const { items } = api.call("GET", "/api/cities/tehran/neighborhoods/bazaar/contents").body as Page<Content>;
+    const review = old ? items.find((item) => item.title.startsWith("Lovely after")) : undefined;
     function Page() {
       const [open, setOpen] = useState(true);
-      return open && <WriteDialog place={{ city_slug: "tehran", neighborhood_slug: "bazaar" }} onClose={() => setOpen(false)} onCreated={vi.fn()} />;
+      return open && <WriteDialog place={bazaar} review={review} onClose={() => setOpen(false)} onSaved={vi.fn()} />;
     }
     show(<Page />, { me: api.me });
-    fireEvent.click(screen.getByRole("radio", { name: "Safety note" }));
-    await screen.findByRole("radio", { name: "Dark" });
+    await screen.findByRole("radiogroup", { name: "Night safety" });
     return api;
   };
   const openCat = async () => {
@@ -140,61 +134,36 @@ describe("choices that are not sent yet", () => {
     return api;
   };
 
-  it("asks before rating answers are lost", async () => {
-    await openRating();
+  it("asks before stars are lost", async () => {
+    await openReview();
     expect(pageAsks()).toBe(false);
-    pick("Overall", "4");
+    pick("Night safety", "4 out of 5");
     expect(pageAsks()).toBe(true);
     for (const leave of [escape, pressClose]) {
       leave();
       expect(asks()).toBe(true);
       goBack();
       expect(asks()).toBe(false);
-      expect(within(inside().getByRole("group", { name: "Overall" })).getByRole("radio", { name: "4" })).toBeChecked();
+      expect(within(inside().getByRole("radiogroup", { name: "Night safety" })).getByRole("radio", { name: "4 out of 5" })).toBeChecked();
     }
+    press("Clear Night safety");
+    expect(pageAsks()).toBe(false);
+    pick("Night safety", "4 out of 5");
     escape();
     press("Throw it away");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(pageAsks()).toBe(false);
   });
 
-  it("compares a rating with the one from before, and deletes it without this question", async () => {
-    await openRating({ overall: 2, day_safety: 4, night_safety: 1, theft_risk: 5, solo_comfort: 3, familiarity: 2 });
-    pick("Overall", "4");
+  it("compares a review with the one from before", async () => {
+    await openReview(true);
+    expect(pageAsks()).toBe(false);
+    pick("Night safety", "4 out of 5");
     expect(pageAsks()).toBe(true);
-    pick("Overall", "2");
+    pick("Night safety", "5 out of 5");
     expect(pageAsks()).toBe(false);
-    pick("Overall", "4");
-
-    press("Delete my rating");
-    const confirm = screen.getByRole("dialog", { name: "Delete your rating of Bazaar?" });
-    fireEvent(confirm, createEvent("cancel", confirm, { cancelable: true }));
-    expect(dialog()).toHaveAccessibleName("Rate Bazaar");
-    expect(asks()).toBe(false);
-
-    press("Delete my rating");
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Delete your rating of Bazaar?" })).getByRole("button", { name: "Delete my rating" }));
-    expect(await screen.findByText("Your rating is deleted.")).toBeInTheDocument();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(asks()).toBe(false);
-    await waitFor(() => expect(pageAsks()).toBe(false));
-  });
-
-  it("asks before the answers of a safety note are lost", async () => {
-    await openNote();
-    expect(pageAsks()).toBe(false);
-    const optional = inside().getAllByRole("radio", { name: "Not sure" })[0]!;
-    const other = within(optional.closest("fieldset")!).getAllByRole("radio")[0]!;
-    fireEvent.click(other);
+    type("Text", "Something else");
     expect(pageAsks()).toBe(true);
-    fireEvent.click(optional);
-    expect(pageAsks()).toBe(false);
-
-    fireEvent.click(inside().getByRole("radio", { name: "Dark" }));
-    escape();
-    expect(asks()).toBe(true);
-    goBack();
-    expect(inside().getByRole("radio", { name: "Dark" })).toBeChecked();
   });
 
   it("asks before a changed cat is lost", async () => {
@@ -253,8 +222,8 @@ describe("choices that are not sent yet", () => {
 
   it("does not ask after sending", async () => {
     const windows: [() => Promise<ReturnType<typeof signIn>>, () => void, string][] = [
-      [openRating, () => inside().getAllByRole("group").forEach((group) => fireEvent.click(within(group).getAllByRole("radio")[2]!)), "Save my rating"],
-      [openNote, () => ["Dark", "Empty"].forEach((name) => fireEvent.click(inside().getByRole("radio", { name }))), "Publish"],
+      [openReview, () => pick("Daytime safety", "3 out of 5"), "Publish"],
+      [() => openReview(true), () => type("Text", "Still lovely"), "Save"],
       [openCat, () => type("Its name", "Gol"), "Save"],
       [openBan, () => type("Reason", "Spam"), "Ban"],
     ];

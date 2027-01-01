@@ -30,7 +30,7 @@ describe("map", () => {
     connectSampleApi();
     const { user } = show(<MapView city="tehran" />);
     expect(await screen.findByRole("button", { name: /^Tajrish, \d\.\d out of 5$/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Jahad, not enough ratings yet" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Jahad, not enough reviews yet" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Punak/ })).not.toBeInTheDocument();
 
     await user.click(tile("punak"));
@@ -53,7 +53,7 @@ describe("map", () => {
     expect(tag()).toHaveTextContent("PunakNot open yet");
     // The tile of this place has no score yet, so the name says why.
     point("jahad", "mouse");
-    expect(tag()).toHaveTextContent("JahadNot enough ratings yet");
+    expect(tag()).toHaveTextContent("JahadNot enough reviews yet");
   });
 
   it("opens a tile with the keyboard", async () => {
@@ -63,7 +63,7 @@ describe("map", () => {
     expect(pushState).toHaveBeenCalledWith(null, "", "/tehran?place=tajrish");
   });
 
-  it("asks for a rating only when the address names an open neighbourhood", async () => {
+  it("asks for a review only when the address names an open neighbourhood", async () => {
     connectSampleApi();
     for (const [query, asks] of [["rate=1", false], ["place=nowhere&rate=1", false], ["place=punak&rate=1", false], ["place=tajrish&rate=1", true]] as const) {
       address.query = query;
@@ -88,9 +88,9 @@ describe("map", () => {
     connectSampleApi();
     address.query = "place=tajrish";
     const { user } = show(<MapView city="tehran" />);
-    expect((await screen.findByText("On the map now")).closest("dt")).toHaveTextContent("Daytime safety");
+    expect((await screen.findByText(/On the map now$/)).closest("button")).toHaveTextContent("Daytime safety");
     await user.click(screen.getByRole("button", { name: "Night" }));
-    expect(screen.getByText("On the map now").closest("dt")).toHaveTextContent("Night safety");
+    expect(screen.getByText(/On the map now$/).closest("button")).toHaveTextContent("Night safety");
   });
 
   it("opens the place from the address", async () => {

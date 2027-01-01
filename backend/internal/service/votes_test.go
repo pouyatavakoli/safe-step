@@ -18,7 +18,7 @@ func voteFixture(t *testing.T, tx *gorm.DB, kind string) (models.User, models.Us
 	c := models.Content{Kind: kind, AuthorID: author.ID, NeighborhoodID: n.ID, Title: "vote target", Body: "body", Status: models.ContentStatusVisible}
 	c.UpdatedAt = time.Date(2020, time.January, 2, 3, 4, 5, 0, time.UTC)
 	if kind == models.ContentKindComment {
-		root := models.Content{Kind: models.ContentKindPost, AuthorID: author.ID, NeighborhoodID: n.ID, Title: "root", Body: "root body", Status: models.ContentStatusVisible}
+		root := models.Content{Kind: models.ContentKindReview, AuthorID: author.ID, NeighborhoodID: n.ID, Title: "root", Body: "root body", Status: models.ContentStatusVisible}
 		requireNoError(t, tx.Create(&root).Error)
 		c.ParentID, c.RootID, c.Depth = &root.ID, &root.ID, 1
 		c.Title = ""
@@ -56,7 +56,7 @@ func assertVoteState(t *testing.T, tx *gorm.DB, author models.User, c models.Con
 func TestVote_UpThenDown(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
-	author, voter, c := voteFixture(t, tx, models.ContentKindPost)
+	author, voter, c := voteFixture(t, tx, models.ContentKindReview)
 	originalUpdatedAt := c.UpdatedAt
 	requireNoError(t, s.Vote(voter.ID, c.ID, 1))
 	assertVoteUpdatedAt(t, tx, c.ID, originalUpdatedAt)
@@ -72,7 +72,7 @@ func TestVote_UpThenDown(t *testing.T) {
 func TestVote_Repeat(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
-	author, voter, c := voteFixture(t, tx, models.ContentKindPost)
+	author, voter, c := voteFixture(t, tx, models.ContentKindReview)
 	originalUpdatedAt := c.UpdatedAt
 	requireNoError(t, s.Vote(voter.ID, c.ID, 1))
 	requireNoError(t, s.Vote(voter.ID, c.ID, 1))
@@ -91,7 +91,7 @@ func TestVote_Repeat(t *testing.T) {
 func TestVote_Withdraw(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
-	author, voter, c := voteFixture(t, tx, models.ContentKindPost)
+	author, voter, c := voteFixture(t, tx, models.ContentKindReview)
 	originalUpdatedAt := c.UpdatedAt
 	requireNoError(t, s.Vote(voter.ID, c.ID, 1))
 	assertVoteUpdatedAt(t, tx, c.ID, originalUpdatedAt)
@@ -121,7 +121,7 @@ func TestVote_Self(t *testing.T) {
 	author := testutil.User(t, tx)
 	city := testutil.City(t, tx, "open")
 	n := testutil.Neighborhood(t, tx, city)
-	c := models.Content{Kind: models.ContentKindPost, AuthorID: author.ID, NeighborhoodID: n.ID, Title: "own", Body: "body", Status: models.ContentStatusVisible}
+	c := models.Content{Kind: models.ContentKindReview, AuthorID: author.ID, NeighborhoodID: n.ID, Title: "own", Body: "body", Status: models.ContentStatusVisible}
 	requireNoError(t, tx.Create(&c).Error)
 	for _, value := range []int{1, -1, 0} {
 		requireErrorIs(t, s.Vote(author.ID, c.ID, value), ErrNotAllowed)
@@ -132,7 +132,7 @@ func TestVote_Self(t *testing.T) {
 func TestVote_Banned(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
-	author, voter, c := voteFixture(t, tx, models.ContentKindPost)
+	author, voter, c := voteFixture(t, tx, models.ContentKindReview)
 	ends := testNow.Add(time.Hour)
 	testutil.Ban(t, tx, voter, &ends)
 	requireErrorIs(t, s.Vote(voter.ID, c.ID, 1), ErrNotAllowed)
@@ -149,7 +149,7 @@ func TestVote_CommentKarma(t *testing.T) {
 	assertVoteState(t, tx, commentAuthor, comment, 0, 1, -1, 0, -1, 1, voter.ID)
 	requireNoError(t, s.Vote(voter.ID, comment.ID, 0))
 	assertVoteState(t, tx, commentAuthor, comment, 0, 0, 0, 0, 0, 0, voter.ID)
-	root := models.Content{Kind: models.ContentKindPost, AuthorID: commentAuthor.ID, NeighborhoodID: comment.NeighborhoodID, Title: "root", Body: "body", Status: models.ContentStatusVisible}
+	root := models.Content{Kind: models.ContentKindReview, AuthorID: commentAuthor.ID, NeighborhoodID: comment.NeighborhoodID, Title: "root", Body: "body", Status: models.ContentStatusVisible}
 	requireNoError(t, tx.Create(&root).Error)
 	requireNoError(t, s.Vote(voter.ID, root.ID, 1))
 	assertVoteState(t, tx, commentAuthor, root, 1, 0, 1, 1, 0, 1, voter.ID)
@@ -158,7 +158,7 @@ func TestVote_CommentKarma(t *testing.T) {
 func TestVote_ValidationAndRestrictions(t *testing.T) {
 	tx := testDB(t)
 	s := testService(tx)
-	author, voter, c := voteFixture(t, tx, models.ContentKindPost)
+	author, voter, c := voteFixture(t, tx, models.ContentKindReview)
 	for _, value := range []int{-2, 2} {
 		requireErrorIs(t, s.Vote(voter.ID, c.ID, value), ErrInvalid)
 	}
@@ -166,7 +166,7 @@ func TestVote_ValidationAndRestrictions(t *testing.T) {
 	requireErrorIs(t, s.Vote(voter.ID, 999999999, 1), ErrNotFound)
 	assertVoteState(t, tx, author, c, 0, 0, 0, 0, 0, 0, 0)
 	for _, status := range []string{models.ContentStatusRemoved, models.ContentStatusDeleted} {
-		hidden := models.Content{Kind: models.ContentKindPost, AuthorID: author.ID, NeighborhoodID: c.NeighborhoodID, Title: "hidden", Body: "body", Status: status}
+		hidden := models.Content{Kind: models.ContentKindReview, AuthorID: author.ID, NeighborhoodID: c.NeighborhoodID, Title: "hidden", Body: "body", Status: status}
 		requireNoError(t, tx.Create(&hidden).Error)
 		for _, value := range []int{1, 0} {
 			requireErrorIs(t, s.Vote(voter.ID, hidden.ID, value), ErrNotAllowed)
@@ -175,23 +175,25 @@ func TestVote_ValidationAndRestrictions(t *testing.T) {
 	}
 	locked := testutil.City(t, tx, "locked")
 	ln := testutil.Neighborhood(t, tx, locked)
-	lockedContent := models.Content{Kind: models.ContentKindPost, AuthorID: author.ID, NeighborhoodID: ln.ID, Title: "locked", Body: "body", Status: models.ContentStatusVisible}
+	lockedContent := models.Content{Kind: models.ContentKindReview, AuthorID: author.ID, NeighborhoodID: ln.ID, Title: "locked", Body: "body", Status: models.ContentStatusVisible}
 	requireNoError(t, tx.Create(&lockedContent).Error)
 	for _, value := range []int{1, -1, 0} {
 		requireErrorIs(t, s.Vote(voter.ID, lockedContent.ID, value), ErrNotAllowed)
 	}
 	assertVoteState(t, tx, author, lockedContent, 0, 0, 0, 0, 0, 0, 0)
-	postKarma := 0
-	for _, kind := range []string{models.ContentKindReview, models.ContentKindTip, models.ContentKindPhoto, models.ContentKindNote} {
-		other := models.Content{Kind: kind, AuthorID: author.ID, NeighborhoodID: c.NeighborhoodID, Title: "other", Body: "body", URL: "https://example.test/p", Status: models.ContentStatusVisible}
-		if kind == models.ContentKindNote || kind == models.ContentKindPhoto {
-			other.Title, other.Body = "", ""
-		}
-		requireNoError(t, tx.Create(&other).Error)
-		requireNoError(t, s.Vote(voter.ID, other.ID, 1))
-		postKarma++
-		assertVoteState(t, tx, author, other, 1, 0, 1, postKarma, 0, 1, voter.ID)
-	}
+}
+
+// Karma is public, so the votes on an anonymous review must not show in it.
+func TestVote_AnonymousReviewGivesNoKarma(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	author, place := contentPlace(t, tx, "open")
+	review := publish(t, s, author.ID, place.ID, 5)
+	requireNoError(t, tx.Model(review).UpdateColumn("is_anonymous", true).Error)
+	voter := testutil.User(t, tx)
+	requireNoError(t, s.Vote(voter.ID, review.ID, 1))
+	assertVoteState(t, tx, author, *review, 1, 0, 1, 0, 0, 1, voter.ID)
+	requireErrorIs(t, s.Vote(author.ID, review.ID, 1), ErrNotAllowed)
 }
 
 func TestVote_Concurrent(t *testing.T) {
@@ -199,7 +201,7 @@ func TestVote_Concurrent(t *testing.T) {
 	author := testutil.User(t, db)
 	city := testutil.City(t, db, "open")
 	n := testutil.Neighborhood(t, db, city)
-	c := models.Content{Kind: models.ContentKindPost, AuthorID: author.ID, NeighborhoodID: n.ID, Title: "concurrent", Body: "body", Status: models.ContentStatusVisible}
+	c := models.Content{Kind: models.ContentKindReview, AuthorID: author.ID, NeighborhoodID: n.ID, Title: "concurrent", Body: "body", Status: models.ContentStatusVisible}
 	requireNoError(t, db.Create(&c).Error)
 	voters := make([]models.User, 20)
 	for i := range voters {

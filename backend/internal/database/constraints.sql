@@ -34,20 +34,6 @@ BEGIN
     END IF;
 END $$;
 
-DO $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint
-        WHERE conname = 'fk_safety_note_values_option_dimension'
-          AND conrelid = 'safety_note_values'::regclass
-    ) THEN
-        EXECUTE 'ALTER TABLE safety_note_values
-            ADD CONSTRAINT fk_safety_note_values_option_dimension
-            FOREIGN KEY (option_id, dimension_id)
-            REFERENCES safety_options(id, dimension_id)';
-    END IF;
-END $$;
-
 -- Partial unique indexes for administration and moderation models.
 -- These are idempotent (IF NOT EXISTS) and safe to run repeatedly.
 

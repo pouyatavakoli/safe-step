@@ -38,7 +38,7 @@ var permissionDescriptions = map[string]string{
 	PermCitiesManage:        "Manage cities",
 	PermUsersView:           "View users",
 	PermUsersBan:            "Ban users",
-	PermSafetyManage:        "Manage safety dimensions and options",
+	PermSafetyManage:        "Manage the aspects that reviews rate",
 	PermSettingsManage:      "Manage settings",
 	PermAdminsManage:        "Manage admins and their grants",
 }
@@ -47,9 +47,8 @@ var permissionDescriptions = map[string]string{
 // in setting, so the two cannot differ.
 var seedSettings = []models.ScoringSetting{
 	{Key: "trust_max", Description: "Highest trust score a user can reach"},
-	{Key: "half_life_days", Description: "Days until a rating counts half as much"},
-	{Key: "min_ratings", Description: "Ratings needed before a neighbourhood shows a score"},
-	{Key: "min_confirmations", Description: "Supporters minus opposers needed to confirm a safety warning"},
+	{Key: "half_life_days", Description: "Days until a review counts half as much"},
+	{Key: "min_ratings", Description: "Reviews needed before a score counts as enough"},
 	{Key: "ban_base_days", Description: "Length of a first ban in days"},
 	{Key: "max_timed_bans", Description: "Number of timed bans before a ban is permanent"},
 	{Key: "min_karma_to_apply", Description: "Karma needed to apply as an admin"},
@@ -75,43 +74,6 @@ type seedNeighborhood struct {
 	Open bool   `json:"open"`
 }
 
-type seedDimension struct {
-	key, label string
-	required   bool
-	options    []seedOption
-}
-
-type seedOption struct {
-	key, label string
-}
-
-// seedDimensions holds the safety options from RULES.md, in display order.
-var seedDimensions = []seedDimension{
-	{"what", "What is the problem?", true, []seedOption{
-		{"theft", "Theft or pickpocketing"},
-		{"robbery", "Robbery or threats"},
-		{"harassment", "Harassment"},
-		{"disorder", "Fights or disorder"},
-		{"poor_lighting", "Poor lighting"},
-		{"traffic", "Dangerous traffic"},
-	}},
-	{"who", "Who is most at risk?", false, []seedOption{
-		{"women", "Women"},
-		{"alone", "People on their own"},
-		{"visitors", "Visitors and tourists"},
-		{"children", "Children and teenagers"},
-	}},
-	{"when", "When does it happen?", false, []seedOption{
-		{"day", "Daytime"},
-		{"night", "After dark"},
-	}},
-	{"level", "How serious is it?", true, []seedOption{
-		{"low", "Be aware"},
-		{"medium", "Take care"},
-		{"high", "Avoid if possible"},
-	}},
-}
-
 // Seed creates the owner, the permissions and the initial data in one
 // transaction. It adds only missing records and never changes existing ones, so
 // it is safe to run again.
@@ -131,8 +93,8 @@ func (s *Service) Seed(email, password string) (models.User, error) {
 		if err := createMissingCities(tx); err != nil {
 			return fmt.Errorf("cities: %w", err)
 		}
-		if err := createMissingDimensions(tx); err != nil {
-			return fmt.Errorf("safety dimensions: %w", err)
+		if err := createMissingAspects(tx); err != nil {
+			return fmt.Errorf("aspects: %w", err)
 		}
 		if err := createMissingCatPrices(tx); err != nil {
 			return fmt.Errorf("cat prices: %w", err)
@@ -310,34 +272,10 @@ func createMissingCities(tx *gorm.DB) error {
 	return nil
 }
 
-func createMissingDimensions(tx *gorm.DB) error {
-	for i, seed := range seedDimensions {
-		dimension := models.SafetyDimension{
-			Key:        seed.key,
-			Label:      seed.label,
-			IsRequired: seed.required,
-			IsActive:   true,
-			SortOrder:  i + 1,
-		}
-		if err := createIfMissing(tx, &dimension); err != nil {
+func createMissingAspects(tx *gorm.DB) error {
+	for _, aspect := range models.DefaultAspects() {
+		if err := createIfMissing(tx, &aspect); err != nil {
 			return err
-		}
-		if dimension.ID == 0 {
-			if err := tx.Where("key = ?", seed.key).First(&dimension).Error; err != nil {
-				return mapDBError(err)
-			}
-		}
-
-		for j, option := range seed.options {
-			if err := createIfMissing(tx, &models.SafetyOption{
-				DimensionID: dimension.ID,
-				Key:         option.key,
-				Label:       option.label,
-				IsActive:    true,
-				SortOrder:   j + 1,
-			}); err != nil {
-				return err
-			}
 		}
 	}
 	return nil

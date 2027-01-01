@@ -63,7 +63,7 @@ export async function generateMetadata(props: PageProps<"/[city]">): Promise<Met
 export default async function CityPage(props: PageProps<"/[city]">) {
   const [{ slug: city, name }, locale] = [await cityOf(props), await getLocale()];
   return (
-    <main id="main" className="full-map relative h-[calc(100dvh-var(--head)-var(--bar))] overflow-hidden">
+    <main id="main" className="full-map relative h-[calc(100dvh-var(--head)-var(--bar))] overflow-clip">
       <h1 className="sr-only">{mapMessages[locale].title(cityName(city, locale, name))}</h1>
       <Suspense fallback={<Loading fill />}>
         <MapView key={city} city={city} name={name} />

@@ -169,7 +169,8 @@ export function Users() {
   );
 }
 
-function BanDialog({ user, onClose, onDone }: { user: AdminUser; onClose: () => void; onDone: () => void }) {
+/** Asks why, and bans. */
+export function BanDialog({ user, onClose, onDone }: { user: Pick<AdminUser, "id" | "display_name">; onClose: () => void; onDone: () => void }) {
   const t = useMessages(moderationMessages);
   const format = useFormat();
   const toast = useToast();

@@ -20,7 +20,7 @@ import { ActionButton, Entry } from "./PostCard";
 
 const deepest = 4;
 
-/** The replies under a post, and forms to answer the post or any reply. */
+/** The replies under a review, and forms to answer the review or any reply. */
 export function Thread({ root, onCount }: { root: Content; onCount: (count: number) => void }) {
   const t = useMessages(contentMessages);
   const gate = useGate();
