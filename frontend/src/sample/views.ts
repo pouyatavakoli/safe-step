@@ -150,6 +150,7 @@ function safety(store: Store, place: PlaceRef): SafetyLine[] {
 
 export const detail = (store: Store, a: StoredArea, viewer?: StoredUser): NeighborhoodDetail => ({
   ...mapArea(store, a),
+  name: a.name,
   city_slug: a.city_slug,
   safety: safety(store, refOf(a)),
   my_rating: (viewer && a.ratings.get(viewer.id)) || null,

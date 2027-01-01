@@ -11,11 +11,11 @@ import { cityMessages } from "./messages";
 import { useCityName } from "./useCityName";
 
 /** The name of the city on its map. It opens a list to change city. */
-export function CityMenu({ city }: { city: string }) {
+export function CityMenu({ city, name: stored }: { city: string; /** The name of the city in the API. */ name?: string }) {
   const t = useMessages(cityMessages);
   const nameOf = useCityName();
   const { data } = useApi<City[]>("/cities");
-  const name = nameOf({ slug: city });
+  const name = nameOf({ slug: city, name: stored });
   return (
     <Menu
       align="start"

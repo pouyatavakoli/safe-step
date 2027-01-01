@@ -9,7 +9,7 @@ import { SelectField } from "@/components/Field";
 import { Marked, SearchField } from "@/components/SearchField";
 import { shared } from "@/components/messages";
 import { Loading, LoadError } from "@/components/Status";
-import { hasMap, placePath } from "@/features/cities/cities";
+import { firstCity, hasMap, placePath } from "@/features/cities/cities";
 import { CityTabs } from "@/features/cities/CityTabs";
 import { useCity } from "@/features/cities/useCity";
 import { useCityName } from "@/features/cities/useCityName";
@@ -17,7 +17,7 @@ import { mapMessages } from "@/features/map/messages";
 import { PlaceShape } from "@/features/map/PlaceShape";
 import { usePlaceName } from "@/features/map/usePlaceName";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
-import type { MapArea } from "@/lib/types";
+import type { City, MapArea } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { useFilter } from "@/lib/useFilter";
 import { listMessages } from "./listMessages";
@@ -29,24 +29,29 @@ const step = 40;
 /** All neighbourhoods as a list, for people who prefer names to a map. */
 export function PlaceList({ first }: { /** The city to start with. */ first: string }) {
   const [wanted, setCity] = useFilter("city", first);
-  const city = hasMap(wanted) ? wanted : first;
+  // Only the API knows the cities that an admin added.
+  const { data: cities, error } = useApi<City[]>(hasMap(wanted) ? null : "/cities");
+  const added = cities?.find((one) => one.slug === wanted);
+  const waiting = <main id="main" className="page"><Loading /></main>;
+  if (!hasMap(wanted) && !cities && !error) return waiting;
+  const city = hasMap(wanted) || added ? wanted : hasMap(first) ? first : firstCity;
   return (
-    <Suspense fallback={<main id="main" className="page"><Loading /></main>}>
-      <CityPlaces key={city} slug={city} onCity={setCity} />
+    <Suspense fallback={waiting}>
+      <CityPlaces key={city} slug={city} stored={added?.name} onCity={setCity} />
     </Suspense>
   );
 }
 
-function CityPlaces({ slug, onCity }: { slug: string; onCity: (city: string) => void }) {
-  const city = useCity(slug);
-  const cityName = useCityName()({ slug });
+function CityPlaces({ slug, stored, onCity }: { slug: string; /** The name of the city in the API. */ stored?: string; onCity: (city: string) => void }) {
+  const { data: areas, error, reload } = useApi<MapArea[]>(`/cities/${slug}/map`);
+  const city = useCity(slug, areas);
+  const cityName = useCityName()({ slug, name: stored });
   const t = useMessages(listMessages);
   const s = useMessages(shared);
   const m = useMessages(mapMessages);
   const locale = useLocale();
   const format = useFormat();
   const nameOf = usePlaceName();
-  const { data: areas, error, reload } = useApi<MapArea[]>(`/cities/${slug}/map`);
   const [query, setQuery] = useFilter("q", "");
   const [district, setDistrict] = useFilter("district", "");
   const [sort, setSort] = useFilter<PlaceSort>("sort", "overall");
@@ -55,7 +60,7 @@ function CityPlaces({ slug, onCity }: { slug: string; onCity: (city: string) => 
   const rows = useMemo(() => {
     const areaOf = new Map(areas?.map((area) => [area.slug, area]));
     const matching = (query.trim() ? city.search(query) : city.places).filter((place) => !district || place.district === Number(district));
-    return sortPlaces(matching.map((place) => ({ place, name: nameOf({ city_slug: slug, neighborhood_slug: place.slug }), area: areaOf.get(place.slug) })), sort, locale);
+    return sortPlaces(matching.map((place) => ({ place, name: nameOf({ city_slug: slug, neighborhood_slug: place.slug, neighborhood_name: place.en }), area: areaOf.get(place.slug) })), sort, locale);
   }, [areas, query, district, sort, locale, nameOf, city, slug]);
   // A new search starts at the top again.
   const change = <T,>(set: (value: T) => void) => (value: T) => {

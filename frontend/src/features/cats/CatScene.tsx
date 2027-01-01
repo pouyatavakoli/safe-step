@@ -5,6 +5,7 @@ import { useCity } from "@/features/cities/useCity";
 import { Piece, PieceDefinitions } from "@/features/map/drawings";
 import { liftAt, project, raisedTile } from "@/features/map/geometry";
 import { scatter, streets } from "@/features/map/scenery";
+import { loneTile } from "@/features/map/tiles";
 import { Loading } from "@/components/Status";
 import type { CatActivity, CatBreed, PlaceRef } from "@/lib/types";
 import { CatArt } from "./CatArt";
@@ -22,7 +23,7 @@ export function CatScene(props: Props) {
 
 function Scene({ place: { city_slug, neighborhood_slug: slug }, breed, activity, label, tag }: Props) {
   const city = useCity(city_slug);
-  const place = city.find(slug)!;
+  const place = useMemo(() => city.find(slug) ?? loneTile(slug), [city, slug]);
   const drawn = useMemo(() => {
     const [x, y] = project(place.centre, liftAt(place.centre, true));
     return {
