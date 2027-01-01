@@ -2,7 +2,7 @@
 
 import { LockOpenIcon, MoonIcon, SignalSlashIcon, SunIcon } from "@heroicons/react/24/outline";
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ButtonLink } from "@/components/Button";
 import { Dialog } from "@/components/Dialog";
 import { EmptyState } from "@/components/EmptyState";
@@ -13,7 +13,7 @@ import { useToast } from "@/components/Toast";
 import { ApiError } from "@/lib/api";
 import { careMessages } from "@/features/cats/careMessages";
 import { CatDialog } from "@/features/cats/CatCard";
-import { rememberCity } from "@/features/cities/cities";
+import { hasMap, rememberCity } from "@/features/cities/cities";
 import { CityMenu } from "@/features/cities/CityMenu";
 import { useCity } from "@/features/cities/useCity";
 import { useCityName } from "@/features/cities/useCityName";
@@ -45,10 +45,11 @@ const box = "rounded-xl border border-line bg-paper";
 const control =
   "flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-2.5 font-semibold hover:bg-wash aria-pressed:bg-ink aria-pressed:text-white";
 
-export function MapView({ city: slug }: { city: string }) {
+export function MapView({ city: slug, name }: { city: string; /** The name of the city in the API. */ name?: string }) {
   const t = useMessages(mapMessages);
-  const city = useCity(slug);
-  const cityName = useCityName()({ slug });
+  const { data: areas, error, reload } = useApi<MapArea[]>(`/cities/${slug}/map`);
+  const city = useCity(slug, areas);
+  const cityName = useCityName()({ slug, name });
   const nameOf = usePlaceName();
   const locale = useLocale();
   const pwa = useMessages(pwaMessages);
@@ -57,7 +58,6 @@ export function MapView({ city: slug }: { city: string }) {
   const [time, setTime] = useState<Time>("day");
   const place = useSelectedPlace(city);
   const phone = usePhone();
-  const { data: areas, error, reload } = useApi<MapArea[]>(`/cities/${slug}/map`);
 
   // Without cats the map still works, so a failure here stays quiet.
   const { data: loadedCats } = useApi<Cat[]>(`/cities/${slug}/cats`);
@@ -92,29 +92,32 @@ export function MapView({ city: slug }: { city: string }) {
     return () => clearTimeout(timer);
   }, [ready, slug, locale]);
 
+  const nameOfPlace = useCallback((place: string) => nameOf({ city_slug: slug, neighborhood_slug: place, neighborhood_name: areas?.find((area) => area.slug === place)?.name }), [nameOf, slug, areas]);
   function choose(place: string, open: boolean) {
     if (editing) setPicked(place);
     else if (open) showPlace(slug, place);
-    else toast(t.locked(nameOf({ city_slug: slug, neighborhood_slug: place })));
+    else toast(t.locked(nameOfPlace(place)));
   }
 
   // By name, like the list of neighbourhoods. A locked place steps to the open ones around its name.
   const steps = useMemo(() => {
     if (!areas || !place) return null;
-    const named = (slugOf: string) => ({ slug: slugOf, name: nameOf({ city_slug: slug, neighborhood_slug: slugOf }) });
+    const named = (slugOf: string) => ({ slug: slugOf, name: nameOfPlace(slugOf) });
     const list = [...new Set([place.slug, ...areas.filter((area) => area.status === "open").map((area) => area.slug)])].map(named).sort((a, b) => a.name.localeCompare(b.name, locale));
     const sides = around(list, list.findIndex((one) => one.slug === place.slug));
     const step = ({ slug: to, name }: { slug: string; name: string }) => ({ name, go: () => showPlace(slug, to, { step: true }) });
     return sides && { previous: step(sides[0]), next: step(sides[1]) };
-  }, [areas, place, slug, nameOf, locale]);
+  }, [areas, place, slug, nameOfPlace, locale]);
 
-  if (!areas) {
+  if (!areas?.length) {
     return (
       <div className={error ? "page" : "h-full"}>
-        {!error ? (
+        {!error && !areas ? (
           <Loading fill />
-        ) : error instanceof ApiError && error.code === "not_found" ? (
-          <EmptyState title={t.closed(cityName)} />
+        ) : !error || (error instanceof ApiError && error.code === "not_found") ? (
+          <EmptyState title={t.closed(cityName)}>
+            <ButtonLink href="/cities">{t.otherCities}</ButtonLink>
+          </EmptyState>
         ) : (
           <LoadError error={error} retry={reload} />
         )}
@@ -146,7 +149,7 @@ export function MapView({ city: slug }: { city: string }) {
           controls={(camera) => (
             <>
               <div className="absolute start-3 top-3 z-10 md:start-5 md:top-5">
-                <CityMenu city={slug} />
+                <CityMenu city={slug} name={name} />
               </div>
               {savedAt && (
                 <p role="status" className="absolute end-3 top-3 z-10 flex min-h-11 max-w-[calc(100%-164px)] items-center gap-2 rounded-xl border border-sun bg-paper px-3 py-1.5 text-sm leading-snug md:end-5 md:top-5">
@@ -156,7 +159,7 @@ export function MapView({ city: slug }: { city: string }) {
                   </span>
                 </p>
               )}
-              {editing ? <EditCard city={slug} area={areas.find((one) => one.slug === picked)} onChanged={reload} onDone={toggleEditing} /> : <Legend time={time} hidden={place !== null} />}
+              {editing ? <EditCard city={slug} area={areas.find((one) => one.slug === picked)} onChanged={reload} onDone={toggleEditing} /> : <Legend time={time} hidden={place !== null} tiles={!hasMap(slug)} />}
               <div className="absolute bottom-[calc(var(--covered)+28px)] end-3 flex flex-wrap items-end justify-end gap-2 md:end-5">
                 <div role="group" aria-label={t.time} className={`flex p-1 ${box}`}>
                   <button type="button" aria-pressed={time === "day"} onClick={() => setTime("day")} className={control}>
@@ -201,7 +204,7 @@ function CatNotHere({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Legend({ time, hidden }: { time: Time; hidden: boolean }) {
+function Legend({ time, hidden, tiles }: { time: Time; hidden: boolean; /** The city has no drawn map. */ tiles: boolean }) {
   const t = useMessages(mapMessages);
   const format = useFormat();
   return (
@@ -226,6 +229,7 @@ function Legend({ time, hidden }: { time: Time; hidden: boolean }) {
         </svg>
         {t.dots}
       </span>
+      {tiles && <span className="max-w-60">{t.tiles}</span>}
     </div>
   );
 }

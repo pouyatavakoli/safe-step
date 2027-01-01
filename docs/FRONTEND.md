@@ -53,6 +53,7 @@ Names and slugs are unique inside one city, so a neighbourhood is always a pair:
 - The outlines come from OpenStreetMap, under the ODbL licence. Every map must show "© OpenStreetMap contributors".
 - Shared borders were simplified together, so neighbouring tiles have no gaps between them.
 - Points are already projected to board units, with north at the top. They are not latitude and longitude.
+- A city without a shape file, such as one that an admin added, gets a six-sided tile for each neighbourhood from `features/map/tiles.ts`. The tiles are in order of name and the map says that they do not show where places are. Names come from `name` in the answer of the API. Give `useCity` the areas of such a city.
 - `slug` joins a shape to a neighbourhood in the API. When two places in one city share a name, the slug ends with the district number.
 - `land` only chooses the colour and drawings of a tile. It says nothing about safety.
 

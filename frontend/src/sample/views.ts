@@ -92,7 +92,7 @@ export function score(store: Store, area: StoredArea): Score {
   };
 }
 
-export const mapArea = (store: Store, a: StoredArea): MapArea => ({ id: a.id, slug: a.slug, status: a.status, score: a.status === "open" ? score(store, a) : null });
+export const mapArea = (store: Store, a: StoredArea): MapArea => ({ id: a.id, slug: a.slug, name: a.name, status: a.status, score: a.status === "open" ? score(store, a) : null });
 
 export const scoreOf = (c: StoredContent) => c.base_score + [...c.votes.values()].reduce<number>((sum, v) => sum + v, 0);
 

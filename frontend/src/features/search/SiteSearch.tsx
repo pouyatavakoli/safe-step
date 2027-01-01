@@ -4,7 +4,7 @@ import { ArrowRightIcon, BuildingOffice2Icon, ClockIcon, HeartIcon, LockClosedIc
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Marked, SearchField } from "@/components/SearchField";
-import { citiesByName, cityName, cityOnMap, cityPath, mappedCities, placeName, placePath, searchPlaces } from "@/features/cities/cities";
+import { citiesByName, cityName, cityOnMap, cityPath, hasMap, knownCities, placeName, placePath, searchPlaces } from "@/features/cities/cities";
 import { showPlace } from "@/features/map/useSelectedPlace";
 import { api } from "@/lib/api";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
@@ -18,20 +18,29 @@ const most = { cities: 3, places: 6, cats: 4 };
 type Row = { key: string; run: () => void; icon: ReactNode; text: ReactNode; note?: ReactNode };
 type Group = { title: string; rows: Row[] };
 
-/** Which neighbourhoods are open, in every city that has a map. A city that is not open has none. */
-function useOpenPlaces(wanted: boolean) {
-  const [open, setOpen] = useState<ReadonlySet<string> | null>(null);
+/** The open neighbourhoods of every open city as "city/place", each with the name that the API stores. */
+function useOpenPlaces(cities: readonly City[] | undefined) {
+  const [open, setOpen] = useState<ReadonlyMap<string, string | undefined> | null>(null);
   useEffect(() => {
-    if (!wanted) return;
+    if (!cities) return;
     let left = false;
-    void Promise.all(mappedCities.map((city) => api.get<MapArea[]>(`/cities/${city}/map`).then((areas) => areas.filter((area) => area.status === "open").map((area) => `${city}/${area.slug}`), () => []))).then((lists) => {
-      if (!left) setOpen(new Set(lists.flat()));
+    const openCities = cities.filter((city) => city.status === "open");
+    void Promise.all(openCities.map(({ slug }) => api.get<MapArea[]>(`/cities/${slug}/map`).then((areas) => areas.filter((area) => area.status === "open").map((area) => [`${slug}/${area.slug}`, area.name] as const), () => []))).then((lists) => {
+      if (!left) setOpen(new Map(lists.flat()));
     });
     return () => {
       left = true;
     };
-  }, [wanted]);
+  }, [cities]);
   return open;
+}
+
+/** Neighbourhoods of cities without a map. The site knows their names only from the API. */
+function searchAdded(query: string, places: ReadonlyMap<string, string | undefined>) {
+  return [...places].flatMap(([key, name]) => {
+    const [city, slug] = key.split("/") as [string, string];
+    return !hasMap(city) && matches(query, placeName({ city_slug: city, neighborhood_slug: slug, neighborhood_name: name }, "en")) ? [{ city, slug }] : [];
+  });
 }
 
 /** The search in the header of every page: neighbourhoods and cats in all cities, and the cities themselves. */
@@ -47,8 +56,8 @@ export function SiteSearch() {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [recent, setRecent] = useState<Hit[]>([]);
-  const openPlaces = useOpenPlaces(used);
   const { data: cities } = useApi<City[]>(used ? "/cities" : null);
+  const openPlaces = useOpenPlaces(cities);
   const { data: friends } = useApi<CatFriends>(used ? "/cats/friends" : null);
 
   // On a slow phone people type before the page is ready. This picks up what they wrote.
@@ -87,7 +96,9 @@ export function SiteSearch() {
       <span className="sr-only">{t.locked}</span>
     </span>
   );
-  const nameOf = (hit: Hit) => (hit.kind === "city" ? cityName(hit.city, locale) : hit.kind === "cat" ? hit.name : placeName({ city_slug: hit.city, neighborhood_slug: hit.place }, locale));
+  const nameOfCity = (slug: string) => cityName(slug, locale, cities?.find((city) => city.slug === slug)?.name);
+  const nameOfPlace = (city: string, place: string) => placeName({ city_slug: city, neighborhood_slug: place, neighborhood_name: openPlaces?.get(`${city}/${place}`) }, locale);
+  const nameOf = (hit: Hit) => (hit.kind === "city" ? nameOfCity(hit.city) : hit.kind === "cat" ? hit.name : nameOfPlace(hit.city, hit.place));
   const row = (hit: Hit, old = false): Row => {
     const Icon = old ? ClockIcon : { city: BuildingOffice2Icon, place: MapPinIcon, cat: HeartIcon }[hit.kind];
     const isShut = hit.kind === "city" ? cities && !cityOpen(hit.city) : openPlaces && !openPlaces.has(`${hit.city}/${hit.place}`);
@@ -98,8 +109,8 @@ export function SiteSearch() {
       text: <bdi>{old ? nameOf(hit) : <Marked text={nameOf(hit)} query={query} />}</bdi>,
       note: (
         <>
-          {hit.kind === "place" && cityName(hit.city, locale)}
-          {hit.kind === "cat" && t.in(placeName({ city_slug: hit.city, neighborhood_slug: hit.place }, locale), cityName(hit.city, locale))}
+          {hit.kind === "place" && nameOfCity(hit.city)}
+          {hit.kind === "cat" && t.in(nameOfPlace(hit.city, hit.place), nameOfCity(hit.city))}
           {isShut && lock}
         </>
       ),
@@ -109,8 +120,8 @@ export function SiteSearch() {
   const typed = query.trim();
   const groups: Group[] = [];
   if (typed) {
-    const foundCities = citiesByName(typed).filter((slug) => !cities || cities.some((city) => city.slug === slug));
-    const all = searchPlaces(typed);
+    const foundCities = citiesByName(typed, cities ?? knownCities);
+    const all = [...searchPlaces(typed), ...searchAdded(typed, openPlaces ?? new Map())];
     // The city on the screen first, and places that people can read about before the others.
     const weight = ({ city, slug }: { city: string; slug: string }) => (city === here ? 2 : 0) + (openPlaces?.has(`${city}/${slug}`) ? 1 : 0);
     const places = [...all].sort((a, b) => weight(b) - weight(a));
@@ -121,7 +132,7 @@ export function SiteSearch() {
       if (places.length > most.places) {
         const city = places[0]!.city;
         const count = places.filter((place) => place.city === city).length;
-        rows.push({ key: "all", run: () => go(`/neighborhoods?city=${city}&q=${encodeURIComponent(typed)}`), icon: <ArrowRightIcon className="size-5 shrink-0 text-muted rtl:-scale-x-100" />, text: <span className="font-semibold">{t.all(format.number(count), cityName(city, locale))}</span> });
+        rows.push({ key: "all", run: () => go(`/neighborhoods?city=${city}&q=${encodeURIComponent(typed)}`), icon: <ArrowRightIcon className="size-5 shrink-0 text-muted rtl:-scale-x-100" />, text: <span className="font-semibold">{t.all(format.number(count), nameOfCity(city))}</span> });
       }
       groups.push({ title: t.places, rows });
     }

@@ -17,7 +17,12 @@ export type PermissionKey =
   | "admins.manage";
 
 /** A neighbourhood. Its slug is unique inside its city only. */
-export type PlaceRef = { city_slug: string; neighborhood_slug: string };
+export type PlaceRef = {
+  city_slug: string;
+  neighborhood_slug: string;
+  /** The name that the API stores. The site has better ones for the cities it has a map of. */
+  neighborhood_name?: string;
+};
 
 /** Without a city it works everywhere. */
 export type Permission = { id: number; key: PermissionKey; city_id: number | null; city_slug: string | null };
@@ -62,7 +67,7 @@ export type Score = {
   rating_count: number;
 };
 
-export type MapArea = { id: number; slug: string; status: PlaceStatus; score: Score | null };
+export type MapArea = { id: number; slug: string; name?: string; status: PlaceStatus; score: Score | null };
 
 export type Rating = {
   overall: number;
