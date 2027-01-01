@@ -159,7 +159,10 @@ export function MapView({ city: slug, name }: { city: string; /** The name of th
                   </span>
                 </p>
               )}
-              {editing ? <EditCard city={slug} area={areas.find((one) => one.slug === picked)} onChanged={reload} onDone={toggleEditing} /> : <Legend time={time} hidden={place !== null} tiles={!hasMap(slug)} />}
+              {editing ? <EditCard city={slug} area={areas.find((one) => one.slug === picked)} onChanged={reload} onDone={toggleEditing} /> : <Legend time={time} hidden={place !== null} />}
+              {!editing && !hasMap(slug) && (
+                <p className={`absolute start-3 max-w-[calc(100%-24px)] px-3.5 py-2 text-sm text-muted max-md:top-[124px] md:start-5 md:top-[76px] [@media(max-height:480px)]:hidden ${box} ${place ? "max-md:hidden" : ""}`}>{t.tiles}</p>
+              )}
               <div className="absolute bottom-[calc(var(--covered)+28px)] end-3 flex flex-wrap items-end justify-end gap-2 md:end-5">
                 <div role="group" aria-label={t.time} className={`flex p-1 ${box}`}>
                   <button type="button" aria-pressed={time === "day"} onClick={() => setTime("day")} className={control}>
@@ -204,7 +207,7 @@ function CatNotHere({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Legend({ time, hidden, tiles }: { time: Time; hidden: boolean; /** The city has no drawn map. */ tiles: boolean }) {
+function Legend({ time, hidden }: { time: Time; hidden: boolean }) {
   const t = useMessages(mapMessages);
   const format = useFormat();
   return (
@@ -229,7 +232,6 @@ function Legend({ time, hidden, tiles }: { time: Time; hidden: boolean; /** The 
         </svg>
         {t.dots}
       </span>
-      {tiles && <span className="max-w-60">{t.tiles}</span>}
     </div>
   );
 }

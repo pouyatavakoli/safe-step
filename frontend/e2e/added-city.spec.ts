@@ -18,14 +18,21 @@ async function openIsfahan(page: Page) {
   await page.route(/\/api\/cities\/isfahan\/neighborhoods\/old-town$/, (route) => route.fulfill({ json: { ...areas[0]!, city_slug: "isfahan", safety: [], my_rating: null } satisfies NeighborhoodDetail }));
 }
 
-test("a city without shapes works for visitors", async ({ page, isMobile }) => {
+test("a city without shapes works for visitors", async ({ page }) => {
   await openIsfahan(page);
   await page.goto("/cities");
   await page.getByRole("link", { name: /Isfahan/ }).click();
   await expect(page).toHaveURL(/\/isfahan$/);
   await expect(page.getByRole("button", { name: /^Old Town, not enough ratings yet/ })).toBeAttached();
   await expect(page.getByRole("contentinfo")).toHaveCount(0);
-  if (!isMobile) await expect(page.getByText("These tiles do not show where the neighbourhoods are.")).toBeVisible();
+  const note = page.getByText("These tiles do not show where the neighbourhoods are.");
+  await expect(note).toBeVisible();
+  // Nothing lies over either end of it.
+  const inSight = await note.evaluate((element) => {
+    const { left, right, top, height } = element.getBoundingClientRect();
+    return [left + 12, right - 12].map((x) => document.elementFromPoint(x, top + height / 2) === element);
+  });
+  expect(inSight).toEqual([true, true]);
 
   await page.getByRole("combobox", { name: "Search places and cats" }).fill("old tow");
   await page.getByRole("option", { name: /^Old Town/ }).first().click();
