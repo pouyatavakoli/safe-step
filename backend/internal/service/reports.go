@@ -76,17 +76,23 @@ func (s *Service) Overview(actorID uint) (Overview, error) {
 // activityNames says how the admin area calls the actions of the moderation
 // log. It leaves out the other actions.
 var activityNames = map[string]string{
-	"content_removed":     "removed",
-	"content_restored":    "restored",
-	"report_upheld":       "removed",
-	"report_dismissed":    "dismissed",
-	"user_banned":         "banned",
-	"ban_lifted":          "unbanned",
-	"admin_removed":       "removed_admin",
-	"neighborhood_opened": "opened",
-	"neighborhood_locked": "locked",
-	"city_opened":         "opened",
-	"city_locked":         "locked",
+	"content_removed":      "removed",
+	"content_restored":     "restored",
+	"report_upheld":        "removed",
+	"report_dismissed":     "dismissed",
+	"user_banned":          "banned",
+	"ban_lifted":           "unbanned",
+	"admin_removed":        "removed_admin",
+	"neighborhood_opened":  "opened",
+	"neighborhood_locked":  "locked",
+	"neighborhood_added":   "added",
+	"neighborhood_renamed": "renamed_place",
+	"neighborhood_deleted": "deleted",
+	"city_opened":          "opened",
+	"city_locked":          "locked",
+	"city_added":           "added",
+	"city_renamed":         "renamed_place",
+	"city_deleted":         "deleted",
 }
 
 const activityLimit = 8

@@ -38,6 +38,7 @@ type scoreResponse struct {
 type mapAreaResponse struct {
 	ID     uint           `json:"id"`
 	Slug   string         `json:"slug"`
+	Name   string         `json:"name"`
 	Status string         `json:"status"`
 	Score  *scoreResponse `json:"score"`
 }
@@ -135,6 +136,7 @@ func (p *placesAPI) mapAreas(w http.ResponseWriter, r *http.Request) {
 		response = append(response, mapAreaResponse{
 			ID:     area.Neighborhood.ID,
 			Slug:   area.Neighborhood.Slug,
+			Name:   area.Neighborhood.Name,
 			Status: area.Neighborhood.Status,
 			Score:  score,
 		})
@@ -220,6 +222,7 @@ func (p *placesAPI) writeNeighborhood(w http.ResponseWriter, r *http.Request, id
 		mapAreaResponse: mapAreaResponse{
 			ID:     detail.Neighborhood.ID,
 			Slug:   detail.Neighborhood.Slug,
+			Name:   detail.Neighborhood.Name,
 			Status: "open",
 			Score:  newScoreResponse(detail.Score),
 		},

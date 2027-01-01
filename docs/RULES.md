@@ -83,6 +83,9 @@ A guest can see the city list, the map and content in open cities without loggin
 ## Cities
 A locked city is listed but its neighbourhoods cannot be opened, rated or written in.
 A locked neighbourhood stays on the map without a score, and cannot be opened, rated or written in either.
+Admins can add, rename and delete neighbourhoods in a locked city too. A city needs at least one before it can open.
+New cities and neighbourhoods start locked. Their address names never change.
+A neighbourhood with ratings, posts or cats cannot be deleted, only locked. A city can be deleted while it has no neighbourhoods and no admin ever had a permission for it.
 
 ## Permissions
 | Key | Can be limited to a city |
