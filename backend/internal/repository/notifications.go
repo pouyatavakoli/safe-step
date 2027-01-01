@@ -3,7 +3,19 @@ package repository
 import (
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
+
+// LockRecipient keeps the account of a user from being deleted until the
+// transaction ends, and reports whether that happened before. People who are
+// notified at the same moment never wait for each other, because this lock is
+// shared. So notify may come last, and in any order.
+func LockRecipient(tx *gorm.DB, userID uint) (deleted bool, err error) {
+	var user models.User
+	err = tx.Unscoped().Clauses(clause.Locking{Strength: "KEY SHARE"}).
+		Select("id", "deleted_at").First(&user, userID).Error
+	return user.DeletedAt.Valid, err
+}
 
 func CreateNotification(tx *gorm.DB, notification *models.Notification) error {
 	return tx.Create(notification).Error

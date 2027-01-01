@@ -558,3 +558,225 @@ func TestNeighbors_Titles(t *testing.T) {
 		t.Fatalf("previous = %+v; want the title", previous)
 	}
 }
+
+func TestReply_NotifiesParentAndTop(t *testing.T) {
+	db := testDB(t)
+	s := testService(db)
+
+	rootAuthor, area := contentPlace(t, db, "open")
+	parentAuthor := testutil.User(t, db)
+	replier := testutil.User(t, db)
+
+	root := models.Content{
+		Kind:           models.ContentKindReview,
+		AuthorID:       rootAuthor.ID,
+		NeighborhoodID: area.ID,
+		Title:          "Root",
+		Body:           "Body",
+		Status:         models.ContentStatusVisible,
+	}
+	requireNoError(t, db.Create(&root).Error)
+
+	parent, err := s.Reply(parentAuthor.ID, root.ID, "Parent reply")
+	requireNoError(t, err)
+
+	_, err = s.Reply(replier.ID, parent.ID, "Nested reply")
+	requireNoError(t, err)
+
+	var notifications []models.Notification
+	requireNoError(t, db.
+		Where("content_id = ? AND actor_id = ? AND kind = ?", root.ID, replier.ID, "reply").
+		Order("user_id").
+		Find(&notifications).Error)
+
+	if len(notifications) != 2 {
+		t.Fatalf("notifications = %d, want 2", len(notifications))
+	}
+
+	for i, recipientID := range []uint{rootAuthor.ID, parentAuthor.ID} {
+		n := notifications[i]
+
+		if n.UserID != recipientID ||
+			n.Kind != "reply" ||
+			n.ActorID == nil ||
+			*n.ActorID != replier.ID ||
+			n.ContentID == nil ||
+			*n.ContentID != root.ID ||
+			n.NeighborhoodID == nil ||
+			*n.NeighborhoodID != area.ID ||
+			n.Text != "Nested reply" {
+			t.Fatalf("notification %d = %+v", i, n)
+		}
+	}
+
+	_, err = s.Reply(rootAuthor.ID, root.ID, "Self reply")
+	requireNoError(t, err)
+
+	var count int64
+	requireNoError(t, db.Model(&models.Notification{}).
+		Where("content_id = ? AND actor_id = ? AND kind = ?", root.ID, rootAuthor.ID, "reply").
+		Count(&count).Error)
+
+	if count != 0 {
+		t.Fatalf("self-reply notifications = %d, want 0", count)
+	}
+}
+
+func TestReply_NotificationFailureRollsBack(t *testing.T) {
+	db := testDB(t)
+	s := testService(db)
+
+	owner, area := contentPlace(t, db, "open")
+	replier := testutil.User(t, db)
+
+	root := models.Content{
+		Kind:           models.ContentKindReview,
+		AuthorID:       owner.ID,
+		NeighborhoodID: area.ID,
+		Title:          "Root",
+		Body:           "Body",
+		Status:         models.ContentStatusVisible,
+	}
+	requireNoError(t, db.Create(&root).Error)
+
+	requireNoError(t, db.Exec(`
+		CREATE FUNCTION reject_reply_notification() RETURNS trigger AS $$
+		BEGIN
+			IF NEW.kind = 'reply' THEN
+				RAISE EXCEPTION 'reject reply notification';
+			END IF;
+			RETURN NEW;
+		END;
+		$$ LANGUAGE plpgsql
+	`).Error)
+
+	requireNoError(t, db.Exec(`
+		CREATE TRIGGER reject_reply_notification
+		BEFORE INSERT ON notifications
+		FOR EACH ROW
+		EXECUTE FUNCTION reject_reply_notification()
+	`).Error)
+
+	_, err := s.Reply(replier.ID, root.ID, "Should roll back")
+	if err == nil {
+		t.Fatal("Reply succeeded despite notification failure")
+	}
+
+	var replyCount int64
+	requireNoError(t, db.Model(&models.Content{}).
+		Where("parent_id = ? AND body = ?", root.ID, "Should roll back").
+		Count(&replyCount).Error)
+
+	if replyCount != 0 {
+		t.Fatalf("reply count = %d, want 0", replyCount)
+	}
+}
+
+func TestReply_NotificationText(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{"short", "Thanks for sharing"},
+		{"long", strings.Repeat("a", 160)},
+		{"persian", strings.Repeat("سلام", 40)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := testDB(t)
+			s := testService(db)
+
+			author, area := contentPlace(t, db, "open")
+			replier := testutil.User(t, db)
+
+			post := models.Content{
+				Kind:           models.ContentKindReview,
+				NeighborhoodID: area.ID,
+				Title:          "Post",
+				Body:           "Body",
+			}
+			requireNoError(t, createReview(s, author.ID, &post))
+
+			_, err := s.Reply(replier.ID, post.ID, tc.body)
+			requireNoError(t, err)
+
+			var notification models.Notification
+			requireNoError(t, db.Where("user_id = ? AND content_id = ?", author.ID, post.ID).
+				First(&notification).Error)
+			runes := []rune(tc.body)
+			if len(runes) > 140 {
+				runes = runes[:140]
+			}
+
+			if notification.Text != string(runes) {
+				t.Fatalf("notification text = %q, want %q", notification.Text, string(runes))
+			}
+		})
+	}
+}
+
+func TestReply_DeduplicatesRecipients(t *testing.T) {
+	db := testDB(t)
+	s := testService(db)
+
+	author, area := contentPlace(t, db, "open")
+	replier := testutil.User(t, db)
+
+	post := models.Content{
+		Kind:           models.ContentKindReview,
+		AuthorID:       author.ID,
+		NeighborhoodID: area.ID,
+		Title:          "Post",
+		Body:           "Body",
+		Status:         models.ContentStatusVisible,
+	}
+	requireNoError(t, db.Create(&post).Error)
+
+	parent, err := s.Reply(author.ID, post.ID, "My comment")
+	requireNoError(t, err)
+
+	_, err = s.Reply(replier.ID, parent.ID, "Nested reply")
+	requireNoError(t, err)
+
+	var notifications []models.Notification
+	requireNoError(t, db.Where(
+		"user_id = ? AND actor_id = ? AND content_id = ? AND kind = ?",
+		author.ID, replier.ID, post.ID, "reply",
+	).Find(&notifications).Error)
+
+	if len(notifications) != 1 {
+		t.Fatalf("notifications = %d, want 1", len(notifications))
+	}
+
+	if notifications[0].Text != "Nested reply" {
+		t.Fatalf("notification text = %q, want Nested reply", notifications[0].Text)
+	}
+}
+
+func TestReply_NoSelfNotify(t *testing.T) {
+	db := testDB(t)
+	s := testService(db)
+
+	author, area := contentPlace(t, db, "open")
+
+	post := models.Content{
+		Kind:           models.ContentKindReview,
+		AuthorID:       author.ID,
+		NeighborhoodID: area.ID,
+		Title:          "Post",
+		Body:           "Body",
+		Status:         models.ContentStatusVisible,
+	}
+	requireNoError(t, db.Create(&post).Error)
+
+	_, err := s.Reply(author.ID, post.ID, "My own reply")
+	requireNoError(t, err)
+
+	var count int64
+	requireNoError(t, db.Model(&models.Notification{}).
+		Where("user_id = ? AND kind = ?", author.ID, "reply").
+		Count(&count).Error)
+
+	if count != 0 {
+		t.Fatalf("self-reply notifications = %d, want 0", count)
+	}
+}

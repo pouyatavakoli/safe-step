@@ -5,6 +5,7 @@ import (
 
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // CityScope says in which cities somebody may do something.
@@ -131,19 +132,26 @@ func ListReports(tx *gorm.DB, filter ReportFilter, limit, offset int) ([]ReportR
 
 // DecideReports stores a decision on a report. When it is upheld, that also
 // answers the other open reports about the same thing.
-func DecideReports(tx *gorm.DB, report models.Report, status string, actorID uint, now time.Time) error {
-	query := tx.Model(&models.Report{})
-	if status == "upheld" {
+func DecideReports(tx *gorm.DB, report models.Report, status string, actorID uint, now time.Time) ([]models.Report, error) {
+	reports := make([]models.Report, 0)
+
+	query := tx.Model(&reports).Clauses(clause.Returning{})
+
+	if status == "upheld" && report.Status == "open" {
 		query = query.Where(`id = ? OR (status = 'open' AND content_id IS NOT DISTINCT FROM ?
-			AND target_user_id IS NOT DISTINCT FROM ?)`, report.ID, report.ContentID, report.TargetUserID)
+			AND target_user_id IS NOT DISTINCT FROM ?)`,
+			report.ID, report.ContentID, report.TargetUserID)
 	} else {
 		query = query.Where("id = ?", report.ID)
 	}
-	return query.Updates(map[string]any{
+
+	err := query.Updates(map[string]any{
 		"status":         status,
 		"resolved_by_id": actorID,
 		"resolved_at":    now,
 	}).Error
+
+	return reports, err
 }
 
 // ActivityRow is one entry of the moderation log. The slugs are nil when it has

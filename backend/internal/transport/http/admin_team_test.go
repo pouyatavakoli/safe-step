@@ -55,10 +55,7 @@ func getTeamApplication(t *testing.T, svc *service.Service, id uint) models.Admi
 
 func assertDecisionLogged(t *testing.T, svc *service.Service, actorID, targetID uint, action string) {
 	t.Helper()
-	// Notifications are added by T111 (model and service.Notify) and wired into
-	// service decisions by T112 (issue #214, item 17), so until then the decision
-	// record is the persisted decision on the application plus this log entry
-	// aimed at the applicant, as in T105's report decisions.
+
 	var count int64
 	if err := svc.DB.Model(&models.ModerationAction{}).
 		Where("actor_id = ? AND target_user_id = ? AND action = ?", actorID, targetID, action).

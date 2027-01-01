@@ -111,6 +111,7 @@ func TestNotify_DeletedAccount(t *testing.T) {
 		t.Fatalf("notifications for deleted account = %d; want 0", count)
 	}
 }
+
 func TestNotify_NonexistentUser(t *testing.T) {
 	db := testDB(t)
 	s := testService(db)
@@ -455,7 +456,10 @@ func TestNotify_ConcurrentAccountDeletion(t *testing.T) {
 	deleteTx := db.Begin()
 	requireNoError(t, deleteTx.Error)
 
-	requireNoError(t, repository.LockUserModeration(deleteTx, recipient.ID))
+	if err := repository.DeleteUser(deleteTx, recipient.ID, time.Now()); err != nil {
+		_ = deleteTx.Rollback()
+		t.Fatalf("delete user: %v", err)
+	}
 
 	result := make(chan error, 1)
 	started := make(chan struct{})
@@ -478,11 +482,6 @@ func TestNotify_ConcurrentAccountDeletion(t *testing.T) {
 		_ = deleteTx.Rollback()
 		t.Fatalf("notification finished while deletion lock was held: %v", err)
 	case <-time.After(150 * time.Millisecond):
-	}
-
-	if err := repository.DeleteUser(deleteTx, recipient.ID, time.Now()); err != nil {
-		_ = deleteTx.Rollback()
-		t.Fatalf("delete user: %v", err)
 	}
 
 	requireNoError(t, deleteTx.Commit().Error)
@@ -797,6 +796,7 @@ func TestNotify_PreservesText(t *testing.T) {
 		t.Fatalf("text = %q; want %q", items[0].Text, original)
 	}
 }
+
 func TestNotify_NULDoesNotAbortTransaction(t *testing.T) {
 	db := testDB(t)
 	s := testService(db)
@@ -827,5 +827,70 @@ func TestNotify_NULDoesNotAbortTransaction(t *testing.T) {
 
 	if count != 1 {
 		t.Fatalf("notifications = %d; want 1", count)
+	}
+}
+
+func TestResolve_NotifiesWriterOnCommentRemoval(t *testing.T) {
+	db := testDB(t)
+	s := testService(db)
+
+	owner := testutil.Owner(t, db)
+	postAuthor, area := contentPlace(t, db, "open")
+	commentAuthor := testutil.User(t, db)
+	reporter := testutil.User(t, db)
+
+	post := models.Content{
+		Kind:           models.ContentKindReview,
+		NeighborhoodID: area.ID,
+		Title:          "Original post",
+		Body:           "Body",
+	}
+	requireNoError(t, createReview(s, postAuthor.ID, &post))
+
+	comment, err := s.Reply(commentAuthor.ID, post.ID, "Reported comment")
+	requireNoError(t, err)
+
+	requireNoError(t, s.Report(reporter.ID, comment.ID, "Spam", ""))
+
+	var report models.Report
+	requireNoError(t, db.Where("content_id = ?", comment.ID).
+		First(&report).Error)
+
+	requireNoError(t, s.Resolve(owner.ID, report.ID, true))
+
+	var updated models.Content
+	requireNoError(t, db.First(&updated, comment.ID).Error)
+
+	if updated.Status != models.ContentStatusRemoved {
+		t.Fatalf("comment status = %q, want removed", updated.Status)
+	}
+
+	var notifications []models.Notification
+	requireNoError(t, db.Where(
+		"user_id = ? AND kind = ?",
+		commentAuthor.ID, "post_removed",
+	).Find(&notifications).Error)
+
+	if len(notifications) != 1 {
+		t.Fatalf("writer notifications = %d, want 1", len(notifications))
+	}
+
+	n := notifications[0]
+	if n.ContentID == nil ||
+		*n.ContentID != comment.ID ||
+		n.NeighborhoodID == nil ||
+		*n.NeighborhoodID != area.ID ||
+		n.Text != report.Reason ||
+		n.ActorID != nil {
+		t.Fatalf("invalid removal notification: %+v", n)
+	}
+
+	var leaked int64
+	requireNoError(t, db.Model(&models.Notification{}).
+		Where("user_id = ? AND kind = ?", commentAuthor.ID, "report_upheld").
+		Count(&leaked).Error)
+
+	if leaked != 0 {
+		t.Fatalf("report identity leaked through %d notifications", leaked)
 	}
 }

@@ -38,6 +38,8 @@ type NotificationItem struct {
 	Post      *NotificationPost  `json:"post"`
 }
 
+// notify stores a notification in the transaction of what it is about. A deleted
+// account gets none.
 func (s *Service) notify(tx *gorm.DB, notification models.Notification) error {
 	if tx == nil || notification.UserID == 0 {
 		return ErrInvalid
@@ -68,15 +70,12 @@ func (s *Service) notify(tx *gorm.DB, notification models.Notification) error {
 	if notification.Kind != "reply" {
 		notification.ActorID = nil
 	}
-	if err := repository.LockUserModeration(tx, notification.UserID); err != nil {
-		return mapDBError(err)
-	}
 
-	var recipient models.User
-	if err := tx.Unscoped().First(&recipient, notification.UserID).Error; err != nil {
+	deleted, err := repository.LockRecipient(tx, notification.UserID)
+	if err != nil {
 		return mapDBError(err)
 	}
-	if recipient.DeletedAt.Valid {
+	if deleted {
 		return nil
 	}
 
