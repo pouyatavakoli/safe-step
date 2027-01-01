@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -299,5 +300,24 @@ func TestMapAreas_SearchAndScores(t *testing.T) {
 	requireNoError(t, err)
 	if len(got) != 0 {
 		t.Fatalf("locked city neighborhood leaked: %#v (id %d)", got, hidden.ID)
+	}
+}
+
+func TestSetNeighborhoodsStatus_TooManyOrTooLarge(t *testing.T) {
+	tx := testDB(t)
+	s := testService(tx)
+	owner := testutil.Owner(t, tx)
+	city := testutil.City(t, tx, "open")
+	area := testutil.Neighborhood(t, tx, city)
+	many := make([]uint, 70_000)
+	for i := range many {
+		many[i] = uint(i + 1)
+	}
+	requireErrorIs(t, s.SetNeighborhoodsStatus(owner.ID, city.Slug, many, "locked"), ErrInvalid)
+	requireErrorIs(t, s.SetNeighborhoodsStatus(owner.ID, city.Slug, []uint{area.ID, math.MaxUint64}, "locked"), ErrInvalid)
+	var stored models.Neighborhood
+	requireNoError(t, tx.First(&stored, area.ID).Error)
+	if stored.Status != area.Status {
+		t.Fatalf("status = %s; want %s", stored.Status, area.Status)
 	}
 }

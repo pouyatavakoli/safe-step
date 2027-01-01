@@ -262,7 +262,7 @@ func TestMigrate_LegacyAdminTransfer(t *testing.T) {
 			AppointedAt   *string
 			RemovedAt     *string
 		}
-		if err := db.Raw("SELECT is_admin,is_owner,appointed_by_id,appointed_at::text,removed_at::text FROM users WHERE id=?", tc.id).Scan(&got).Error; err != nil {
+		if err := db.Raw("SELECT is_admin,is_owner,appointed_by_id,(appointed_at AT TIME ZONE 'UTC')::text || '+00' AS appointed_at,(removed_at AT TIME ZONE 'UTC')::text || '+00' AS removed_at FROM users WHERE id=?", tc.id).Scan(&got).Error; err != nil {
 			t.Fatal(err)
 		}
 		if got.IsAdmin != tc.admin || got.IsOwner == nil || *got.IsOwner != tc.owner {
@@ -330,7 +330,7 @@ func TestMigrate_LegacyTransferRollback(t *testing.T) {
 			AppointedAt   *string
 			RemovedAt     *string
 		}
-		if err := db.Raw("SELECT is_owner,appointed_by_id,appointed_at::text,removed_at::text FROM admins WHERE user_id=?", tc.id).Scan(&got).Error; err != nil {
+		if err := db.Raw("SELECT is_owner,appointed_by_id,(appointed_at AT TIME ZONE 'UTC')::text || '+00' AS appointed_at,(removed_at AT TIME ZONE 'UTC')::text || '+00' AS removed_at FROM admins WHERE user_id=?", tc.id).Scan(&got).Error; err != nil {
 			t.Fatalf("read rolled back legacy row %d: %v", tc.id, err)
 		}
 		if got.IsOwner == nil || *got.IsOwner != tc.owner || !sameUint(got.AppointedByID, tc.appointedBy) || got.AppointedAt == nil || *got.AppointedAt != tc.appointedAt || !sameString(got.RemovedAt, tc.removedAt) {
@@ -374,3 +374,18 @@ func sameString(a, b *string) bool {
 	return *a == *b
 }
 func strPtr(s string) *string { return &s }
+
+func TestConnect_LimitsConnections(t *testing.T) {
+	db, err := database.Connect(os.Getenv("TEST_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if got := pool.Stats().MaxOpenConnections; got != 25 {
+		t.Fatalf("open connections = %d; want at most 25", got)
+	}
+}
