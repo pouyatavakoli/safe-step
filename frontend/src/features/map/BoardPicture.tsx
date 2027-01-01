@@ -18,4 +18,7 @@ export function BoardPicture({ city }: { city: string }) {
   );
 }
 
-const Picture = ({ city, areas }: { city: string; areas: MapArea[] }) => <Board city={useCity(city)} areas={areas} label="" />;
+function Picture({ city: slug, areas }: { city: string; areas: MapArea[] }) {
+  const city = useCity(slug, areas);
+  return city.places.length > 0 && <Board city={city} areas={areas} label="" />;
+}

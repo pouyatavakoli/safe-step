@@ -15,7 +15,7 @@ type Props = { city: string; area: MapArea; /** Called when the status has chang
 /** Opens or locks one neighbourhood, where the admin sees it. The server checks the permission again. */
 function StatusButton({ city, area, onChanged }: Props) {
   const t = useMessages(placeAdminMessages);
-  const name = usePlaceName()({ city_slug: city, neighborhood_slug: area.slug });
+  const name = usePlaceName()({ city_slug: city, neighborhood_slug: area.slug, neighborhood_name: area.name });
   const setStatus = useSetStatus(city, onChanged);
   const [busy, setBusy] = useState(false);
   const open = area.status === "open";
@@ -40,7 +40,7 @@ export function EditCard({ city, area, onChanged, onDone }: Omit<Props, "area"> 
       <div className="min-w-0 flex-1 basis-32" aria-live="polite">
         {area ? (
           <>
-            <strong className="me-2 [overflow-wrap:anywhere]">{nameOf({ city_slug: city, neighborhood_slug: area.slug })}</strong>
+            <strong className="me-2 [overflow-wrap:anywhere]">{nameOf({ city_slug: city, neighborhood_slug: area.slug, neighborhood_name: area.name })}</strong>
             <StatusBadge status={area.status} />
           </>
         ) : (

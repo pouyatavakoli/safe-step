@@ -3,6 +3,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { CatDrawing } from "@/components/Cat";
 import { CatOnTile } from "@/features/cats/CatScene";
+import { hasMap } from "@/features/cities/cities";
 import { useFormat, useLocale, useMessages } from "@/lib/i18n/client";
 import type { Cat as MapCat, MapArea } from "@/lib/types";
 import type { CityMap, Place } from "./city";
@@ -421,7 +422,7 @@ export function Board({ city, areas, cats = noCats, onCat, here = null, label, t
         {tag()}
       </div>
       {controls?.({ zoomIn: () => zoomBy(1.5), zoomOut: () => zoomBy(1 / 1.5), home: goHome, closest, furthest })}
-      {interactive ? (
+      {!hasMap(city.slug) ? null : interactive ? (
         <a href="https://www.openstreetmap.org/copyright" className="credit">
           © OpenStreetMap contributors
         </a>

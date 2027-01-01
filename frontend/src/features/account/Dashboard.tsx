@@ -16,6 +16,7 @@ import { MyCats } from "@/features/cats/MyCats";
 import { contentMessages } from "@/features/content/messages";
 import { Posts } from "@/features/content/PostList";
 import { PlaceShape } from "@/features/map/PlaceShape";
+import { loneTile } from "@/features/map/tiles";
 import { placePath } from "@/features/cities/cities";
 import { useCity } from "@/features/cities/useCity";
 import { useFullPlaceName } from "@/features/map/usePlaceName";
@@ -165,5 +166,5 @@ function MyReplies({ id }: { id: number }) {
 
 function RatedShape({ place }: { place: PlaceRef }) {
   const shape = useCity(place.city_slug).find(place.neighborhood_slug);
-  return shape ? <PlaceShape place={shape} className="h-full w-full" /> : null;
+  return <PlaceShape place={shape ?? loneTile(place.neighborhood_slug)} className="h-full w-full" />;
 }

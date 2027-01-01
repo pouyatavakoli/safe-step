@@ -1,7 +1,8 @@
-import { searchIn, type CityMap } from "@/features/map/city";
+import { makeCity, searchIn, type CityMap } from "@/features/map/city";
+import { bare } from "@/features/map/tiles";
 import type { Locale } from "@/lib/i18n";
 import { matches, searchable } from "@/lib/text";
-import type { PlaceRef } from "@/lib/types";
+import type { City, PlaceRef } from "@/lib/types";
 import names from "./maps/names.json";
 
 /** Every city that has a map. To add one, follow "Add a city" in docs/FRONTEND.md. */
@@ -17,11 +18,11 @@ export const hasMap = (slug: string) => Object.hasOwn(maps, slug);
 /** React reads `status` and `value`. With them, a city that is ready already appears at once. */
 type Loading = Promise<CityMap> & { status?: "fulfilled"; value?: CityMap };
 const loading = new Map<string, Loading>();
-/** Loads the shapes of one city, once. */
+/** Loads the shapes of one city, once. A city that nobody has drawn gives an empty map. */
 export function loadCity(slug: string): Promise<CityMap> {
   const known = loading.get(slug);
   if (known) return known;
-  const city: Loading = maps[slug]!().then((module) => module.default);
+  const city: Loading = hasMap(slug) ? maps[slug]!().then((module) => module.default) : Promise.resolve(makeCity({ slug, places: [], landmarks: [], ...bare }));
   loading.set(slug, city);
   city.then(
     (value) => Object.assign(city, { status: "fulfilled", value }),
@@ -35,8 +36,9 @@ export function loadCity(slug: string): Promise<CityMap> {
 const translated: Partial<Record<Locale, Record<string, string>>> = {
   fa: { tehran: "تهران", hamedan: "همدان", shiraz: "شیراز", isfahan: "اصفهان", tabriz: "تبریز", yazd: "یزد" },
 };
-const capital = (slug: string) => slug.charAt(0).toUpperCase() + slug.slice(1);
-export const cityName = (slug: string, locale: Locale, name = capital(slug)) => translated[locale]?.[slug] ?? name;
+/** "old-town" becomes "Old Town". */
+const titleOf = (slug: string) => slug.split("-").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+export const cityName = (slug: string, locale: Locale, name = titleOf(slug)) => translated[locale]?.[slug] ?? name;
 
 type Names = Record<string, Record<string, [en: string, fa: string, district?: number]>>;
 const namesOf = (city: string) => (names as unknown as Names)[city] ?? {};
@@ -54,8 +56,10 @@ export function searchPlaces(query: string): { city: string; slug: string }[] {
     return (found.length || !rest || rest === text ? found : searchCity(city, rest)).map(({ slug }) => ({ city, slug }));
   });
 }
-/** Finds cities by name in every language, also those without a map. */
-export const citiesByName = (query: string) => Object.keys(translated.fa!).filter((slug) => matches(query, cityName(slug, "en"), cityName(slug, "fa")));
+/** Finds cities by name in every language. */
+export const citiesByName = (query: string, cities: readonly Pick<City, "slug" | "name">[]) => cities.filter(({ slug, name }) => matches(query, cityName(slug, "en", name), cityName(slug, "fa", name))).map(({ slug }) => slug);
+/** The cities that people can find before the API has answered. */
+export const knownCities = Object.keys(translated.fa!).map((slug) => ({ slug, name: titleOf(slug) }));
 /** Finds neighbourhoods by name without loading the shapes of the city. */
 export function searchCity(city: string, query: string) {
   if (!searches.has(city)) searches.set(city, searchIn(Object.entries(namesOf(city)).map(([slug, [en, fa, district]]) => ({ slug, en, fa, district }))));
@@ -64,8 +68,8 @@ export function searchCity(city: string, query: string) {
 
 export const hasPlace = ({ city_slug, neighborhood_slug }: PlaceRef) => Object.hasOwn(namesOf(city_slug), neighborhood_slug);
 /** The name of a neighbourhood, without its shape. */
-export function placeName({ city_slug, neighborhood_slug }: PlaceRef, locale: Locale): string {
-  return namesOf(city_slug)[neighborhood_slug]?.[locale === "fa" ? 1 : 0] ?? neighborhood_slug;
+export function placeName({ city_slug, neighborhood_slug, neighborhood_name }: PlaceRef, locale: Locale): string {
+  return namesOf(city_slug)[neighborhood_slug]?.[locale === "fa" ? 1 : 0] ?? neighborhood_name ?? titleOf(neighborhood_slug);
 }
 
 /* Addresses */
@@ -76,8 +80,12 @@ export const catOnMap = (cat: { id: number; city_slug: string }) => `/${cat.city
 /** The start of every API request about one neighbourhood. */
 export const placeApi = ({ city_slug, neighborhood_slug }: PlaceRef) => `/cities/${city_slug}/neighborhoods/${neighborhood_slug}`;
 export const samePlace = (a: PlaceRef, b: PlaceRef) => a.city_slug === b.city_slug && a.neighborhood_slug === b.neighborhood_slug;
+/** The first part of every address that is a page of its own. No city can be there. A test compares it with the pages. */
+export const pages = ["about", "account", "admin", "api", "cats", "cities", "forgot-password", "help", "login", "neighborhoods", "notifications", "offline", "posts", "privacy", "register", "reset-password", "rules", "share", "terms", "users", "verify-email"];
+/** What the API accepts as the address name of a city. */
+export const isCitySlug = (slug: string) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) && !pages.includes(slug);
 /** The city whose map this address shows. */
-export const cityOnMap = (path: string) => (hasMap(path.slice(1)) ? path.slice(1) : null);
+export const cityOnMap = (path: string) => (isCitySlug(path.slice(1)) ? path.slice(1) : null);
 
 export const cityCookie = "city";
 /** The map opens in this city next time. */
