@@ -262,7 +262,7 @@ func TestMigrate_LegacyAdminTransfer(t *testing.T) {
 			AppointedAt   *string
 			RemovedAt     *string
 		}
-		if err := db.Raw("SELECT is_admin,is_owner,appointed_by_id,appointed_at::text,removed_at::text FROM users WHERE id=?", tc.id).Scan(&got).Error; err != nil {
+		if err := db.Raw("SELECT is_admin,is_owner,appointed_by_id,(appointed_at AT TIME ZONE 'UTC')::text || '+00' AS appointed_at,(removed_at AT TIME ZONE 'UTC')::text || '+00' AS removed_at FROM users WHERE id=?", tc.id).Scan(&got).Error; err != nil {
 			t.Fatal(err)
 		}
 		if got.IsAdmin != tc.admin || got.IsOwner == nil || *got.IsOwner != tc.owner {
@@ -330,7 +330,7 @@ func TestMigrate_LegacyTransferRollback(t *testing.T) {
 			AppointedAt   *string
 			RemovedAt     *string
 		}
-		if err := db.Raw("SELECT is_owner,appointed_by_id,appointed_at::text,removed_at::text FROM admins WHERE user_id=?", tc.id).Scan(&got).Error; err != nil {
+		if err := db.Raw("SELECT is_owner,appointed_by_id,(appointed_at AT TIME ZONE 'UTC')::text || '+00' AS appointed_at,(removed_at AT TIME ZONE 'UTC')::text || '+00' AS removed_at FROM admins WHERE user_id=?", tc.id).Scan(&got).Error; err != nil {
 			t.Fatalf("read rolled back legacy row %d: %v", tc.id, err)
 		}
 		if got.IsOwner == nil || *got.IsOwner != tc.owner || !sameUint(got.AppointedByID, tc.appointedBy) || got.AppointedAt == nil || *got.AppointedAt != tc.appointedAt || !sameString(got.RemovedAt, tc.removedAt) {
