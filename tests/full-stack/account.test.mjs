@@ -158,7 +158,7 @@ test("only the seeded owner reaches the admin area", async () => {
   const admin = await send("GET", "/api/admin/me", { cookie: owner.session });
   assert.equal(admin.status, 200);
   assert.equal(admin.json.role, "owner");
-  assert.equal(admin.json.permissions.length, 10);
+  assert.equal(admin.json.permissions.length, 11);
 
   assert.equal((await send("GET", "/api/admin/me", { cookie: (await register()).session })).status, 403);
   assert.equal((await send("GET", "/api/admin/me")).status, 401);

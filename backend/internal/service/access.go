@@ -45,6 +45,7 @@ func allPermissionKeys() []string {
 		PermUsersBan,
 		PermSafetyManage,
 		PermSettingsManage,
+		PermDonationsManage,
 		PermAdminsManage,
 	}
 }

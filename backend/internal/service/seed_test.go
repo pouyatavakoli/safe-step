@@ -21,6 +21,7 @@ var ownerSeedPermissions = []string{
 	PermUsersBan,
 	PermSafetyManage,
 	PermSettingsManage,
+	PermDonationsManage,
 	PermAdminsManage,
 }
 
@@ -222,7 +223,7 @@ func TestSeed_InitialData(t *testing.T) {
 	_, err := s.Seed("owner@example.test", "OwnerSeedPassword123!")
 	requireNoError(t, err)
 
-	if got, want := seedCounts(t, tx), []int64{1, 10, 6, 3, 689, 8, 8}; !slices.Equal(got, want) {
+	if got, want := seedCounts(t, tx), []int64{1, 11, 6, 3, 689, 8, 8}; !slices.Equal(got, want) {
 		t.Fatalf("row counts = %v; want %v", got, want)
 	}
 

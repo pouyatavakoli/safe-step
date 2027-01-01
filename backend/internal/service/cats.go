@@ -215,6 +215,42 @@ func (s *Service) CatShop() (CatShop, error) {
 	}, nil
 }
 
+// catHome returns the neighborhood that a cat is about to live in. Somewhere else
+// than now it must be open and have room, and it stays locked until the
+// transaction ends.
+func catHome(tx *gorm.DB, cat repository.CatRow, citySlug, neighborhoodSlug string, now time.Time) (uint, error) {
+	citySlug, err := normalizeCatPlacePart(citySlug)
+	if err != nil {
+		return 0, err
+	}
+	neighborhoodSlug, err = normalizeCatPlacePart(neighborhoodSlug)
+	if err != nil {
+		return 0, err
+	}
+	if citySlug == cat.CitySlug && neighborhoodSlug == cat.NeighborhoodSlug {
+		return cat.NeighborhoodID, nil
+	}
+	home, err := repository.GetOpenNeighborhood(tx, citySlug, neighborhoodSlug)
+	if err != nil {
+		return 0, mapDBError(err)
+	}
+	if err := repository.LockNeighborhoodForCats(tx, home.ID); err != nil {
+		return 0, mapDBError(err)
+	}
+	// It may have been locked for everybody in the meantime.
+	if _, err := repository.GetOpenNeighborhood(tx, citySlug, neighborhoodSlug); err != nil {
+		return 0, mapDBError(err)
+	}
+	taken, err := repository.CountTakenPlaces(tx, home.ID, now, now.Add(-holdDuration))
+	if err != nil {
+		return 0, mapDBError(err)
+	}
+	if taken >= catsPerNeighborhood {
+		return 0, ErrConflict
+	}
+	return home.ID, nil
+}
+
 // UpdateCat changes a living cat's name, activity, place and anonymity.
 func (s *Service) UpdateCat(userID, catID uint, changes UpdateCatRequest) (MyCat, error) {
 	var result MyCat
@@ -247,14 +283,6 @@ func (s *Service) UpdateCat(userID, catID uint, changes UpdateCatRequest) (MyCat
 		if !catActivities[changes.Activity] {
 			return ErrInvalid
 		}
-		citySlug, err := normalizeCatPlacePart(changes.CitySlug)
-		if err != nil {
-			return err
-		}
-		neighborhoodSlug, err := normalizeCatPlacePart(changes.NeighborhoodSlug)
-		if err != nil {
-			return err
-		}
 
 		updates := map[string]any{
 			"name":       name,
@@ -263,37 +291,11 @@ func (s *Service) UpdateCat(userID, catID uint, changes UpdateCatRequest) (MyCat
 			"updated_at": now,
 		}
 
-		if citySlug != row.CitySlug || neighborhoodSlug != row.NeighborhoodSlug {
-			destination, err := repository.GetOpenNeighborhood(tx, citySlug, neighborhoodSlug)
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrNotFound
-			}
-			if err != nil {
-				return mapDBError(err)
-			}
-
-			if err := repository.LockNeighborhoodForCats(tx, destination.ID); err != nil {
-				if errors.Is(err, gorm.ErrRecordNotFound) {
-					return ErrNotFound
-				}
-				return mapDBError(err)
-			}
-			if _, err := repository.GetOpenNeighborhood(tx, citySlug, neighborhoodSlug); err != nil {
-				if errors.Is(err, gorm.ErrRecordNotFound) {
-					return ErrNotFound
-				}
-				return mapDBError(err)
-			}
-
-			taken, err := repository.CountTakenPlaces(tx, destination.ID, now, now.Add(-holdDuration))
-			if err != nil {
-				return mapDBError(err)
-			}
-			if taken >= catsPerNeighborhood {
-				return ErrConflict
-			}
-			updates["neighborhood_id"] = destination.ID
+		home, err := catHome(tx, row, changes.CitySlug, changes.NeighborhoodSlug, now)
+		if err != nil {
+			return err
 		}
+		updates["neighborhood_id"] = home
 
 		if err := repository.UpdateCat(tx, catID, updates); err != nil {
 			return mapDBError(err)

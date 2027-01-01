@@ -126,22 +126,38 @@ func (s *Service) ReportUser(reporterID, userID uint, reason, details string) er
 	})
 }
 
-// ReportCat reports a cat. There are no cats until T113 adds their table, so
-// every cat is unknown. The other checks already work as they will then.
+// ReportCat reports a cat of somebody else that everybody can see.
 func (s *Service) ReportCat(reporterID, catID uint, reason, details string) error {
 	if reporterID == 0 || catID == 0 {
 		return ErrInvalid
 	}
 
-	if _, _, err := reportText(reason, details); err != nil {
+	reason, details, err := reportText(reason, details)
+	if err != nil {
 		return err
 	}
 
-	if err := s.ensureCanWrite(s.DB, reporterID); err != nil {
-		return err
-	}
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		if err := s.ensureCanWrite(tx, reporterID); err != nil {
+			return err
+		}
 
-	return ErrNotFound
+		cat, err := repository.GetShownCat(tx, catID, s.Now())
+		if err != nil {
+			return mapDBError(err)
+		}
+
+		if cat.OwnerID == reporterID {
+			return ErrNotAllowed
+		}
+
+		return s.createReport(tx, models.Report{
+			ReporterID: reporterID,
+			CatID:      &catID,
+			Reason:     reason,
+			Details:    details,
+		})
+	})
 }
 
 func (s *Service) OpenReports(actorID, cityID uint) ([]models.Report, error) {
@@ -173,14 +189,24 @@ func (s *Service) OpenReports(actorID, cityID uint) ([]models.Report, error) {
 	return reports, nil
 }
 
-// canResolve checks reports.review for the city of the reported content. People
+// canResolve checks reports.review for the city of the reported content or cat. People
 // belong to no city, so a report about one needs it for every city, and
 // upholding it also needs users.ban. Nobody but the owner decides about
-// themselves or what they wrote.
+// themselves, what they wrote or their cats.
 func (s *Service) canResolve(tx *gorm.DB, actorID uint, report models.Report, upheld bool) error {
 	hidden, err := s.hideAbout(tx, actorID)
 	if err != nil {
 		return err
+	}
+	if report.CatID != nil {
+		cat, err := repository.GetCatRow(tx, *report.CatID)
+		if err != nil {
+			return mapDBError(err)
+		}
+		if hidden != 0 && cat.OwnerID == hidden {
+			return ErrNotAllowed
+		}
+		return s.can(tx, actorID, PermReportsReview, &cat.CityID)
 	}
 	if report.ContentID == nil {
 		if err := s.can(tx, actorID, PermReportsReview, nil); err != nil {
@@ -212,10 +238,10 @@ func (s *Service) canResolve(tx *gorm.DB, actorID uint, report models.Report, up
 	return s.can(tx, actorID, PermReportsReview, &neighborhood.CityID)
 }
 
-// Resolve decides a report. Upholding it removes the content or bans the
-// person, and answers the other open reports about the same thing. An admin can
-// decide again: dismissing an upheld report shows the content again or lifts
-// the ban. The same decision twice is ErrConflict.
+// Resolve decides a report. Upholding it removes the content, hides the
+// cat or bans the person, and answers the other open reports about the same thing. An admin can
+// decide again: dismissing an upheld report shows the content or the cat
+// again, or lifts the ban. The same decision twice is ErrConflict.
 func (s *Service) Resolve(actorID, reportID uint, upheld bool) error {
 	if actorID == 0 || reportID == 0 {
 		return ErrInvalid
@@ -239,10 +265,14 @@ func (s *Service) Resolve(actorID, reportID uint, upheld bool) error {
 		// Lock what the report is about before the report. Otherwise two admins
 		// who uphold two reports about the same thing would wait for each other.
 		var content models.Content
+		var cat repository.CatRow
 		var err error
-		if report.ContentID != nil {
+		switch {
+		case report.ContentID != nil:
 			content, err = lockContent(tx, *report.ContentID)
-		} else {
+		case report.CatID != nil:
+			cat, err = lockCat(tx, *report.CatID)
+		default:
 			err = mapDBError(repository.LockUserModeration(tx, *report.TargetUserID))
 		}
 		if err != nil {
@@ -257,9 +287,12 @@ func (s *Service) Resolve(actorID, reportID uint, upheld bool) error {
 			return ErrConflict
 		}
 		if upheld || report.Status == "upheld" {
-			if report.ContentID != nil {
+			switch {
+			case report.ContentID != nil:
 				err = s.applyToContent(tx, content, upheld)
-			} else {
+			case report.CatID != nil:
+				err = s.applyToCat(tx, actorID, cat, report.Reason, upheld)
+			default:
 				err = s.applyToUser(tx, actorID, *report.TargetUserID, report.Reason, upheld)
 			}
 			if err != nil {
@@ -321,6 +354,9 @@ func (s *Service) Resolve(actorID, reportID uint, upheld bool) error {
 				}
 				notificationText = neighborhood.Name
 			}
+		} else if report.CatID != nil {
+			neighborhoodID = &cat.NeighborhoodID
+			notificationText = cat.Name
 		} else if report.TargetUserID != nil {
 			var target models.User
 			if err := tx.Unscoped().First(&target, *report.TargetUserID).Error; err != nil {
@@ -341,6 +377,13 @@ func (s *Service) Resolve(actorID, reportID uint, upheld bool) error {
 			}
 		}
 
+		if report.CatID != nil {
+			action = "cat_report_dismissed"
+			if upheld {
+				action = "cat_hidden"
+			}
+			return s.logCat(tx, actorID, cat.OwnerID, action, cat.Name)
+		}
 		return s.logAction(tx, models.ModerationAction{
 			ActorID:      actorID,
 			Action:       action,
@@ -380,6 +423,18 @@ func (s *Service) setContentStatus(tx *gorm.DB, content models.Content, status s
 		return nil
 	}
 	return s.recalculate(tx, content.NeighborhoodID)
+}
+
+// applyToCat hides a cat after an upheld report, or shows it again. Without
+// anything to change it does nothing.
+func (s *Service) applyToCat(tx *gorm.DB, actorID uint, cat repository.CatRow, reason string, upheld bool) error {
+	if upheld == (cat.HiddenReason != nil) {
+		return nil
+	}
+	if upheld {
+		return s.hideCat(tx, actorID, cat, reason)
+	}
+	return s.showCat(tx, actorID, cat)
 }
 
 // applyToUser bans a person after an upheld report, or lifts their ban. Without

@@ -23,10 +23,12 @@ func HasReport(tx *gorm.DB, report *models.Report) (bool, error) {
 
 	err := tx.Model(&models.Report{}).
 		Where(
-			"reporter_id = ? AND content_id IS NOT DISTINCT FROM ? AND target_user_id IS NOT DISTINCT FROM ?",
+			`reporter_id = ? AND content_id IS NOT DISTINCT FROM ? AND target_user_id IS NOT DISTINCT FROM ?
+				AND cat_id IS NOT DISTINCT FROM ?`,
 			report.ReporterID,
 			report.ContentID,
 			report.TargetUserID,
+			report.CatID,
 		).
 		Count(&count).Error
 
@@ -41,8 +43,9 @@ func ListOpenReports(tx *gorm.DB, cityID uint) ([]models.Report, error) {
 	reports := []models.Report{}
 
 	err := tx.Model(&models.Report{}).
-		Joins("JOIN contents ON contents.id = reports.content_id").
-		Joins("JOIN neighborhoods ON neighborhoods.id = contents.neighborhood_id").
+		Joins("LEFT JOIN contents ON contents.id = reports.content_id").
+		Joins("LEFT JOIN cats ON cats.id = reports.cat_id").
+		Joins("JOIN neighborhoods ON neighborhoods.id = COALESCE(contents.neighborhood_id, cats.neighborhood_id)").
 		Where("neighborhoods.city_id = ? AND reports.status = ?", cityID, "open").
 		Order("reports.created_at ASC, reports.id ASC").
 		Find(&reports).Error
@@ -250,8 +253,9 @@ func CountOpenReportsForScope(tx *gorm.DB, cityID *uint) (int64, error) {
 
 	if cityID != nil {
 		query = query.
-			Joins("JOIN contents ON contents.id = reports.content_id").
-			Joins("JOIN neighborhoods ON neighborhoods.id = contents.neighborhood_id").
+			Joins("LEFT JOIN contents ON contents.id = reports.content_id").
+			Joins("LEFT JOIN cats ON cats.id = reports.cat_id").
+			Joins("JOIN neighborhoods ON neighborhoods.id = COALESCE(contents.neighborhood_id, cats.neighborhood_id)").
 			Where("neighborhoods.city_id = ?", *cityID)
 	}
 

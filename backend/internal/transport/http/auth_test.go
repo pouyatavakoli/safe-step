@@ -280,7 +280,7 @@ func TestMe_RoleAndPermissions(t *testing.T) {
 	}{
 		{"user", user.ID, "user", 0},
 		{"admin", admin.ID, "admin", 1},
-		{"owner", owner.ID, "owner", 10},
+		{"owner", owner.ID, "owner", 11},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			token, _, err := svc.CreateSession(tc.userID, false)
