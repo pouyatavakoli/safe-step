@@ -84,7 +84,11 @@ No page needs a change.
 
 - `features/cats/costumes.tsx` holds what each cat wears, and `CatArt.tsx` holds the five poses. A new cat needs a costume, a name with a story, and a price.
 - `POST /api/donations` answers with `pay_url`, the payment provider's page. The provider sends people back to `/cats/result/{id}`. The site never asks for card details.
-- The server must learn the result from the provider itself, never from the browser. `POST /api/sample/payments/{id}` and `/cats/pay/{id}` stand in for the provider and work only with `SAMPLE_API=1`.
+- The server must learn the result from the provider itself, never from the browser.
+- `POST /api/sample/payments/{id}` and `/cats/pay/{id}` stand in for the provider.
+- With `PAYMENTS=test` the Go server enables these endpoints and `/cats/pay/{id}` opens.
+- With neither `SAMPLE_API=1` nor `PAYMENTS=test` the page is 404.
+- The server learns payment results server-side, not from the browser.
 - The prices in the sample are examples.
 - Cats on the map are small drawings of their own above the board. Do not move them into the board's SVG: a moving part in there makes the browser draw the whole map for every frame.
 - Cats stand still when they are tiny, while the map moves, and for people who prefer less motion.

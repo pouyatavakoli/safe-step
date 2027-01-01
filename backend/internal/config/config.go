@@ -28,6 +28,9 @@ type Config struct {
 	CookieSecure bool
 	AppURL       string
 	Mailer       string
+	// Payments selects the payment provider: empty disables payments,
+	// "test" enables the sample test provider. Anything else is an error.
+	Payments string
 }
 
 // Load reads configuration from environment variables, optionally loading a .env
@@ -48,6 +51,7 @@ func Load() (Config, error) {
 		CookieSecure:  true,
 		AppURL:        strings.TrimSpace(os.Getenv("APP_URL")),
 		Mailer:        strings.TrimSpace(os.Getenv("MAILER")),
+		Payments:      strings.TrimSpace(os.Getenv("PAYMENTS")),
 	}
 	if cfg.HTTPAddr == "" {
 		cfg.HTTPAddr = defaultHTTPAddr
@@ -71,6 +75,12 @@ func Load() (Config, error) {
 	}
 	if cfg.Mailer != defaultMailer {
 		return Config{}, fmt.Errorf("unsupported MAILER %q: only %q is supported", cfg.Mailer, defaultMailer)
+	}
+
+	switch cfg.Payments {
+	case "", "test":
+	default:
+		return Config{}, fmt.Errorf("PAYMENTS %q is not supported: set it to empty or \"test\"", cfg.Payments)
 	}
 
 	return cfg, nil

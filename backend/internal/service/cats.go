@@ -10,6 +10,7 @@ import (
 	"github.com/pouyatavakoli/safe-step/backend/internal/models"
 	"github.com/pouyatavakoli/safe-step/backend/internal/repository"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const (
@@ -367,4 +368,60 @@ func (s *Service) CatFriends() (CatFriends, error) {
 	}
 
 	return CatFriends{Cats: cats, People: people}, nil
+}
+
+// WarnLeavingCats sends one cat_leaving notification per stay to the owner of
+// every living cat whose stay ends within the next three days and that has not
+// been warned yet. Hidden cats are included. After a paid extend resets
+// warned=false, the cat can be warned again for its new stay.
+//
+// The claim-check happens under the user moderation lock followed by the cat
+// row lock (the same order FinishPayment and DeleteAccount use), so concurrent
+// callers notify each stay exactly once.
+func (s *Service) WarnLeavingCats() error {
+	now := s.Now()
+	deadline := now.Add(3 * 24 * time.Hour)
+
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		var cats []models.Cat
+		if err := tx.Where(
+			"ends_at IS NOT NULL AND ends_at > ? AND ends_at <= ? AND warned = ?",
+			now, deadline, false,
+		).Find(&cats).Error; err != nil {
+			return mapDBError(err)
+		}
+
+		for _, cat := range cats {
+			// Claim the stay: user moderation first, then the cat row.
+			if err := repository.LockUserModeration(tx, cat.OwnerID); err != nil {
+				return mapDBError(err)
+			}
+			var current models.Cat
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, cat.ID).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					continue
+				}
+				return mapDBError(err)
+			}
+			if current.Warned || current.EndsAt == nil ||
+				!current.EndsAt.After(now) || current.EndsAt.After(deadline) {
+				continue
+			}
+			if err := s.notify(tx, models.Notification{
+				UserID:         current.OwnerID,
+				Kind:           "cat_leaving",
+				Text:           current.Name,
+				NeighborhoodID: &current.NeighborhoodID,
+			}); err != nil {
+				return err
+			}
+			if err := repository.UpdateCat(tx, current.ID, map[string]any{
+				"warned":     true,
+				"updated_at": now,
+			}); err != nil {
+				return mapDBError(err)
+			}
+		}
+		return nil
+	})
 }

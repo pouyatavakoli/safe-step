@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
 /** The Go server sends people to the real payment provider instead. */
 export default async function PayPage({ params }: PageProps<"/cats/pay/[id]">) {
   const { id } = await params;
-  if (process.env.SAMPLE_API !== "1" || !/^\d{1,15}$/.test(id)) notFound();
+  if ((process.env.SAMPLE_API !== "1" && process.env.PAYMENTS !== "test") || !/^\d{1,15}$/.test(id)) notFound();
   if (!(await getMe())) return <LoginNeeded />;
   return <TestPayment id={id} />;
 }
